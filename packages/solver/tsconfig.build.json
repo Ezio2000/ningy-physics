@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": ".cache/build.tsbuildinfo"
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../config/tsconfig.build.json"
+    },
+    {
+      "path": "../constraints/tsconfig.build.json"
+    },
+    {
+      "path": "../dynamics/tsconfig.build.json"
+    }
+  ]
+}

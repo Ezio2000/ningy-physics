@@ -34,6 +34,8 @@
     "@ningy/physics-ecs": "workspace:*",
     "@ningy/physics-config": "workspace:*",
     "@ningy/physics-dynamics": "workspace:*",
-    "@ningy/physics-collision": "workspace:*"
+    "@ningy/physics-collision": "workspace:*",
+    "@ningy/physics-constraints": "workspace:*",
+    "@ningy/physics-solver": "workspace:*"
   }
 }
