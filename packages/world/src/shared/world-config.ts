@@ -1,5 +1,9 @@
 import { environmentParameters, boundsParameter, type WorldBounds } from "./environment.js";
-import { bodyParameters } from "@ningy/physics-dynamics";
+import {
+  bodyParameters,
+  planarMassParameters,
+  spatialMassParameters,
+} from "@ningy/physics-dynamics";
 import { materialParameters, motionParameters } from "@ningy/physics-collision";
 import { storageParameters, type WorldStorageSettings } from "./storage.js";
 import { integratorParameters } from "@ningy/physics-dynamics";
@@ -144,7 +148,14 @@ export class WorldConfiguration<V extends readonly number[]> {
       { ...stepParameters, gravity: this.schema.gravity, worldBounds: this.schema.worldBounds },
       ["world"],
     );
-    this.registry.register("body", bodyParameters, ["body"]);
+    this.registry.register(
+      "body",
+      {
+        ...bodyParameters,
+        ...(defaultGravity.length === 2 ? planarMassParameters : spatialMassParameters),
+      },
+      ["body"],
+    );
     this.registry.register("motion", motionParameters, ["body"]);
     this.registry.register("material", materialParameters, ["material", "collider"]);
     this.registry.register("compute", computeParameters, ["world", "compute-backend"]);

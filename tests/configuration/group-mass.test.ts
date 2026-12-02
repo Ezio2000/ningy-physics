@@ -1,5 +1,6 @@
 import { it, expect } from "vitest";
 import {
+  createParameterCatalog,
   createWorld2D,
   createWorld3D,
   PhysicsWorld3D,
@@ -86,4 +87,26 @@ it("keeps friction-only overrides independent of density and migrates mass autho
     inertia: [2, 2, 2, 0, 0, 0],
     centerOfMass: [0.25, 0, 0],
   });
+});
+
+it("edits independent mass sources atomically and uses the same dimensioned schemas in editors", () => {
+  const w = createWorld2D(),
+    shape = box2D([1, 1]),
+    b = w.createBody({ shape, mass: 2, inertia: 7 });
+  w.configureBody(b, { mass: 5 });
+  expect(w.getMassDistribution(b).inertia).toBe(7);
+  expect(() => w.configureBodyGroup("missing", { mass: 2 })).toThrow();
+  w.createBodyGroup("missing");
+  w.setBodyGroup(b, "missing");
+  w.replaceBodyGroupMassOverrides("missing", { density: 2 });
+  w.replaceBodyMassOverrides(b, {});
+  expect(w.getMassDistribution(b).mass).toBe(8);
+  expect(w.getMassDistribution(b).inertia).toBeCloseTo(16 / 3);
+  const flat = createParameterCatalog(2),
+    spatial = createParameterCatalog(3);
+  expect(flat.get("body.density").parameter.unit).toBe("kg/m²");
+  expect(spatial.get("body.density").parameter.unit).toBe("kg/m³");
+  expect(() => spatial.get("body.inertia").parameter.parse([1, 1, 5, 0, 0, 0])).toThrow();
+  expect(spatial.get("angular-drive.maximum").parameter.unit).toBe("N·m");
+  expect(flat.get("joint-linear-axis.lower").parameter.parse(-1)).toBe(-1);
 });

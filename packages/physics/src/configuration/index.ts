@@ -5,7 +5,11 @@ export {
   type WorldPreset,
   type WorldSettings,
 } from "@ningy/physics-world";
-export { bodyParameters } from "@ningy/physics-dynamics";
+export {
+  bodyParameters,
+  planarMassParameters,
+  spatialMassParameters,
+} from "@ningy/physics-dynamics";
 export {
   PhysicsMaterial,
   type MaterialPatch,

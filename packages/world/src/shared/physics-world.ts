@@ -1141,6 +1141,7 @@ export abstract class PhysicsWorld<
   }
   configureBodyGroup(name: string, patch: BodyParameters & MassTuning<V, Inertia>): void {
     this.requireWritable();
+    this.bodyGroups.groupSettings(name);
     const { mass, density, inertia, centerOfMass, ...motion } = patch;
     this.bodies.validateParameters(motion);
     const physical = extractMass({ mass, density, inertia, centerOfMass } as MassTuning<
@@ -1148,15 +1149,49 @@ export abstract class PhysicsWorld<
       Inertia
     >);
     if (Object.keys(physical).length) {
-      const next = this.massLayers.update(this.massLayers.inGroup(name), physical),
-        commits = this.bodyGroups
-          .membersOf(name)
-          .map((k) => this.applyMassLayer(k, this.massLayers.inherit(k, next)));
-      this.massLayers.setGroup(name, next);
-      for (const commit of commits) commit();
+      this.replaceBodyGroupMassOverrides(
+        name,
+        this.massLayers.update(this.massLayers.inGroup(name), physical),
+      );
     }
     if (Object.keys(motion).length) this.bodyGroups.configure(name, motion);
     else this.bodyGroups.groupSettings(name);
+  }
+  /** Replace exactly the local mass distribution fields. Omitted fields resume inheritance. */
+  replaceBodyMassOverrides(body: BodyId, overrides: MassTuning<V, Inertia>): void {
+    this.requireWritable();
+    const k = this.entities.require(body);
+    this.prepareBodyMassOverrides(k, this.massLayers.checked(overrides), false)();
+  }
+  private prepareBodyMassOverrides(
+    k: number,
+    local: MassTuning<V, Inertia>,
+    useMaterial: boolean,
+  ): () => void {
+    if (!this.bodies.data.fields.invMass[this.bodies.row(k)])
+      throw new RangeError("Mass changes require a dynamic body");
+    const inherited = this.massLayers.inherit(
+      k,
+      this.massLayers.inGroup(this.bodyGroups.groupOf(k)),
+      local,
+      useMaterial,
+    );
+    const commit = this.applyMassLayer(k, inherited);
+    return () => {
+      commit();
+      this.massLayers.setBody(k, local);
+      this.massLayers.materialSource(k, useMaterial);
+    };
+  }
+  replaceBodyGroupMassOverrides(name: string, overrides: MassTuning<V, Inertia>): void {
+    this.requireWritable();
+    this.bodyGroups.groupSettings(name);
+    const next = this.massLayers.checked(overrides),
+      commits = this.bodyGroups
+        .membersOf(name)
+        .map((k) => this.applyMassLayer(k, this.massLayers.inherit(k, next)));
+    for (const commit of commits) commit();
+    this.massLayers.setGroup(name, next);
   }
   setBodyGroup(body: BodyId, name?: string): void {
     this.requireWritable();
@@ -1210,18 +1245,14 @@ export abstract class PhysicsWorld<
       density !== undefined ||
       inertia !== undefined ||
       centerOfMass !== undefined
-        ? this.prepareMassEdit(key, patch)
+        ? this.prepareBodyMassOverrides(
+            key,
+            this.massLayers.update(this.massLayers.forBody(key), patch),
+            mass === undefined && density === undefined && this.massLayers.prefersMaterial(key),
+          )
         : undefined;
     if (Object.keys(tuning).length) this.bodyGroups.edit(key, tuning);
-    if (commit) {
-      commit();
-      const next = this.massLayers.update(this.massLayers.forBody(key), patch);
-      this.massLayers.setBody(key, next);
-      if (mass !== undefined || density !== undefined) {
-        this.materialMass.delete(key);
-        this.massLayers.materialSource(key, false);
-      }
-    }
+    commit?.();
     this.wakeKey(key);
   }
   configure(options: WorldOptions<V>): void {

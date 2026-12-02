@@ -29,3 +29,5 @@ createBodyGroup 创建具名组，刚体定义的 group 选择所属组。config
 休眠可按整岛或按刚体判断。sleepEnergyThreshold 对平动和转动动能之和设限，wakeImpulseThreshold 过滤轻微外部线冲量，wakePropagationMode 决定显式唤醒的范围。satTolerance 用米控制旋转盒的近接触距离，degenerateGeometryTolerance 控制 SAT 忽略近共线叉积轴的阈值。关节与伺服可用 frequency 和 dampingRatio 指定质量归一化弹性。
 
 刚体组也可声明 mass 或 density，以及局部质心与惯性。质量和密度控制同一属性，显式指定其中一个即可。单体覆盖优先于组值，清除后重新继承；切换分组会保存几何位置。批量更新先检查全部成员，有成员无法按密度计算质量时，整组维持原设置。
+
+质量参数目录按维度给出质量、密度、质心和惯量。二维密度单位为 kg/m²，三维为 kg/m³。线性与角向关节驱动分别公开位移、速度、最大力或力矩、刚度与阻尼。调参实验室的刚体和组质量页面可切换质量源、修改质心并恢复继承。

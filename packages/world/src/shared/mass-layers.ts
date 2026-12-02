@@ -1,12 +1,6 @@
-import {
-  copyStateValue,
-  positive,
-  stateArray,
-  stateRecord,
-  type StateValue,
-} from "@ningy/physics-core";
-import { checkVector, type Symmetric3 } from "@ningy/physics-math";
-import { validateInertia3D } from "@ningy/physics-dynamics";
+import { copyStateValue, stateArray, stateRecord, type StateValue } from "@ningy/physics-core";
+
+import { planarMassParameters, spatialMassParameters } from "@ningy/physics-dynamics";
 export interface MassTuning<V, I> {
   readonly mass?: number;
   readonly density?: number;
@@ -35,15 +29,10 @@ export class MassLayers<V extends readonly number[], I> {
     const p = extractMass(value);
     if (p.mass !== undefined && p.density !== undefined)
       throw new RangeError("Specify mass or density");
-    if (p.mass !== undefined) positive(p.mass, "mass");
-    if (p.density !== undefined) positive(p.density, "density");
-    if (p.centerOfMass !== undefined) checkVector(p.centerOfMass, this.dimension, "center of mass");
-    if (p.inertia !== undefined) {
-      if (typeof p.inertia === "number") positive(p.inertia, "inertia");
-      else if (this.dimension === 3) validateInertia3D(p.inertia as Symmetric3);
-      else throw new TypeError("Planar inertia must be scalar");
-    }
-    return copyStateValue(p) as MassTuning<V, I>;
+    const schema = this.dimension === 2 ? planarMassParameters : spatialMassParameters;
+    return Object.fromEntries(
+      massKeys.filter((k) => p[k] !== undefined).map((k) => [k, schema[k].parse(p[k])]),
+    ) as MassTuning<V, I>;
   }
   inGroup(name: string | undefined): MassTuning<V, I> {
     return name ? (this.groups.get(name) ?? {}) : {};

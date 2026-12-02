@@ -1,5 +1,6 @@
 import {
   bodyParameters,
+  planarMassParameters,
   collisionParameters,
   ccdParameters,
   solverParameters,
@@ -18,12 +19,15 @@ export interface Binding {
   values(): RecordValues;
   local(): RecordValues;
   replace(v: RecordValues): void;
+  set?(k: string, v: unknown): void;
   reset(key: string): void;
 }
 const labels: Record<string, string> = {
   body: "刚体",
   group: "刚体组",
   material: "共享材质",
+  mass: "刚体质量与惯量",
+  "group-mass": "组质量与惯量",
   joint: "距离关节",
   particles: "粒子组",
   fluid: "流体组",
@@ -41,6 +45,8 @@ export const scopes = (s: Simulation) => [
   "compute",
   "group",
   "body",
+  "group-mass",
+  "mass",
   "material",
   ...(s.world.jointCount ? ["joint"] : []),
   ...(s.isFluid ? ["particles", "fluid", "mesh", "emitter"] : []),
@@ -74,7 +80,9 @@ const fields: Record<string, string> = {
   method: "流体算法",
   restDensity: "静止面积密度",
   smoothingRadius: "光滑核半径",
-  mass: "新粒子质量",
+  mass: "质量",
+  inertia: "转动惯量",
+  centerOfMass: "局部质心",
   radius: "新粒子半径",
   damping: "阻尼",
   viscosity: "黏度",
@@ -132,6 +140,38 @@ export function binding(s: Simulation, kind: string, n: number): Binding {
     };
   }
   const b = s.objects[n]?.id ?? s.objects[0]!.id;
+  if (kind === "mass" || kind === "group-mass") {
+    const isGroup = kind === "group-mass",
+      current = () => ({
+        ...(isGroup ? w.getBodyGroupMassParameters("lab") : w.getBodyMassOverrides(b)),
+      }),
+      replace = (v: RecordValues) =>
+        isGroup ? w.replaceBodyGroupMassOverrides("lab", v) : w.replaceBodyMassOverrides(b, v);
+    return {
+      schema: planarMassParameters,
+      local: current,
+      replace,
+      values: () => {
+        if (isGroup) return { ...new Configuration(planarMassParameters).resolve(), ...current() };
+        const m = w.getMassDistribution(b),
+          r = (s.objects[n] ?? s.objects[0]!).radius;
+        return {
+          mass: m.mass,
+          density: m.mass / (Math.PI * r * r),
+          inertia: m.inertia,
+          centerOfMass: m.centerOfMass,
+        };
+      },
+      set(k, v) {
+        const patch = { [k]: v };
+        if (isGroup) w.configureBodyGroup("lab", patch);
+        else w.configureBody(b, patch);
+      },
+      reset(k) {
+        replace(unset(current(), k));
+      },
+    };
+  }
   if (kind === "group" || kind === "body") {
     const group = kind === "group",
       current = () => (group ? w.bodyGroupOverrides("lab") : w.bodyOverrides(b));
@@ -240,7 +280,8 @@ export function renderScope(
       set = (value: unknown) =>
         action(() => {
           const parsed = meta.parse(value);
-          b.replace({ ...b.local(), [k]: parsed });
+          if (b.set) b.set(k, parsed);
+          else b.replace({ ...b.local(), [k]: parsed });
           onChange(name + " → " + String(parsed));
         });
     if ("choices" in meta && Array.isArray(meta.choices)) {

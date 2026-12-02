@@ -1,4 +1,4 @@
-import { integer, finite, nonnegative, positive } from "@ningy/physics-core";
+import { integer, nonnegative, positive } from "@ningy/physics-core";
 import {
   Vector3,
   checkVector,
@@ -9,6 +9,13 @@ import {
   type Quaternion,
   Transform3D,
 } from "@ningy/physics-math";
+import {
+  jointParameters,
+  angularAxisParameters,
+  linearAxisParameters,
+  angularDriveParameters,
+  linearDriveParameters,
+} from "./schema.js";
 export const frameJointKinds = [
   "fixed",
   "revolute",
@@ -119,29 +126,33 @@ function initialAxes(kind: FrameJointKind, dim: number): JointAxis[] {
                 : [];
   return degreesOfFreedom.map((_, i) => ({ mode: locked.includes(i) ? "locked" : "free" }));
 }
-function axis(value: JointAxis): JointAxis {
-  const mode = value.mode ?? "free";
-  if (!["free", "limited", "locked"].includes(mode))
-    throw new RangeError("Invalid joint axis mode");
+function axis(value: JointAxis, angular: boolean): JointAxis {
+  const schema = angular ? angularAxisParameters : linearAxisParameters,
+    drives = angular ? angularDriveParameters : linearDriveParameters,
+    mode = schema.mode.parse(value.mode ?? "free");
   if (
     mode === "limited" &&
     (value.lower === undefined || value.upper === undefined || value.lower > value.upper)
   )
     throw new RangeError("Invalid joint limits");
-  for (const n of [value.lower, value.upper, value.target])
-    if (n !== undefined) finite(n, "joint coordinate");
-  if (value.drive) {
-    const d = value.drive;
+  for (const k of ["lower", "upper", "target"] as const)
+    if (value[k] !== undefined) schema[k].parse(value[k]);
+  const drive = value.drive ? { ...value.drive } : undefined;
+  if (drive) {
+    const d = drive;
     if (d.velocity === undefined && d.position === undefined)
       throw new RangeError("Motor needs a target");
-    for (const v of [d.velocity, d.position]) if (v !== undefined) finite(v, "motor target");
-    for (const v of [d.maximum, d.frequency, d.dampingRatio, d.stiffness, d.damping])
-      if (v !== undefined) nonnegative(v, "motor parameter");
+    for (const k of Object.keys(d) as (keyof AxisDrive)[]) {
+      const p = drives[k];
+      if (!p) throw new RangeError("Unknown motor parameter " + k);
+      if (d[k] !== undefined) d[k] = p.parse(d[k]);
+    }
+    if (d.maximum === Infinity) delete d.maximum;
   }
   return Object.freeze({
     ...value,
     mode,
-    ...(value.drive ? { drive: Object.freeze({ ...value.drive }) } : {}),
+    ...(drive ? { drive: Object.freeze(drive) } : {}),
   });
 }
 export function tuneFrameJoint(
@@ -154,16 +165,15 @@ export function tuneFrameJoint(
     const i = degreesOfFreedom.indexOf(key as DegreeOfFreedom);
     if (i < 0 || (dim === 2 && (i === 2 || i === 3 || i === 4)) || !s)
       throw new RangeError("Unsupported joint coordinate " + key);
-    axes[i] = axis({ ...axes[i], ...s });
+    axes[i] = axis({ ...axes[i], ...s }, i >= 3);
   }
-  const ratio = finite(patch.ratio ?? base.ratio, "joint ratio");
+  const ratio = jointParameters.ratio.parse(patch.ratio ?? base.ratio);
   if (
     ((base.kind === "gear" || base.kind === "pulley") && ratio === 0) ||
     (base.kind === "pulley" && ratio < 0)
   )
     throw new RangeError("Invalid transmission ratio");
-  const swing = nonnegative(patch.swingLimit ?? base.swingLimit, "swing limit");
-  if (swing > Math.PI) throw new RangeError("Cone angle exceeds π");
+  const swing = jointParameters.swingLimit.parse(patch.swingLimit ?? base.swingLimit);
   return {
     ...base,
     axes,

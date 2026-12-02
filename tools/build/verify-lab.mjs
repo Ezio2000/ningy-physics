@@ -54,6 +54,16 @@ try {
   await page.locator("#scoped-gravityFactor").press("Tab");
   await page.locator('.param[data-key="gravityFactor"] button').click();
   assert.equal(await page.locator("#scoped-gravityFactor").inputValue(), "0.4");
+  await page.selectOption("#scope", "mass");
+  await page.locator("#scoped-mass").fill("2");
+  await page.locator("#scoped-mass").press("Tab");
+  assert.equal(await page.locator("#scoped-mass").inputValue(), "2");
+  await page.selectOption("#scope", "group-mass");
+  await page.locator("#scoped-mass").fill("3");
+  await page.locator("#scoped-mass").press("Tab");
+  await page.selectOption("#scope", "mass");
+  await page.locator('.param[data-key="mass"] button').click();
+  assert.equal(await page.locator("#scoped-mass").inputValue(), "3");
   await page.selectOption("#scope", "material");
   await page.locator("#scoped-dynamicFriction").fill("0.17");
   await page.locator("#scoped-dynamicFriction").press("Tab");

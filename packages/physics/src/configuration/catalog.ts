@@ -1,5 +1,12 @@
 import { WorldConfiguration } from "@ningy/physics-world";
-import { distanceJointParameters, jointParameters } from "@ningy/physics-constraints";
+import {
+  distanceJointParameters,
+  jointParameters,
+  linearAxisParameters,
+  angularAxisParameters,
+  linearDriveParameters,
+  angularDriveParameters,
+} from "@ningy/physics-constraints";
 import {
   planarParticleParameters,
   particleParameters,
@@ -21,6 +28,10 @@ export function createParameterCatalog(dimension: 2 | 3 = 3) {
   ).registry;
   registry.register("distance-joint", distanceJointParameters, ["joint", "constraint"]);
   registry.register("joint", jointParameters, ["joint", "constraint"]);
+  registry.register("joint-linear-axis", linearAxisParameters, ["joint"]);
+  registry.register("joint-angular-axis", angularAxisParameters, ["joint"]);
+  registry.register("linear-drive", linearDriveParameters, ["joint"]);
+  registry.register("angular-drive", angularDriveParameters, ["joint"]);
   registry.register("particles", dimension === 2 ? planarParticleParameters : particleParameters, [
     "particle-group",
   ]);

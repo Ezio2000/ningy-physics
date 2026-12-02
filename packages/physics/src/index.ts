@@ -6,6 +6,8 @@ export {
   type BodyState2D,
   type BodyState3D,
   bodyParameters,
+  planarMassParameters,
+  spatialMassParameters,
 } from "@ningy/physics-dynamics";
 export {
   PhysicsMaterial,
