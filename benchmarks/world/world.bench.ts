@@ -35,6 +35,33 @@ function columnsScene(bodies: number, hz: number): PhysicsWorld3D {
   return world;
 }
 
+/**
+ * `chains` chains of 20 ball-jointed links released horizontally and spaced
+ * so they never touch: a joint-dominated load, sleeping off, mid-swing.
+ */
+function chainsScene(chains: number): PhysicsWorld3D {
+  const world = new PhysicsWorld3D({ gravity: [0, -10, 0], sleep: { enabled: false } });
+  const link = new BoxShape({ x: 0.25, y: 0.05, z: 0.05 });
+  for (let c = 0; c < chains; c++) {
+    const z = c * 2;
+    let previous = world.createBody({ type: "static", position: [0, 0, z] });
+    for (let i = 0; i < 20; i++) {
+      const body = world.createBody({ position: [0.25 + i * 0.5, 0, z] });
+      world.createCollider(body, { shape: link, density: 20 });
+      world.createJoint({
+        type: i % 2 === 0 ? "spherical" : "revolute",
+        bodyA: previous,
+        bodyB: body,
+        anchor: [i * 0.5, 0, z],
+        axis: [0, 0, 1],
+      } as never);
+      previous = body;
+    }
+  }
+  for (let i = 0; i < 30; i++) world.simulate();
+  return world;
+}
+
 export function worldCases(): BenchmarkCase[] {
   const cases: BenchmarkCase[] = [];
   for (const [bodies, hz] of [
@@ -50,6 +77,16 @@ export function worldCases(): BenchmarkCase[] {
       warmup: 10,
       samples: bodies >= 10000 ? 30 : 120,
       setup: () => columnsScene(bodies, hz),
+      run: (state) => (state as PhysicsWorld3D).simulate(),
+    });
+  }
+  for (const chains of [50, 200]) {
+    cases.push({
+      name: `3D chains joints=${chains * 20}`,
+      items: chains * 20,
+      warmup: 10,
+      samples: 60,
+      setup: () => chainsScene(chains),
       run: (state) => (state as PhysicsWorld3D).simulate(),
     });
   }
