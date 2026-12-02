@@ -1,3 +1,4 @@
+import { completeMetadata } from "./metadata.js";
 import { finite, integer, stateRecord, hasOwnKey } from "@ningy/physics-core";
 import type { Metadata, Parameter, Schema, Values } from "./parameter.js";
 export type NumericRange = readonly [number, number];
@@ -20,14 +21,24 @@ export function rangeParameter(
       throw new RangeError("Invalid " + meta.description);
     return Object.freeze([raw[0], raw[1]] as const);
   };
-  return Object.freeze({ ...meta, type: "range", defaultValue: parse(value), parse });
+  return Object.freeze({
+    ...completeMetadata(meta),
+    type: "range",
+    defaultValue: parse(value),
+    parse,
+  });
 }
 export function bitMaskParameter(value: number, meta: Metadata): Parameter<number> {
   const parse = (raw: unknown) => {
     if (typeof raw !== "number") throw new TypeError("Expected a bit mask");
     return integer(raw, 0, 0xffffffff, "mask");
   };
-  return Object.freeze({ ...meta, type: "bit-mask", defaultValue: parse(value), parse });
+  return Object.freeze({
+    ...completeMetadata(meta),
+    type: "bit-mask",
+    defaultValue: parse(value),
+    parse,
+  });
 }
 export type ParameterCurve = readonly (readonly [number, number])[];
 export function curveParameter(value: ParameterCurve, meta: Metadata): Parameter<ParameterCurve> {
@@ -50,7 +61,12 @@ export function curveParameter(value: ParameterCurve, meta: Metadata): Parameter
       }),
     );
   };
-  return Object.freeze({ ...meta, type: "curve", defaultValue: parse(value), parse });
+  return Object.freeze({
+    ...completeMetadata(meta),
+    type: "curve",
+    defaultValue: parse(value),
+    parse,
+  });
 }
 export function evaluateCurve(curve: ParameterCurve, x: number): number {
   finite(x, "curve argument");
@@ -81,5 +97,11 @@ export function structuredParameter<S extends Schema>(
         result[k] = hasOwnKey(r, k) ? p.parse(r[k]) : p.defaultValue;
       return Object.freeze(result) as Values<S>;
     };
-  return Object.freeze({ ...meta, type: "structured", fields, defaultValue: parse({}), parse });
+  return Object.freeze({
+    ...completeMetadata(meta),
+    type: "structured",
+    fields,
+    defaultValue: parse({}),
+    parse,
+  });
 }

@@ -1,6 +1,6 @@
-import { numberParameter, type Parameter } from "@ningy/physics-config";
+import { numberParameter, type NumericParameter } from "@ningy/physics-config";
 import type { RealArray } from "@ningy/physics-core";
-const inherit = (description: string, unit: string): Parameter<number> => {
+const inherit = (description: string, unit: string): NumericParameter => {
   const schema = numberParameter(-1, -1, 1e12, { description, unit });
   return {
     ...schema,

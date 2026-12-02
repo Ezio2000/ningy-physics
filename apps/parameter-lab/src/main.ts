@@ -1,3 +1,4 @@
+import { numericSlider } from "./numeric-slider.js";
 import { collisionParameters } from "@ningy/physics-collision";
 import {
   Fluid2D,
@@ -267,18 +268,6 @@ const names: Record<Key, string> = {
   toiIterations: "撞击迭代上限",
   maxToiEvents: "碰撞事件上限",
 };
-const ranges: Partial<Record<Key, [number, number, number]>> = {
-  substeps: [1, 12, 1],
-  timeScale: [0, 4, 0.05],
-  velocityIterations: [1, 48, 1],
-  positionIterations: [0, 24, 1],
-  jointIterations: [1, 48, 1],
-  warmStartFactor: [0, 1, 0.01],
-  positionCorrection: [0, 1, 0.01],
-  penetrationSlop: [0, 0.05, 0.0001],
-  maxCorrection: [0, 1, 0.01],
-  restitutionThreshold: [0, 8, 0.05],
-};
 function pretty(v: unknown): string {
   return Array.isArray(v)
     ? v.join(", ")
@@ -384,26 +373,19 @@ function renderControls() {
       if (typeof value === "number") {
         const input = document.createElement("input");
         input.type = "number";
-        input.step = meta.type === "integer" ? "1" : "any";
+        input.step =
+          meta.step === undefined ? (meta.type === "integer" ? "1" : "any") : String(meta.step);
+        if ("min" in meta) input.min = String(meta.min);
+        if ("max" in meta) input.max = String(meta.max);
         input.value = String(value);
         input.id = label.htmlFor;
         input.onchange = () => submit(input.valueAsNumber);
         inputs.append(input);
-        const range = ranges[key];
-        if (range) {
-          const slider = document.createElement("input");
-          slider.type = "range";
-          slider.min = String(range[0]);
-          slider.max = String(range[1]);
-          slider.step = String(range[2]);
-          slider.value = String(value);
-          slider.setAttribute("aria-label", names[key] + "滑块");
-          slider.oninput = () => {
-            input.value = slider.value;
-            action(() => update(key, slider.valueAsNumber));
-          };
-          inputs.append(slider);
-        }
+        const slider = numericSlider(meta, value, names[key], (next) => {
+          input.value = String(next);
+          action(() => update(key, next));
+        });
+        if (slider) inputs.append(slider);
       } else if (typeof value === "boolean") {
         const input = document.createElement("input");
         input.type = "checkbox";
@@ -626,10 +608,16 @@ function refreshCatalog() {
     detail.textContent = [
       p.description,
       "默认 " + pretty(p.defaultValue),
-      p.unit ?? "",
+      p.unit === "1" ? "无量纲" : p.unit,
       "v" + e.version,
-      p.updatePolicy ?? "immediate",
-      ...("min" in p && "max" in p ? [String(p.min) + " … " + String(p.max)] : []),
+      p.mutability,
+      p.updatePolicy,
+      ...e.domains,
+      ...(p.recommendedRange ? ["推荐 " + p.recommendedRange.map(pretty).join(" … ")] : []),
+      ...(p.displayRange
+        ? ["滑块 " + p.displayRange.map(pretty).join(" … "), "步长 " + pretty(p.step)]
+        : []),
+      ...("min" in p && "max" in p ? ["合法 " + String(p.min) + " … " + String(p.max)] : []),
     ]
       .filter(Boolean)
       .join(" · ");

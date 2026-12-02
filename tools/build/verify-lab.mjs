@@ -22,6 +22,9 @@ try {
   await page.selectOption("#preset", "mobile");
   await page.locator("#search").fill("速度迭代");
   assert.equal(await page.locator(".param").count(), 1);
+  const velocitySlider = page.locator('.param input[type="range"]').first();
+  assert.equal(await velocitySlider.getAttribute("min"), "1");
+  assert.equal(await velocitySlider.getAttribute("max"), "48");
   await page.locator("#field-velocityIterations").fill("13");
   await page.locator("#field-velocityIterations").press("Enter");
   await page.getByText("配置 JSON", { exact: true }).click();
@@ -45,6 +48,13 @@ try {
   await page.locator("#once").click();
   assert.equal(await page.locator("#metrics tr").count(), 10);
   await page.locator("#search").fill("");
+  await page.selectOption("#scope", "solver");
+  const scopedSlider = page.locator('.param[data-key="velocityIterations"] input[type="range"]');
+  assert.equal(await scopedSlider.getAttribute("max"), "48");
+  await page.locator("#scoped-velocityIterations").fill("64");
+  await page.locator("#scoped-velocityIterations").press("Tab");
+  assert.equal(await page.locator("#scoped-velocityIterations").inputValue(), "64");
+  await page.locator('.param[data-key="velocityIterations"] button').click();
   await page.selectOption("#scope", "group");
   await page.locator("#scoped-gravityFactor").fill("0.4");
   await page.locator("#scoped-gravityFactor").press("Tab");
@@ -93,6 +103,7 @@ try {
   await page.selectOption("#catalog-dimension", "3");
   await page.selectOption("#catalog-domain", "vehicle");
   assert((await page.locator("#catalog li").count()) > 3);
+  assert((await page.locator("#catalog").innerText()).includes("推荐"));
   await page.selectOption("#scope", "world");
   await page.locator("#search").fill("刚体存储精度");
   await page.selectOption("#field-storagePrecision", "float32");

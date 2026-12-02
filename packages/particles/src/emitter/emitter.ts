@@ -1,3 +1,4 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import {
   SeededRandom,
   integer,
@@ -8,19 +9,25 @@ import {
 import { Configuration, numberParameter, vectorParameter, type Patch } from "@ningy/physics-config";
 import type { Vector3 } from "@ningy/physics-math";
 import type { ParticleSystem3D } from "../system/particle-system.js";
-export const emitterParameters = {
-  rate: numberParameter(10, 0, 1e7, { description: "Particles emitted per second", unit: "1/s" }),
-  origin: vectorParameter<Vector3>([0, 0, 0], { description: "Emitter position", unit: "m" }),
-  velocity: vectorParameter<Vector3>([0, 1, 0], {
-    description: "Mean emission velocity",
-    unit: "m/s",
-  }),
-  spread: numberParameter(0, 0, 1e6, {
-    description: "Uniform velocity spread per axis",
-    unit: "m/s",
-  }),
-  lifetime: numberParameter(1, 1e-9, 1e9, { description: "Emitted particle lifetime", unit: "s" }),
-};
+export const emitterParameters = withNumericGuides(
+  {
+    rate: numberParameter(10, 0, 1e7, { description: "Particles emitted per second", unit: "1/s" }),
+    origin: vectorParameter<Vector3>([0, 0, 0], { description: "Emitter position", unit: "m" }),
+    velocity: vectorParameter<Vector3>([0, 1, 0], {
+      description: "Mean emission velocity",
+      unit: "m/s",
+    }),
+    spread: numberParameter(0, 0, 1e6, {
+      description: "Uniform velocity spread per axis",
+      unit: "m/s",
+    }),
+    lifetime: numberParameter(1, 1e-9, 1e9, {
+      description: "Emitted particle lifetime",
+      unit: "s",
+    }),
+  },
+  { spread: [[0, 2], [0, 10], 0.01] },
+);
 /** Fixed-rate emitter. Fractional particle count and PRNG state belong to this emitter. */
 export class ParticleEmitter {
   readonly configuration = new Configuration(emitterParameters, "group");

@@ -1,3 +1,4 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import { Configuration, numberParameter } from "@ningy/physics-config";
 import {
   positive,
@@ -16,14 +17,23 @@ import {
   type PlanarStage,
   type PlanarParticleId,
 } from "@ningy/physics-particles";
-export const planarElasticParameters = {
-  stretchCompliance: numberParameter(0, 0, 1e10, {
-    description: "Edge stretch compliance",
-    unit: "m/N",
-  }),
-  areaCompliance: numberParameter(0, 0, 1e10, { description: "Triangle area compliance" }),
-  iterations: numberParameter(12, 1, 1024, { description: "Projection passes" }, "integer"),
-};
+export const planarElasticParameters = withNumericGuides(
+  {
+    stretchCompliance: numberParameter(0, 0, 1e10, {
+      description: "Edge stretch compliance",
+      unit: "m/N",
+    }),
+    areaCompliance: numberParameter(0, 0, 1e10, {
+      description: "Triangle area compliance",
+      unit: "m³/N",
+    }),
+    iterations: numberParameter(12, 1, 1024, { description: "Projection passes" }, "integer"),
+  },
+  {
+    stretchCompliance: [[0, 0.001], [0, 0.1], 0.00001],
+    areaCompliance: [[0, 0.001], [0, 0.1], 0.00001],
+  },
+);
 type Triangle = readonly [number, number, number];
 export interface PlanarMeshOptions {
   readonly positions: readonly Vector2[];

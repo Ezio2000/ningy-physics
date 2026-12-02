@@ -1,3 +1,4 @@
+import { completeMetadata } from "./metadata.js";
 import { integer } from "@ningy/physics-core";
 import type { Parameter, ParameterDomain, Schema } from "./parameter.js";
 export interface RegisteredParameter {
@@ -39,7 +40,10 @@ export class ParameterRegistry {
           category: p.category ?? namespace,
           version: integer(p.version ?? 1, 1, 0x7fffffff, "parameter version"),
           domains: Object.freeze([...(p.domains ?? domains)]),
-          parameter: p,
+          parameter:
+            Object.isFrozen(p) && p.unit !== undefined && p.scopes && p.mutability && p.updatePolicy
+              ? p
+              : Object.freeze(completeMetadata(p)),
         }),
       );
     }

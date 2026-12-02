@@ -1,3 +1,4 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import {
   copyStateValue,
   integer,
@@ -8,20 +9,23 @@ import {
 import { Configuration, vectorParameter, numberParameter, type Patch } from "@ningy/physics-config";
 import type { Vector2 } from "@ningy/physics-math";
 import { ParticleSystem2D, type PlanarStage } from "../system/planar.js";
-export const planarEmitterParameters = {
-  origin: vectorParameter<Vector2>([0, 0], { description: "Emission center", unit: "m" }),
-  velocity: vectorParameter<Vector2>([0, 0], { description: "Emission velocity", unit: "m/s" }),
-  spread: numberParameter(0, 0, 1e7, { description: "Emission disk radius", unit: "m" }),
-  rate: numberParameter(1, 0, 1e7, { description: "New particles per second" }),
-  lifetime: numberParameter(1, 1e-9, 1e10, { description: "Particle lifetime", unit: "s" }),
-  maximum: numberParameter(
-    10000,
-    0,
-    1e7,
-    { description: "Active group population cap" },
-    "integer",
-  ),
-};
+export const planarEmitterParameters = withNumericGuides(
+  {
+    origin: vectorParameter<Vector2>([0, 0], { description: "Emission center", unit: "m" }),
+    velocity: vectorParameter<Vector2>([0, 0], { description: "Emission velocity", unit: "m/s" }),
+    spread: numberParameter(0, 0, 1e7, { description: "Emission disk radius", unit: "m" }),
+    rate: numberParameter(1, 0, 1e7, { description: "New particles per second" }),
+    lifetime: numberParameter(1, 1e-9, 1e10, { description: "Particle lifetime", unit: "s" }),
+    maximum: numberParameter(
+      10000,
+      0,
+      1e7,
+      { description: "Active group population cap" },
+      "integer",
+    ),
+  },
+  { spread: [[0, 2], [0, 10], 0.01] },
+);
 export class PlanarEmitter implements PlanarStage {
   readonly kind = "planar-emitter";
   readonly configuration = new Configuration(planarEmitterParameters, "system");

@@ -1,3 +1,4 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import { environmentParameters, boundsParameter, type WorldBounds } from "./environment.js";
 import {
   bodyParameters,
@@ -33,39 +34,61 @@ import {
 import { solverParameters, type SolverSettings } from "@ningy/physics-solver";
 import { collisionParameters, ccdParameters } from "@ningy/physics-collision";
 
-const stepParameters = {
-  ...integratorParameters,
-  ...environmentParameters,
-  ...storageParameters,
-  ...ccdParameters,
-  ...computeParameters,
-  ...sleepParameters,
-  jointIterations: numberParameter(
-    8,
-    1,
-    256,
-    { description: "XPBD distance iterations per substep" },
-    "integer",
-  ),
-  timeStep: numberParameter(1 / 60, 1e-6, 1, {
-    description: "Fixed tick duration",
-    unit: "s",
-    updatePolicy: "next-step",
-  }),
-  substeps: numberParameter(1, 1, 256, { description: "Integration substeps per tick" }, "integer"),
-  maxStepsPerFrame: numberParameter(
-    8,
-    1,
-    1024,
-    { description: "Maximum catch-up ticks per advance" },
-    "integer",
-  ),
-  maxFrameDelta: numberParameter(0.25, 0, 60, {
-    description: "Maximum accepted real frame time",
-    unit: "s",
-  }),
-  timeScale: numberParameter(1, 0, 1024, { description: "Simulated seconds per real second" }),
-};
+const stepParameters = withNumericGuides(
+  {
+    ...integratorParameters,
+    ...environmentParameters,
+    ...storageParameters,
+    ...ccdParameters,
+    ...computeParameters,
+    ...sleepParameters,
+    jointIterations: numberParameter(
+      8,
+      1,
+      256,
+      { description: "XPBD distance iterations per substep" },
+      "integer",
+    ),
+    timeStep: numberParameter(1 / 60, 1e-6, 1, {
+      description: "Fixed tick duration",
+      unit: "s",
+      updatePolicy: "next-step",
+    }),
+    substeps: numberParameter(
+      1,
+      1,
+      256,
+      { description: "Integration substeps per tick" },
+      "integer",
+    ),
+    maxStepsPerFrame: numberParameter(
+      8,
+      1,
+      1024,
+      { description: "Maximum catch-up ticks per advance" },
+      "integer",
+    ),
+    maxFrameDelta: numberParameter(0.25, 0, 60, {
+      description: "Maximum accepted real frame time",
+      unit: "s",
+    }),
+    timeScale: numberParameter(1, 0, 1024, { description: "Simulated seconds per real second" }),
+  },
+  {
+    ccdSlop: [[0, 0.003], [0, 0.02], 0.0001],
+    speculativeContactDistance: [[0, 0.12], [0, 0.5], 0.001],
+    timeStep: [
+      [0.004166666666666667, 0.016666666666666666],
+      [0.004166666666666667, 0.03333333333333333],
+      0.0004166666666666667,
+    ],
+    substeps: [[1, 4], [1, 12], 1],
+    timeScale: [[0.5, 2], [0, 4], 0.05],
+    jointIterations: [[4, 24], [1, 48], 1],
+    maxStepsPerFrame: [[2, 12], [1, 32], 1],
+    maxFrameDelta: [[0.05, 0.25], [0.01, 1], 0.01],
+  },
+);
 
 const collisionSchema = { ...collisionParameters, ...ccdParameters };
 export type SystemParameters = {

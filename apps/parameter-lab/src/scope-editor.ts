@@ -1,3 +1,4 @@
+import { numericSlider } from "./numeric-slider.js";
 import {
   bodyParameters,
   planarMassParameters,
@@ -288,12 +289,15 @@ export function renderScope(
     box.append(head, controls);
     root.append(box);
     const v = values[k],
+      write = (value: unknown) => {
+        const parsed = meta.parse(value);
+        if (b.set) b.set(k, parsed);
+        else b.replace({ ...b.local(), [k]: parsed });
+        return parsed;
+      },
       set = (value: unknown) =>
         action(() => {
-          const parsed = meta.parse(value);
-          if (b.set) b.set(k, parsed);
-          else b.replace({ ...b.local(), [k]: parsed });
-          onChange(name + " → " + String(parsed));
+          onChange(name + " → " + String(write(value)));
         });
     if ("choices" in meta && Array.isArray(meta.choices)) {
       const select = document.createElement("select");
@@ -326,7 +330,10 @@ export function renderScope(
         input.onchange = () => set(input.checked);
       } else if (meta.type === "integer" || meta.type === "float") {
         input.type = "number";
-        input.step = meta.type === "integer" ? "1" : "any";
+        input.step =
+          meta.step === undefined ? (meta.type === "integer" ? "1" : "any") : String(meta.step);
+        if ("min" in meta) input.min = String(meta.min);
+        if ("max" in meta) input.max = String(meta.max);
         input.value = String(v);
         input.onchange = () => set(input.valueAsNumber);
       } else {
@@ -335,6 +342,21 @@ export function renderScope(
           set(Number.isFinite(Number(input.value)) ? Number(input.value) : input.value);
       }
       controls.append(input);
+      if (typeof v === "number") {
+        const slider = numericSlider(
+          meta,
+          v,
+          name,
+          (n) => {
+            input.value = String(n);
+            action(() => {
+              write(n);
+            });
+          },
+          (n) => onChange(name + " → " + n),
+        );
+        if (slider) controls.append(slider);
+      }
     }
   }
 }

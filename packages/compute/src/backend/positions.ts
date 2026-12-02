@@ -1,3 +1,4 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import type { RealArray } from "@ningy/physics-core";
 import { integer, finite, type StateValue } from "@ningy/physics-core";
 import { alignUp } from "@ningy/physics-memory";
@@ -10,37 +11,44 @@ const builtinSelection = enumParameter(
   { description: "Linear position backend", updatePolicy: "next-step" },
 );
 export type SimdMode = "auto" | "scalar" | "required";
-export const computeParameters = {
-  computeBackend: {
-    ...builtinSelection,
-    parse(raw: unknown): BackendSelection {
-      if (typeof raw === "string" && /^custom\/[a-z][\w.-]*$/i.test(raw))
-        return raw as RegisteredBackendName;
-      return builtinSelection.parse(raw);
+export const computeParameters = withNumericGuides(
+  {
+    computeBackend: {
+      ...builtinSelection,
+      parse(raw: unknown): BackendSelection {
+        if (typeof raw === "string" && /^custom\/[a-z][\w.-]*$/i.test(raw))
+          return raw as RegisteredBackendName;
+        return builtinSelection.parse(raw);
+      },
     },
+    simdMode: enumParameter(["auto", "scalar", "required"] as const, "auto", {
+      description: "SIMD selection for automatically chosen backends",
+    }),
+    islandSchedulingStrategy: enumParameter(["islands", "colors"] as const, "islands", {
+      description: "Parallel constraint scheduling",
+    }),
+    workerCount: numberParameter(2, 1, 64, { description: "Parallel worker count" }, "integer"),
+    batchSize: numberParameter(
+      1024,
+      1,
+      1048576,
+      { description: "Rows per parallel task" },
+      "integer",
+    ),
+    parallelThreshold: numberParameter(
+      4096,
+      0,
+      0x7fffffff,
+      { description: "Minimum rows for parallel dispatch" },
+      "integer",
+    ),
   },
-  simdMode: enumParameter(["auto", "scalar", "required"] as const, "auto", {
-    description: "SIMD selection for automatically chosen backends",
-  }),
-  islandSchedulingStrategy: enumParameter(["islands", "colors"] as const, "islands", {
-    description: "Parallel constraint scheduling",
-  }),
-  workerCount: numberParameter(2, 1, 64, { description: "Parallel worker count" }, "integer"),
-  batchSize: numberParameter(
-    1024,
-    1,
-    1048576,
-    { description: "Rows per parallel task" },
-    "integer",
-  ),
-  parallelThreshold: numberParameter(
-    4096,
-    0,
-    0x7fffffff,
-    { description: "Minimum rows for parallel dispatch" },
-    "integer",
-  ),
-};
+  {
+    workerCount: [[1, 4], [1, 16], 1],
+    batchSize: [[128, 2048], [1, 8192], 1],
+    parallelThreshold: [[1024, 8192], [0, 65536], 1],
+  },
+);
 export type BackendKind = "javascript" | "wasm" | "wasm-simd";
 export type BackendSelection = BackendKind | "auto" | RegisteredBackendName;
 export interface PositionColumns {

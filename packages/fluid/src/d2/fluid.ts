@@ -1,3 +1,4 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import { positive, stateRecord, copyStateValue, type StateValue } from "@ningy/physics-core";
 import { Configuration, enumParameter, numberParameter, type Patch } from "@ningy/physics-config";
 import { ParticleSystem2D, SpatialHash2D, type PlanarStage } from "@ningy/physics-particles";
@@ -6,30 +7,40 @@ import { FluidBoundaries2D } from "./boundaries.js";
 import { SmoothingKernel2D } from "../kernel/planar.js";
 import { CappedPairs } from "../fluid/capped-pairs.js";
 import { PlanarVorticity, type PlanarPair } from "./vorticity.js";
-export const planarFluidParameters = {
-  kernel: enumParameter(fluidParameters.kernel.choices, "cubic-spline", {
-    description: "Normalized planar density kernel",
-  }),
-  maximumNeighbors: fluidParameters.maximumNeighbors,
-  boundaryFriction: fluidParameters.boundaryFriction,
-  neighborSearchRadius: fluidParameters.neighborSearchRadius,
-  surfaceTension: numberParameter(0, 0, 1e7, {
-    description: "Planar free-surface line tension",
-    unit: "N",
-  }),
-  vorticityStrength: fluidParameters.vorticityStrength,
-  method: fluidParameters.method,
-  smoothingRadius: fluidParameters.smoothingRadius,
-  restDensity: numberParameter(1, 1e-10, 1e12, { description: "Rest area density", unit: "kg/m²" }),
-  pressureStiffness: fluidParameters.pressureStiffness,
-  viscosity: numberParameter(0.01, 0, 1e9, {
-    description: "Planar dynamic viscosity",
-    unit: "kg/s",
-  }),
-  densityIterations: fluidParameters.densityIterations,
-  densityCompliance: fluidParameters.densityCompliance,
-  relaxation: fluidParameters.relaxation,
-};
+export const planarFluidParameters = withNumericGuides(
+  {
+    kernel: enumParameter(fluidParameters.kernel.choices, "cubic-spline", {
+      description: "Normalized planar density kernel",
+    }),
+    maximumNeighbors: fluidParameters.maximumNeighbors,
+    boundaryFriction: fluidParameters.boundaryFriction,
+    neighborSearchRadius: fluidParameters.neighborSearchRadius,
+    surfaceTension: numberParameter(0, 0, 1e7, {
+      description: "Planar free-surface line tension",
+      unit: "N",
+    }),
+    vorticityStrength: fluidParameters.vorticityStrength,
+    method: fluidParameters.method,
+    smoothingRadius: fluidParameters.smoothingRadius,
+    restDensity: numberParameter(1, 1e-10, 1e12, {
+      description: "Rest area density",
+      unit: "kg/m²",
+    }),
+    pressureStiffness: fluidParameters.pressureStiffness,
+    viscosity: numberParameter(0.01, 0, 1e9, {
+      description: "Planar dynamic viscosity",
+      unit: "kg/s",
+    }),
+    densityIterations: fluidParameters.densityIterations,
+    densityCompliance: fluidParameters.densityCompliance,
+    relaxation: fluidParameters.relaxation,
+  },
+  {
+    restDensity: [[0.7, 3], [0.1, 10], 0.01],
+    surfaceTension: [[0, 0.05], [0, 0.5], 0.0001],
+    viscosity: [[0, 0.1], [0, 1], 0.001],
+  },
+);
 export class Fluid2D implements PlanarStage {
   readonly kind = "planar-fluid";
   readonly configuration = new Configuration(planarFluidParameters, "system");

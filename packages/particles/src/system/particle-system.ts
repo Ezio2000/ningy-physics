@@ -1,3 +1,4 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import { BackendRegistry, ComputeDispatch, computeParameters } from "@ningy/physics-compute";
 import {
   HandleTable,
@@ -14,24 +15,27 @@ import { checkVector, type Vector3 } from "@ningy/physics-math";
 import { Configuration, numberParameter, vectorParameter, type Patch } from "@ningy/physics-config";
 
 import { particleLifetime, lifetimeSeconds, type ParticleLifetime } from "./lifetime.js";
-export const particleParameters = {
-  lifetime: particleLifetime,
-  computeBackend: computeParameters.computeBackend,
-  simdMode: computeParameters.simdMode,
-  gravity: vectorParameter<Vector3>([0, -9.81, 0], {
-    description: "Particle gravity",
-    unit: "m/s²",
-  }),
-  damping: numberParameter(0, 0, Number.MAX_VALUE, { description: "Particle drag", unit: "1/s" }),
-  mass: numberParameter(1, Number.MIN_VALUE, Number.MAX_VALUE, {
-    description: "New particle mass",
-    unit: "kg",
-  }),
-  radius: numberParameter(0.05, Number.MIN_VALUE, Number.MAX_VALUE, {
-    description: "New particle radius",
-    unit: "m",
-  }),
-};
+export const particleParameters = withNumericGuides(
+  {
+    lifetime: particleLifetime,
+    computeBackend: computeParameters.computeBackend,
+    simdMode: computeParameters.simdMode,
+    gravity: vectorParameter<Vector3>([0, -9.81, 0], {
+      description: "Particle gravity",
+      unit: "m/s²",
+    }),
+    damping: numberParameter(0, 0, Number.MAX_VALUE, { description: "Particle drag", unit: "1/s" }),
+    mass: numberParameter(1, Number.MIN_VALUE, Number.MAX_VALUE, {
+      description: "New particle mass",
+      unit: "kg",
+    }),
+    radius: numberParameter(0.05, Number.MIN_VALUE, Number.MAX_VALUE, {
+      description: "New particle radius",
+      unit: "m",
+    }),
+  },
+  { damping: [[0, 2], [0, 12], 0.01] },
+);
 export type ParticleId = Handle<"particle">;
 export interface ParticleOptions {
   readonly position: Vector3;

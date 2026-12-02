@@ -1,3 +1,4 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import {
   Configuration,
   enumParameter,
@@ -43,32 +44,45 @@ const threshold: Parameter<number | "inherit"> = {
     return value;
   },
 };
-export const materialParameters = {
-  density: numberParameter(1000, 1e-12, 1e12, {
-    description: "Mass per volume (per area for a shell)",
-    unit: "kg/m³",
-  }),
-  staticFriction: coefficient(0.5, "Static friction"),
-  dynamicFriction: coefficient(0.5, "Dynamic friction"),
-  rollingFriction: coefficient(0, "Rolling friction"),
-  spinningFriction: coefficient(0, "Spinning friction"),
-  restitution: numberParameter(0, 0, 1, { description: "Normal restitution coefficient" }),
-  restitutionThreshold: threshold,
-  contactCompliance: coefficient(0, "Contact compliance", "m/N"),
-  contactStiffness: coefficient(0, "Contact stiffness", "N/m"),
-  contactDamping: coefficient(0, "Contact damping", "N s/m"),
-  surfaceVelocity: vectorParameter<Vector3>([0, 0, 0], {
-    description: "Surface velocity in local material axes",
-    unit: "m/s",
-  }),
-  anisotropicFriction: anisotropy,
-  frictionCombineMode: enumParameter(modes, "geometric", {
-    description: "Friction combination rule",
-  }),
-  restitutionCombineMode: enumParameter(modes, "maximum", {
-    description: "Restitution combination rule",
-  }),
-};
+export const materialParameters = withNumericGuides(
+  {
+    density: numberParameter(1000, 1e-12, 1e12, {
+      description: "Mass per volume (per area for a shell)",
+      unit: "kg/m³",
+    }),
+    staticFriction: coefficient(0.5, "Static friction"),
+    dynamicFriction: coefficient(0.5, "Dynamic friction"),
+    rollingFriction: coefficient(0, "Rolling friction"),
+    spinningFriction: coefficient(0, "Spinning friction"),
+    restitution: numberParameter(0, 0, 1, { description: "Normal restitution coefficient" }),
+    restitutionThreshold: threshold,
+    contactCompliance: coefficient(0, "Contact compliance", "m/N"),
+    contactStiffness: coefficient(0, "Contact stiffness", "N/m"),
+    contactDamping: coefficient(0, "Contact damping", "N s/m"),
+    surfaceVelocity: vectorParameter<Vector3>([0, 0, 0], {
+      description: "Surface velocity in local material axes",
+      unit: "m/s",
+    }),
+    anisotropicFriction: anisotropy,
+    frictionCombineMode: enumParameter(modes, "geometric", {
+      description: "Friction combination rule",
+    }),
+    restitutionCombineMode: enumParameter(modes, "maximum", {
+      description: "Restitution combination rule",
+    }),
+  },
+  {
+    density: [[100, 2000], [1, 10000], 1],
+    staticFriction: [[0.1, 1], [0, 2], 0.01],
+    dynamicFriction: [[0.05, 0.9], [0, 2], 0.01],
+    rollingFriction: [[0, 0.05], [0, 0.25], 0.001],
+    spinningFriction: [[0, 0.05], [0, 0.25], 0.001],
+    restitution: [[0, 0.9], [0, 1], 0.01],
+    contactCompliance: [[0, 0.001], [0, 0.01], 0.00001],
+    contactStiffness: [[0, 100000], [0, 1000000], 10],
+    contactDamping: [[0, 100], [0, 1000], 0.1],
+  },
+);
 export type MaterialSettings = Values<typeof materialParameters>;
 export type MaterialPatch = Patch<typeof materialParameters>;
 /** A shared resource. Local collider overrides inherit future material updates. */

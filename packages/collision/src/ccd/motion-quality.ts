@@ -1,19 +1,26 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import { copyStateValue, stateRecord, stateArray, type StateValue } from "@ningy/physics-core";
 import { enumParameter, numberParameter } from "@ningy/physics-config";
 import { ConvexProxy } from "../narrowphase/support.js";
 export const ccdModes = ["discrete", "speculative", "sweep"] as const;
 export type CcdMode = (typeof ccdModes)[number];
-export const motionParameters = {
-  ccdMode: enumParameter(ccdModes, "discrete", { description: "Continuous collision strategy" }),
-  ccdMotionThreshold: numberParameter(0, 0, 1e9, {
-    description: "Minimum relative swept travel per substep",
-    unit: "m",
-  }),
-  sweptRadius: numberParameter(0, 0, 1e9, {
-    description: "Optional radius of a spherical continuous proxy at the center of mass",
-    unit: "m",
-  }),
-};
+export const motionParameters = withNumericGuides(
+  {
+    ccdMode: enumParameter(ccdModes, "discrete", { description: "Continuous collision strategy" }),
+    ccdMotionThreshold: numberParameter(0, 0, 1e9, {
+      description: "Minimum relative swept travel per substep",
+      unit: "m",
+    }),
+    sweptRadius: numberParameter(0, 0, 1e9, {
+      description: "Optional radius of a spherical continuous proxy at the center of mass",
+      unit: "m",
+    }),
+  },
+  {
+    ccdMotionThreshold: [[0, 0.1], [0, 1], 0.001],
+    sweptRadius: [[0, 0.1], [0, 1], 0.001],
+  },
+);
 export interface BodyMotionQuality {
   readonly ccdMode?: CcdMode;
   readonly ccdMotionThreshold?: number;

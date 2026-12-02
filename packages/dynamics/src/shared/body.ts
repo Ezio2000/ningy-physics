@@ -1,3 +1,4 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import {
   hasOwnKey,
   SparseIndex,
@@ -11,21 +12,36 @@ import { numberParameter } from "@ningy/physics-config";
 import { RealColumns, type RealColumnOptions } from "@ningy/physics-memory";
 
 import { motionLimitParameters, motionLimitFields } from "./motion-limits.js";
-export const bodyParameters = {
-  ...motionLimitParameters,
-  gravityFactor: numberParameter(1, -Number.MAX_VALUE, Number.MAX_VALUE, {
-    description: "Gravity multiplier",
-    unit: "1",
-  }),
-  linearDamping: numberParameter(0, 0, Number.MAX_VALUE, {
-    description: "Linear damping",
-    unit: "1/s",
-  }),
-  angularDamping: numberParameter(0, 0, Number.MAX_VALUE, {
-    description: "Angular damping",
-    unit: "1/s",
-  }),
-};
+export const bodyParameters = withNumericGuides(
+  {
+    ...motionLimitParameters,
+    gravityFactor: numberParameter(1, -Number.MAX_VALUE, Number.MAX_VALUE, {
+      description: "Gravity multiplier",
+      unit: "1",
+    }),
+    linearDamping: numberParameter(0, 0, Number.MAX_VALUE, {
+      description: "Linear damping",
+      unit: "1/s",
+    }),
+    angularDamping: numberParameter(0, 0, Number.MAX_VALUE, {
+      description: "Angular damping",
+      unit: "1/s",
+    }),
+  },
+  {
+    linearLock: [[0, 7], [0, 7], 1],
+    angularLock: [[0, 7], [0, 7], 1],
+    linearDamping: [[0, 2], [0, 10], 0.01],
+    angularDamping: [[0, 2], [0, 10], 0.01],
+    gravityFactor: [[0, 2], [-2, 4], 0.01],
+    maxLinearSpeed: [[1, 100], [0, 200], 0.1],
+    maxAngularSpeed: [[1, 40], [0, 100], 0.1],
+    linearSleepThreshold: [[0.01, 0.08], [0, 0.25], 0.001],
+    angularSleepThreshold: [[0.01, 0.1], [0, 0.5], 0.001],
+    sleepDelay: [[0.2, 1], [0, 4], 0.01],
+    solverIterationOverride: [[4, 20], [0, 48], 1],
+  },
+);
 export type BodyParameters = Partial<Record<keyof typeof bodyParameters, number>>;
 export type BodyType = "static" | "kinematic" | "dynamic";
 export interface BodyOptions extends BodyParameters {

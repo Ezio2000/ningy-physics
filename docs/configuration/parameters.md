@@ -37,3 +37,5 @@ createBodyGroup 创建具名组，刚体定义的 group 选择所属组。config
 粒子组的 `lifetime` 为后续创建的粒子指定寿命，单位为秒。默认值 `"unlimited"` 会持续模拟直至主动删除。单个粒子和发射器可覆盖组值。
 
 三维绳和布的 configuration 可在运行时修改 stretchCompliance、shearCompliance、bendingCompliance 和 iterations。剪切设为 `"stretch"` 时跟随拉伸柔度，弯曲设为 `"disabled"` 时停用。在下一个子步启用绳弯曲时，将按现存连续两段绳的参考形状重建跨段约束，断开的段之间不会重连。
+
+数值 Schema 同时公开合法上下限、recommendedRange、displayRange 和 step。合法范围用于校验，推荐范围是以 SI 单位、米级场景为参照的调参起点，显示范围与步长供编辑器使用。求解器速度迭代的合法范围为 1–256，推荐 4–20，实验室滑块显示 1–48，数字输入可以直接设为 128。模块可用 withNumericGuides 指定自己的区间。未指定时以参数默认值的半倍至两倍作为起点，并收敛到合法上下限。

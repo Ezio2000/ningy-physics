@@ -1,3 +1,4 @@
+import { completeMetadata, numericGuide } from "./metadata.js";
 import { finite, integer } from "@ningy/physics-core";
 
 export type Scope = "engine" | "preset" | "world" | "system" | "group" | "object";
@@ -42,6 +43,9 @@ export interface Parameter<T> extends Metadata {
 export interface NumericParameter extends Parameter<number> {
   readonly min: number;
   readonly max: number;
+  readonly step: number;
+  readonly recommendedRange: readonly [number, number];
+  readonly displayRange: readonly [number, number];
 }
 export function numberParameter(
   defaultValue: number,
@@ -60,14 +64,28 @@ export function numberParameter(
       throw new RangeError(meta.description + " is outside its range");
     return input;
   };
-  return Object.freeze({ ...meta, type: kind, min, max, defaultValue: parse(defaultValue), parse });
+  const value = parse(defaultValue);
+  return Object.freeze({
+    ...completeMetadata(meta),
+    ...numericGuide(value, min, max, kind, meta),
+    type: kind,
+    min,
+    max,
+    defaultValue: value,
+    parse,
+  });
 }
 export function booleanParameter(defaultValue: boolean, meta: Metadata): Parameter<boolean> {
   const parse = (input: unknown) => {
     if (typeof input !== "boolean") throw new TypeError(meta.description + " requires a boolean");
     return input;
   };
-  return Object.freeze({ ...meta, type: "boolean", defaultValue: parse(defaultValue), parse });
+  return Object.freeze({
+    ...completeMetadata(meta),
+    type: "boolean",
+    defaultValue: parse(defaultValue),
+    parse,
+  });
 }
 export function enumParameter<T extends string>(
   values: readonly T[],
@@ -81,7 +99,7 @@ export function enumParameter<T extends string>(
     return input as T;
   };
   return Object.freeze({
-    ...meta,
+    ...completeMetadata(meta),
     type: "enum",
     choices: Object.freeze([...values]),
     defaultValue: parse(defaultValue),
@@ -103,8 +121,54 @@ export function vectorParameter<T extends readonly number[]>(
     }
     return Object.freeze(copy) as unknown as T;
   };
-  return Object.freeze({ ...meta, type: "vector", defaultValue: parse(defaultValue), parse });
+  return Object.freeze({
+    ...completeMetadata(meta),
+    type: "vector",
+    defaultValue: parse(defaultValue),
+    parse,
+  });
 }
 export type Schema = Readonly<Record<string, Parameter<unknown>>>;
 export type Values<S extends Schema> = { readonly [K in keyof S]: ReturnType<S[K]["parse"]> };
 export type Patch<S extends Schema> = { -readonly [K in keyof S]?: Values<S>[K] };
+
+/** A recommended starting interval, the editor interval, and its increment. Hard bounds and the parser are unchanged. */
+export type NumericGuide = readonly [
+  recommendedRange: readonly [number, number],
+  displayRange: readonly [number, number],
+  step: number,
+];
+type NumericKey<S extends Schema> = Extract<
+  { [K in keyof S]: S[K] extends NumericParameter ? K : never }[keyof S],
+  string
+>;
+export function withNumericGuides<S extends Schema>(
+  schema: S,
+  guides: Partial<Record<NumericKey<S>, NumericGuide>>,
+): S {
+  const result: Record<string, Parameter<unknown>> = { ...schema };
+  for (const key of Object.keys(guides) as NumericKey<S>[]) {
+    const p: Parameter<unknown> | undefined = schema[key];
+    const g = guides[key]!;
+    if (
+      !p ||
+      (p.type !== "integer" && p.type !== "float") ||
+      !("min" in p) ||
+      !("max" in p) ||
+      typeof p.min !== "number" ||
+      typeof p.max !== "number" ||
+      typeof p.defaultValue !== "number"
+    )
+      throw new TypeError("Guide requires a numeric parameter: " + key);
+    result[key] = Object.freeze({
+      ...p,
+      ...numericGuide(p.defaultValue, p.min, p.max, p.type, {
+        ...p,
+        recommendedRange: g[0],
+        displayRange: g[1],
+        step: g[2],
+      }),
+    });
+  }
+  return Object.freeze(result) as S;
+}

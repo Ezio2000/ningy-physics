@@ -1,3 +1,4 @@
+import { withNumericGuides } from "@ningy/physics-config";
 import type { RealArray } from "@ningy/physics-core";
 import { copyStateValue, stateArray, stateRecord, type StateValue } from "@ningy/physics-core";
 import type { SparseIndex } from "@ningy/physics-core";
@@ -15,37 +16,47 @@ import type {
   ContactBatch,
   DistanceConstraints,
 } from "@ningy/physics-constraints";
-export const sleepParameters = {
-  islandSleeping: booleanParameter(true, { description: "Sleep linked dynamic bodies together" }),
-  sleepEnergyThreshold: numberParameter(0, 0, 1e12, {
-    description: "Maximum per-body kinetic energy for sleep; zero disables",
-    unit: "J",
-  }),
-  wakeImpulseThreshold: numberParameter(0, 0, 1e12, {
-    description: "Minimum external impulse to wake a sleeping body",
-    unit: "N s",
-  }),
-  wakePropagationMode: enumParameter(["island", "body"] as const, "island", {
-    description: "Propagate explicit wake through the island or only the body",
-  }),
-  sleepingEnabled: booleanParameter(true, { description: "Enable island sleeping" }),
-  linearSleepThreshold: numberParameter(0.035, 0, 1e6, {
-    description: "Linear sleep threshold",
-    unit: "m/s",
-  }),
-  angularSleepThreshold: numberParameter(0.035, 0, 1e6, {
-    description: "Angular sleep threshold",
-    unit: "rad/s",
-  }),
-  deformationSleepThreshold: numberParameter(1e-6, 0, 1e6, {
-    description: "Maximum compliant joint extension speed for sleep",
-    unit: "m/s",
-  }),
-  sleepDelay: numberParameter(0.5, 0, 1e6, {
-    description: "Time below both sleep thresholds",
-    unit: "s",
-  }),
-};
+export const sleepParameters = withNumericGuides(
+  {
+    islandSleeping: booleanParameter(true, { description: "Sleep linked dynamic bodies together" }),
+    sleepEnergyThreshold: numberParameter(0, 0, 1e12, {
+      description: "Maximum per-body kinetic energy for sleep; zero disables",
+      unit: "J",
+    }),
+    wakeImpulseThreshold: numberParameter(0, 0, 1e12, {
+      description: "Minimum external impulse to wake a sleeping body",
+      unit: "N s",
+    }),
+    wakePropagationMode: enumParameter(["island", "body"] as const, "island", {
+      description: "Propagate explicit wake through the island or only the body",
+    }),
+    sleepingEnabled: booleanParameter(true, { description: "Enable island sleeping" }),
+    linearSleepThreshold: numberParameter(0.035, 0, 1e6, {
+      description: "Linear sleep threshold",
+      unit: "m/s",
+    }),
+    angularSleepThreshold: numberParameter(0.035, 0, 1e6, {
+      description: "Angular sleep threshold",
+      unit: "rad/s",
+    }),
+    deformationSleepThreshold: numberParameter(1e-6, 0, 1e6, {
+      description: "Maximum compliant joint extension speed for sleep",
+      unit: "m/s",
+    }),
+    sleepDelay: numberParameter(0.5, 0, 1e6, {
+      description: "Time below both sleep thresholds",
+      unit: "s",
+    }),
+  },
+  {
+    linearSleepThreshold: [[0.01, 0.08], [0, 0.25], 0.001],
+    angularSleepThreshold: [[0.01, 0.1], [0, 0.5], 0.001],
+    sleepDelay: [[0.2, 1], [0, 5], 0.01],
+    deformationSleepThreshold: [[1e-7, 0.0001], [0, 0.001], 1e-7],
+    wakeImpulseThreshold: [[0, 0.1], [0, 2], 0.001],
+    sleepEnergyThreshold: [[0, 0.01], [0, 0.1], 0.0001],
+  },
+);
 export type IslandSettings = Values<typeof sleepParameters>;
 export type IslandPatch = Patch<typeof sleepParameters>;
 interface AnchorSettings {
