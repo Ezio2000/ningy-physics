@@ -28,8 +28,12 @@ export {
   type ColliderInit3,
   type BodyPoses3,
 } from "./d3/collider/collider-store3.js";
-export { DynamicAabbTree } from "./d3/broadphase/dynamic-aabb-tree.js";
-export { type BroadPhase3, TreeBroadPhase3 } from "./d3/broadphase/broad-phase3.js";
+export { DynamicAabbTree } from "./shared/broadphase/dynamic-aabb-tree.js";
+export {
+  type BroadPhase,
+  type TreeBroadPhaseOptions,
+  TreeBroadPhase,
+} from "./shared/broadphase/broad-phase.js";
 export {
   ManifoldBuilder3,
   Pose3,

@@ -18,7 +18,7 @@ import {
   ContactManager3,
   type Shape3,
   SphereShape,
-  TreeBroadPhase3,
+  TreeBroadPhase,
   createDefaultDispatcher3,
 } from "@ningy/physics-collision";
 import {
@@ -43,7 +43,7 @@ class Harness {
   readonly entities = new HandleTable<"entity">();
   readonly bodies = new RigidBodyStore3();
   readonly colliders = new ColliderStore3();
-  readonly broadPhase = new TreeBroadPhase3(0.1);
+  readonly broadPhase = new TreeBroadPhase({ margin: 0.1 });
   readonly manager = new ContactManager3(
     this.colliders,
     this.broadPhase,

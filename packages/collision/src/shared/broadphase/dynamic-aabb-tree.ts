@@ -15,13 +15,17 @@ const NODE_SCHEMA = {
 
 /**
  * Dynamic bounding volume hierarchy over fat AABBs (after Box2D's
- * b2DynamicTree, extended to 3D).
+ * b2DynamicTree), shared by the 2D and 3D broad phases.
  *
+ * - AABBs are always `[minX, minY, minZ, maxX, maxY, maxZ]`; planar callers
+ *   store z = 0, so overlap and ray tests need no dimension switch.
  * - Leaves store a fat AABB that encloses the tight AABB plus a margin, so
  *   small motions do not touch the tree.
- * - Insertion descends by the surface area heuristic: at each node it
- *   compares the cost of pairing the leaf with that node against the
- *   cheapest descent into a child, including the area every ancestor grows.
+ * - Insertion descends by a cost heuristic: at each node it compares the
+ *   cost of pairing the leaf with that node against the cheapest descent
+ *   into a child, including the growth of every ancestor. The cost is the
+ *   surface area in 3D and the perimeter in 2D (area vanishes for flat boxes
+ *   and would make every thin box free).
  * - AVL-style rotations keep the height logarithmic for adversarial
  *   insertion orders.
  *
@@ -35,6 +39,18 @@ export class DynamicAabbTree {
   private readonly entries = new DenseArray(Float64Array, 64);
   private rootNode = NULL_NODE;
   private proxies = 0;
+  private readonly cost: (
+    minX: number,
+    minY: number,
+    minZ: number,
+    maxX: number,
+    maxY: number,
+    maxZ: number,
+  ) => number;
+
+  constructor(readonly dimension: 2 | 3 = 3) {
+    this.cost = dimension === 3 ? boxSurfaceArea : boxPerimeter;
+  }
 
   get root(): number {
     return this.rootNode;
@@ -200,25 +216,38 @@ export class DynamicAabbTree {
     const iy = 1 / dy;
     const iz = 1 / dz;
     // Entry distance of the ray into a node's box, or Infinity when missed
-    // within [0, bound]. Zero direction components give ±Infinity slab
-    // distances, which resolve correctly; 0·∞ = NaN (origin exactly on a slab
-    // plane) counts as a miss.
+    // within [0, bound]. An axis with a zero direction component constrains
+    // nothing if the origin lies within that slab and rejects the box
+    // otherwise; testing it explicitly avoids 0·∞ = NaN.
     const entry = (node: number, bound: number): number => {
       const k = node * 6;
-      let t1 = (box[k]! - ox) * ix;
-      let t2 = (box[k + 3]! - ox) * ix;
-      let tMin = Math.min(t1, t2);
-      let tMax = Math.max(t1, t2);
-      t1 = (box[k + 1]! - oy) * iy;
-      t2 = (box[k + 4]! - oy) * iy;
-      tMin = Math.max(tMin, Math.min(t1, t2));
-      tMax = Math.min(tMax, Math.max(t1, t2));
-      t1 = (box[k + 2]! - oz) * iz;
-      t2 = (box[k + 5]! - oz) * iz;
-      tMin = Math.max(tMin, Math.min(t1, t2));
-      tMax = Math.min(tMax, Math.max(t1, t2));
-      const start = Math.max(tMin, 0);
-      return tMax >= start && start <= bound ? start : Infinity;
+      let tMin = 0;
+      let tMax = bound;
+      if (dx === 0) {
+        if (ox < box[k]! || ox > box[k + 3]!) return Infinity;
+      } else {
+        const t1 = (box[k]! - ox) * ix;
+        const t2 = (box[k + 3]! - ox) * ix;
+        tMin = Math.max(tMin, Math.min(t1, t2));
+        tMax = Math.min(tMax, Math.max(t1, t2));
+      }
+      if (dy === 0) {
+        if (oy < box[k + 1]! || oy > box[k + 4]!) return Infinity;
+      } else {
+        const t1 = (box[k + 1]! - oy) * iy;
+        const t2 = (box[k + 4]! - oy) * iy;
+        tMin = Math.max(tMin, Math.min(t1, t2));
+        tMax = Math.min(tMax, Math.max(t1, t2));
+      }
+      if (dz === 0) {
+        if (oz < box[k + 2]! || oz > box[k + 5]!) return Infinity;
+      } else {
+        const t1 = (box[k + 2]! - oz) * iz;
+        const t2 = (box[k + 5]! - oz) * iz;
+        tMin = Math.max(tMin, Math.min(t1, t2));
+        tMax = Math.min(tMax, Math.max(t1, t2));
+      }
+      return tMin <= tMax ? tMin : Infinity;
     };
     let bound = maxT;
     const stack = this.stack;
@@ -311,18 +340,27 @@ export class DynamicAabbTree {
     const lMaxX = box[l + 3]!;
     const lMaxY = box[l + 4]!;
     const lMaxZ = box[l + 5]!;
+    const cost = this.cost;
     const unionArea = (node: number): number => {
       const k = node * 6;
-      const dx = Math.max(box[k + 3]!, lMaxX) - Math.min(box[k]!, lMinX);
-      const dy = Math.max(box[k + 4]!, lMaxY) - Math.min(box[k + 1]!, lMinY);
-      const dz = Math.max(box[k + 5]!, lMaxZ) - Math.min(box[k + 2]!, lMinZ);
-      return 2 * (dx * dy + dy * dz + dz * dx);
+      return cost(
+        Math.min(box[k]!, lMinX),
+        Math.min(box[k + 1]!, lMinY),
+        Math.min(box[k + 2]!, lMinZ),
+        Math.max(box[k + 3]!, lMaxX),
+        Math.max(box[k + 4]!, lMaxY),
+        Math.max(box[k + 5]!, lMaxZ),
+      );
+    };
+    const nodeArea = (node: number): number => {
+      const k = node * 6;
+      return cost(box[k]!, box[k + 1]!, box[k + 2]!, box[k + 3]!, box[k + 4]!, box[k + 5]!);
     };
     let index = this.rootNode;
     while (n.child1[index] !== NULL_NODE) {
       const child1 = n.child1[index]!;
       const child2 = n.child2[index]!;
-      const area = surfaceArea(box, index);
+      const area = nodeArea(index);
       const combinedArea = unionArea(index);
       // Cost of making a new parent for this node and the leaf.
       const cost = 2 * combinedArea;
@@ -330,11 +368,11 @@ export class DynamicAabbTree {
       const inheritanceCost = 2 * (combinedArea - area);
       const cost1 =
         unionArea(child1) -
-        (n.child1[child1] === NULL_NODE ? 0 : surfaceArea(box, child1)) +
+        (n.child1[child1] === NULL_NODE ? 0 : nodeArea(child1)) +
         inheritanceCost;
       const cost2 =
         unionArea(child2) -
-        (n.child1[child2] === NULL_NODE ? 0 : surfaceArea(box, child2)) +
+        (n.child1[child2] === NULL_NODE ? 0 : nodeArea(child2)) +
         inheritanceCost;
       if (cost < cost1 && cost < cost2) break;
       index = cost1 < cost2 ? child1 : child2;
@@ -428,7 +466,9 @@ export class DynamicAabbTree {
     if (upParent === NULL_NODE) this.rootNode = up;
     else if (n.child1[upParent] === a) n.child1[upParent] = up;
     else n.child2[upParent] = up;
-    const [keep, move] = n.height[f]! > n.height[g]! ? [f, g] : [g, f];
+    const isFirstTaller = n.height[f]! > n.height[g]!;
+    const keep = isFirstTaller ? f : g;
+    const move = isFirstTaller ? g : f;
     n.child2[up] = keep;
     if (slot === 2) n.child2[a] = move;
     else n.child1[a] = move;
@@ -441,12 +481,28 @@ export class DynamicAabbTree {
   }
 }
 
-function surfaceArea(box: Float64Array, node: number): number {
-  const k = node * 6;
-  const dx = box[k + 3]! - box[k]!;
-  const dy = box[k + 4]! - box[k + 1]!;
-  const dz = box[k + 5]! - box[k + 2]!;
+function boxSurfaceArea(
+  minX: number,
+  minY: number,
+  minZ: number,
+  maxX: number,
+  maxY: number,
+  maxZ: number,
+): number {
+  const dx = maxX - minX;
+  const dy = maxY - minY;
+  const dz = maxZ - minZ;
   return 2 * (dx * dy + dy * dz + dz * dx);
+}
+
+function boxPerimeter(
+  minX: number,
+  minY: number,
+  _minZ: number,
+  maxX: number,
+  maxY: number,
+): number {
+  return 2 * (maxX - minX + (maxY - minY));
 }
 
 function unionInto(box: Float64Array, target: number, a: number, b: number): void {

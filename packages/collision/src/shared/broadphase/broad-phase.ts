@@ -4,9 +4,10 @@ import { DynamicAabbTree } from "./dynamic-aabb-tree.js";
 /**
  * Broad-phase strategy: maintains proxies for collider bounds and reports
  * candidate pairs whose fat bounds start to overlap. Implementations differ
- * in their spatial structure; the world only depends on this contract.
+ * in their spatial structure; worlds only depend on this contract. Bounds
+ * are `[minX, minY, minZ, maxX, maxY, maxZ]`; 2D worlds use z = 0.
  */
-export interface BroadPhase3 {
+export interface BroadPhase {
   readonly proxyCount: number;
   /** Margin added around tight bounds to form fat bounds. */
   margin: number;
@@ -30,13 +31,25 @@ export interface BroadPhase3 {
   ): void;
 }
 
-/** {@link BroadPhase3} over one {@link DynamicAabbTree} with a move buffer (Box2D scheme). */
-export class TreeBroadPhase3 implements BroadPhase3 {
-  readonly tree = new DynamicAabbTree();
+/** Options of {@link TreeBroadPhase}. */
+export interface TreeBroadPhaseOptions {
+  /** 2 for planar worlds (perimeter cost), 3 otherwise. Default 3. */
+  readonly dimension?: 2 | 3;
+  /** Fat AABB margin. Default 0.1. */
+  readonly margin?: number;
+}
+
+/** {@link BroadPhase} over one {@link DynamicAabbTree} with a move buffer (Box2D scheme). */
+export class TreeBroadPhase implements BroadPhase {
+  readonly tree: DynamicAabbTree;
+  margin: number;
   private readonly moveBuffer = new DenseArray(Int32Array, 64);
   private queryProxy = -1;
 
-  constructor(public margin = 0.1) {}
+  constructor(options: TreeBroadPhaseOptions = {}) {
+    this.tree = new DynamicAabbTree(options.dimension ?? 3);
+    this.margin = options.margin ?? 0.1;
+  }
 
   get proxyCount(): number {
     return this.tree.proxyCount;

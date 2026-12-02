@@ -18,7 +18,7 @@ import {
   ContactManager3,
   type RaycastHit3,
   type RaycastOptions,
-  TreeBroadPhase3,
+  TreeBroadPhase,
   collisionSchema,
   createDefaultDispatcher3,
   materialSchema,
@@ -145,7 +145,7 @@ export class PhysicsWorld3D implements Disposable {
   readonly configuration: ConfigurationStore;
   readonly bodies = new RigidBodyStore3();
   readonly colliders = new ColliderStore3();
-  readonly broadPhase = new TreeBroadPhase3();
+  readonly broadPhase = new TreeBroadPhase();
   readonly contacts: ContactManager3;
   readonly pipeline = new SystemScheduler();
   readonly forceFields: ForceField3[] = [];

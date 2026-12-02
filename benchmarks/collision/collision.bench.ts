@@ -4,7 +4,7 @@ import {
   BoxShape,
   ManifoldBuilder3,
   Pose3,
-  TreeBroadPhase3,
+  TreeBroadPhase,
   createDefaultDispatcher3,
 } from "@ningy/physics-collision";
 import type { BenchmarkCase } from "../../tools/benchmark/harness.ts";
@@ -18,7 +18,7 @@ function broadPhaseCase(count: number): BenchmarkCase {
     setup: () => {
       const rng = new SeededRandom(1);
       const extent = Math.cbrt(count) * 2;
-      const broadPhase = new TreeBroadPhase3(0.1);
+      const broadPhase = new TreeBroadPhase({ margin: 0.1 });
       const boxes = new Float64Array(count * 6);
       const velocity = new Float64Array(count * 3);
       const proxies = new Int32Array(count);
@@ -36,7 +36,7 @@ function broadPhaseCase(count: number): BenchmarkCase {
     },
     run: (state) => {
       const s = state as {
-        broadPhase: TreeBroadPhase3;
+        broadPhase: TreeBroadPhase;
         boxes: Float64Array;
         velocity: Float64Array;
         proxies: Int32Array;

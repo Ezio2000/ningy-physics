@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SeededRandom } from "@ningy/physics-core";
-import { DynamicAabbTree, TreeBroadPhase3 } from "@ningy/physics-collision";
+import { DynamicAabbTree, TreeBroadPhase } from "@ningy/physics-collision";
 
 function randomBox(rng: SeededRandom, out: Float64Array): Float64Array {
   for (let a = 0; a < 3; a++) {
@@ -112,10 +112,10 @@ describe("DynamicAabbTree", () => {
   });
 });
 
-describe("TreeBroadPhase3", () => {
+describe("TreeBroadPhase", () => {
   it("reports every new overlapping pair exactly once", () => {
     const rng = new SeededRandom(8);
-    const broadPhase = new TreeBroadPhase3(0);
+    const broadPhase = new TreeBroadPhase({ margin: 0 });
     const boxes: Float64Array[] = [];
     for (let i = 0; i < 200; i++) {
       const box = randomBox(rng, new Float64Array(6));
@@ -138,5 +138,46 @@ describe("TreeBroadPhase3", () => {
     let count = 0;
     broadPhase.updatePairs(() => count++);
     expect(count).toBe(0);
+  });
+});
+
+describe("DynamicAabbTree in 2D", () => {
+  it("matches brute force with perimeter cost and planar boxes", () => {
+    const rng = new SeededRandom(12);
+    const tree = new DynamicAabbTree(2);
+    const boxes = new Map<number, Float64Array>();
+    for (let i = 0; i < 500; i++) {
+      const box = randomBox(rng, new Float64Array(6));
+      box[2] = 0;
+      box[5] = 0;
+      const proxy = tree.createProxy(box, 0, 0, i);
+      boxes.set(proxy, box);
+    }
+    tree.validate();
+    expect(tree.height).toBeLessThanOrEqual(2 * Math.log2(500) + 2);
+    const query = new Float64Array([-10, -10, 0, 10, 10, 0]);
+    const found = new Set<number>();
+    tree.query(query, 0, (proxy) => found.add(proxy) !== undefined);
+    expect(found).toEqual(
+      new Set([...boxes].filter(([, b]) => overlaps(b, query)).map(([p]) => p)),
+    );
+  });
+
+  it("ray casts within the plane and along slab boundaries", () => {
+    const tree = new DynamicAabbTree(2);
+    tree.createProxy(new Float64Array([2, -1, 0, 3, 1, 0]), 0, 0, 7);
+    let hit = -1;
+    tree.raycast(0, 0, 0, 1, 0, 0, 100, (proxy, bound) => {
+      hit = tree.userData(proxy);
+      return bound;
+    });
+    expect(hit).toBe(7);
+    hit = -1;
+    // Ray exactly on the box's lower y boundary still enters it.
+    tree.raycast(0, -1, 0, 1, 0, 0, 100, (proxy, bound) => {
+      hit = tree.userData(proxy);
+      return bound;
+    });
+    expect(hit).toBe(7);
   });
 });

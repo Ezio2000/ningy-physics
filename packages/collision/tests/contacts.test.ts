@@ -7,7 +7,7 @@ import {
   ColliderStore3,
   ContactManager3,
   SphereShape,
-  TreeBroadPhase3,
+  TreeBroadPhase,
   createDefaultDispatcher3,
   raycastColliders3,
   type Shape3,
@@ -18,7 +18,7 @@ import {
 function createScene() {
   const entities = new HandleTable<"entity">();
   const colliders = new ColliderStore3(4);
-  const broadPhase = new TreeBroadPhase3(0.1);
+  const broadPhase = new TreeBroadPhase({ margin: 0.1 });
   const manager = new ContactManager3(colliders, broadPhase, createDefaultDispatcher3());
   const bodies: BodyPoses3 = {
     position: new Float64Array(64 * 3),

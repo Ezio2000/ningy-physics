@@ -1,5 +1,5 @@
 import { type Entity, handleIndex, unorderedPairKey } from "@ningy/physics-core";
-import type { BroadPhase3 } from "../broadphase/broad-phase3.js";
+import type { BroadPhase } from "../../shared/broadphase/broad-phase.js";
 import type { ColliderStore3 } from "../collider/collider-store3.js";
 import type {
   ContactDispatcher3,
@@ -54,7 +54,7 @@ export class ContactManager3 {
 
   constructor(
     private readonly colliders: ColliderStore3,
-    private readonly broadPhase: BroadPhase3,
+    private readonly broadPhase: BroadPhase,
     private readonly dispatcher: ContactDispatcher3,
   ) {}
 

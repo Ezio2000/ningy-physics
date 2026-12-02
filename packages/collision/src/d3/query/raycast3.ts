@@ -1,6 +1,6 @@
 import type { Entity } from "@ningy/physics-core";
 import { Quaternion, Vector3, type Vector3Like } from "@ningy/physics-math";
-import type { BroadPhase3 } from "../broadphase/broad-phase3.js";
+import type { BroadPhase } from "../../shared/broadphase/broad-phase.js";
 import type { ColliderStore3 } from "../collider/collider-store3.js";
 
 /** Closest ray hit against colliders. */
@@ -35,7 +35,7 @@ const ROTATION = new Quaternion();
  * Returns `undefined` when nothing is hit. `direction` need not be unit length.
  */
 export function raycastColliders3(
-  broadPhase: BroadPhase3,
+  broadPhase: BroadPhase,
   colliders: ColliderStore3,
   origin: Vector3Like,
   direction: Vector3Like,
