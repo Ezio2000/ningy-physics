@@ -1,0 +1,148 @@
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { PackedPositions } from "@ningy/physics-compute";
+import { Worker } from "node:worker_threads";
+import { once } from "node:events";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+const json = (file) => JSON.parse(readFileSync(file, "utf8"));
+export function packPackages(directory) {
+  execFileSync(
+    "pnpm",
+    ["-r", "--filter", "./packages/*", "pack", "--pack-destination", directory],
+    { stdio: "pipe" },
+  );
+  const files = readdirSync(directory)
+    .filter((n) => n.endsWith(".tgz"))
+    .sort();
+  const expected = readdirSync("packages")
+    .map((d) => json(join("packages", d, "package.json")))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (files.length !== expected.length) throw new Error("Incorrect packed package count");
+  return expected.map((p) => {
+    const file = p.name.replace("@", "").replace("/", "-") + "-" + p.version + ".tgz";
+    if (!files.includes(file)) throw new Error("Missing " + p.name);
+    const data = readFileSync(join(directory, file));
+    return {
+      name: p.name,
+      version: p.version,
+      file,
+      bytes: data.byteLength,
+      sha256: createHash("sha256").update(data).digest("hex"),
+    };
+  });
+}
+// The dedicated-worker entry installs a message listener. Exercise it in an actual
+// thread with the same two host methods a browser provides to a module worker.
+async function verifyWorker(directory) {
+  const path = join(directory, "dedicated-worker.mjs");
+  writeFileSync(
+    path,
+    [
+      'import { parentPort } from "node:worker_threads";',
+      "globalThis.self = { addEventListener: (type, f) => parentPort.on(type, data => f({data})), postMessage: data => parentPort.postMessage(data) };",
+      'await import("@ningy/physics-compute/worker");',
+    ].join("\n"),
+  );
+  const worker = new Worker(path);
+  try {
+    const layout = new PackedPositions(1, 2),
+      points = new SharedArrayBuffer(layout.bytes),
+      queues = new Int32Array(new SharedArrayBuffer(8));
+    queues[1] = 1;
+    layout.view(points, 2)[0] = 6;
+    layout.view(points, 4)[0] = 1;
+    const reply = once(worker, "message", { signal: AbortSignal.timeout(15000) });
+    worker.postMessage({
+      id: 7,
+      lane: 0,
+      lanes: 1,
+      queues: queues.buffer,
+      task: { kind: "positions", points, count: 1, dimension: 2, dt: 0.25, batchSize: 1 },
+    });
+    const [result] = await reply;
+    if (result.id !== 7 || result.chunks !== 1 || layout.view(points, 0)[0] !== 1.5)
+      throw new Error("Packed worker failed to advance shared coordinates");
+  } finally {
+    await worker.terminate();
+  }
+}
+export async function verifyArchives(directory, packages) {
+  const dir = mkdtempSync(join(tmpdir(), "ningy-consumer-"));
+  try {
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ name: "archive-consumer", private: true, type: "module" }),
+    );
+    execFileSync(
+      "npm",
+      [
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--no-package-lock",
+        ...packages.map((p) => resolve(directory, p.file)),
+      ],
+      { cwd: dir, stdio: "pipe" },
+    );
+    const root = join(dir, "node_modules"),
+      scopes = readdirSync(root).filter((n) => !n.startsWith("."));
+    if (
+      scopes.length !== 1 ||
+      scopes[0] !== "@ningy" ||
+      readdirSync(join(root, "@ningy")).length !== packages.length
+    )
+      throw new Error("Unexpected runtime dependency set");
+    const imports = [],
+      sideEffects = [];
+    for (const { name, version } of packages) {
+      const m = json(join(root, name, "package.json"));
+      if (m.version !== version) throw new Error("Incorrect installed version");
+      for (const [dep, v] of Object.entries(m.dependencies ?? {}))
+        if (!dep.startsWith("@ningy/") || v.startsWith("workspace:"))
+          throw new Error("Unresolved dependency " + dep);
+      for (const path of Object.keys(m.exports)) {
+        const specifier = name + (path === "." ? "" : path.slice(1));
+        if (specifier === "@ningy/physics-compute/worker") {
+          sideEffects.push("import " + JSON.stringify(specifier) + ";");
+          continue;
+        }
+        imports.push(
+          "import * as api" + imports.length + " from " + JSON.stringify(specifier) + ";",
+        );
+      }
+    }
+    const program =
+      imports.join("\n") +
+      "\n" +
+      imports
+        .map(
+          (_, i) =>
+            "if(!Object.keys(api" + i + ').length)throw new Error("Empty entry ' + i + '");',
+        )
+        .join("\n") +
+      `
+import {createWorld3D,halfSpace3D,sphere,createParameterCatalog,saveWorld,openWorld,stateHash} from "@ningy/physics";
+import {createWorld2D,circle,ParticleSystem2D,Fluid2D,connectParticles2D} from "@ningy/physics/d2";
+const rigid=createWorld3D({frequency:120});rigid.createBody({type:"static",shape:halfSpace3D([0,1,0])});const b=rigid.createBody({shape:sphere(.5),position:[0,2,0]});for(let i=0;i<240;i++)rigid.step();
+if(Math.abs(rigid.getBody(b).position[1]-.5)>.003||stateHash(openWorld(saveWorld(rigid)).snapshot())!==stateHash(rigid.snapshot()))throw new Error("Rigid archive simulation failed");
+const flat=createWorld2D({gravity:[0,0]}),p=new ParticleSystem2D({gravity:[0,0]});p.create({position:[0,0]});new Fluid2D(p);connectParticles2D(flat,p);flat.createBody({shape:circle(.2),position:[2,0]});flat.step();
+if(flat.stepCount!==1||createParameterCatalog(3).get("fluid.restDensity").parameter.unit!=="kg/m³")throw new Error("Installed planar or configuration API failed");
+`;
+    writeFileSync(join(dir, "consumer.ts"), program + "\n" + sideEffects.join("\n"));
+    writeFileSync(join(dir, "consumer.mjs"), program);
+    execFileSync(
+      resolve("node_modules/.bin/tsc"),
+      ["--strict", "--noEmit", "--module", "NodeNext", "--target", "ES2022", "consumer.ts"],
+      { cwd: dir, stdio: "inherit" },
+    );
+    execFileSync(process.execPath, ["consumer.mjs"], { cwd: dir, stdio: "inherit" });
+    await verifyWorker(dir);
+    return { packages: packages.length, entryPoints: imports.length + sideEffects.length };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
