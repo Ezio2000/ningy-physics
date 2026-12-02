@@ -30,6 +30,12 @@
     },
     {
       "path": "./packages/solver/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/world/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/physics/tsconfig.build.json"
     }
   ]
 }

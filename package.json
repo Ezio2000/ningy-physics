@@ -15,7 +15,13 @@
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "changeset": "changeset",
     "benchmark": "pnpm build && node tools/benchmark/run.mjs",
-    "test:configuration": "pnpm build && vitest run packages/config/tests tests/configuration"
+    "test:configuration": "pnpm build && vitest run packages/config/tests tests/configuration",
+    "test:integration": "pnpm build && vitest run tests/integration",
+    "test:numerical": "pnpm build && vitest run tests/numerical",
+    "test:determinism": "pnpm build && vitest run tests/determinism",
+    "example": "pnpm build && node examples/getting-started/drop.mjs",
+    "test:pack": "pnpm build && node tools/build/verify-pack.mjs",
+    "test:browser": "pnpm build && node tools/build/verify-browser.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",
@@ -36,6 +42,8 @@
     "@ningy/physics-dynamics": "workspace:*",
     "@ningy/physics-collision": "workspace:*",
     "@ningy/physics-constraints": "workspace:*",
-    "@ningy/physics-solver": "workspace:*"
+    "@ningy/physics-solver": "workspace:*",
+    "@ningy/physics-world": "workspace:*",
+    "@ningy/physics": "workspace:*"
   }
 }

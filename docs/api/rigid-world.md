@@ -1,0 +1,21 @@
+# 刚体世界
+
+`createWorld2D()` 使用 `[x,y]` 和弧度转角，`createWorld3D()` 使用 `[x,y,z]` 和 xyzw 单位四元数。长度、质量和时间单位是米、千克、秒。形状描述可以在多个刚体之间共享。当前每个刚体可以附带一个碰撞器，半空间只能附在静态物体上。动态圆盘默认惯量为 mR²/2，实心球为 2mR²/5；无形状刚体的默认惯量数值等于质量。自定义 inertia 接受正的标量。
+
+| 操作                                                            | 语义                                                                         |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `createBody({type, shape, position, velocity, mass, collider})` | 返回世界专属句柄，type 可取 dynamic、kinematic、static                       |
+| `getBody(id)`                                                   | 复制当前位姿、速度和角速度                                                   |
+| `applyForce(id, force, offset?)`                                | 力作用于一个完整固定步，offset 为质心到作用点的世界坐标偏移                  |
+| `applyImpulse(id, impulse, offset?)`                            | 立即改变动量及角动量                                                         |
+| `step()` / `advance(seconds)`                                   | 前者推进一固定步，后者以累加器消化帧时间，返回步数、插值比例、丢弃的模拟秒数 |
+| `raycast(origin, direction, maxDistance?, mask?)`               | 返回最近命中的刚体和距离，射线起点在形状内时距离为零                         |
+| `getContacts()`                                                 | 返回最近子步的法线、位置校正前穿透、累计法向冲量及传感器状态                 |
+| `on(stage, callback)` / `defer(command)`                        | 注册固定步或子步两侧的扩展，结构修改排到下一步起点                           |
+| `destroyBody(id)`                                               | 同步移除实体、刚体、碰撞器与接触缓存，释放后旧句柄失效                       |
+
+`collider` 支持摩擦、恢复系数、层、掩码及传感器。材料摩擦取几何平均，恢复系数取两者最大值。两侧掩码均需接受对方的层。
+
+`world.configure({gravity, timeStep, substeps, solver})` 在下一固定步采用新参数。`configureSystem("solver", patch)` 写入较高优先级的求解层。`configuration.resetWorld` 或 `resetSolver` 可恢复继承。世界的配置快照包含预设、世界和求解层。刚体运行时可调参数包含重力系数与线性、角阻尼。
+
+阶段回调抛出异常时步进会传播异常，并将世界标记为故障态，防止从部分完成的步继续模拟。

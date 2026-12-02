@@ -1,0 +1,35 @@
+import type { Vector3 } from "@ningy/physics-math";
+import type { Shape3D } from "@ningy/physics-geometry";
+import { Bodies3D, type BodyOptions3D, type BodyState3D } from "@ningy/physics-dynamics";
+import { Colliders3D, type ColliderOptions } from "@ningy/physics-collision";
+import { solveContacts3D, type SolverSettings } from "@ningy/physics-solver";
+import { PhysicsWorld } from "../shared/physics-world.js";
+import type { WorldOptions } from "../shared/world-config.js";
+
+export interface BodyDefinition3D extends BodyOptions3D {
+  readonly shape?: Shape3D;
+  readonly collider?: ColliderOptions;
+}
+export class PhysicsWorld3D extends PhysicsWorld<Vector3, BodyDefinition3D, BodyState3D> {
+  protected readonly bodies = this.entities.register(Bodies3D);
+  protected readonly colliders = this.entities.register(Colliders3D);
+  constructor(options: WorldOptions<Vector3> = {}) {
+    super([0, -9.81, 0], options);
+  }
+  protected insert(key: number, o: BodyDefinition3D): void {
+    if (o.shape?.kind === "half-space" && o.type !== "static")
+      throw new RangeError("A half-space requires a static body");
+    if (o.collider && !o.shape) throw new RangeError("Collider options require a shape");
+    this.bodies.add(key, o, o.shape?.kind === "sphere" ? 0.4 * o.shape.radius ** 2 : 1);
+    if (o.shape) this.colliders.add(key, o.shape, o.orientation, o.collider);
+  }
+  protected solve(settings: SolverSettings, dtRatio: number): void {
+    solveContacts3D(this.bodies, this.contacts, settings, dtRatio);
+  }
+  protected normal(x: number, y: number, z: number): Vector3 {
+    return [x, y, z];
+  }
+}
+export function createWorld3D(options: WorldOptions<Vector3> = {}): PhysicsWorld3D {
+  return new PhysicsWorld3D(options);
+}

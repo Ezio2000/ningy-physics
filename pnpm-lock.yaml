@@ -14,6 +14,9 @@ importers:
       '@eslint/js':
         specifier: 10.0.1
         version: 10.0.1(eslint@10.13.0(supports-color@7.2.0))
+      '@ningy/physics':
+        specifier: workspace:*
+        version: link:packages/physics
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:packages/collision
@@ -44,6 +47,9 @@ importers:
       '@ningy/physics-solver':
         specifier: workspace:*
         version: link:packages/solver
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:packages/world
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
@@ -139,6 +145,30 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/physics:
+    dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-dynamics':
+        specifier: workspace:*
+        version: link:../dynamics
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-solver':
+        specifier: workspace:*
+        version: link:../solver
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
+
   packages/solver:
     dependencies:
       '@ningy/physics-config':
@@ -150,6 +180,36 @@ importers:
       '@ningy/physics-dynamics':
         specifier: workspace:*
         version: link:../dynamics
+
+  packages/world:
+    dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-constraints':
+        specifier: workspace:*
+        version: link:../constraints
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-dynamics':
+        specifier: workspace:*
+        version: link:../dynamics
+      '@ningy/physics-ecs':
+        specifier: workspace:*
+        version: link:../ecs
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-solver':
+        specifier: workspace:*
+        version: link:../solver
 
 packages:
 
