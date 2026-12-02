@@ -1,10 +1,28 @@
 # Ningy Physics
 
-Ningy Physics 是一个用 TypeScript 编写的独立物理引擎。各包以 ESM 和类型声明交付，运行时仅依赖工作区内的引擎包。
+Ningy Physics 是一个用 TypeScript 编写的独立物理引擎：ECS 组织实体与模拟阶段，数据导向的 SoA 内核负责计算，公共 API 面向对象，参数通过分层配置系统管理。运行时只依赖工作区内的引擎包。
+
+```ts
+import { Shapes3D, createWorld3D } from "@ningy/physics";
+
+const world = createWorld3D({ gravity: [0, -9.81, 0], timeStep: 1 / 120 });
+const ground = world.createBody({ type: "static", position: [0, -0.5, 0] });
+world.createCollider(ground, { shape: Shapes3D.box(20, 0.5, 20) });
+const ball = world.createBody({ position: [0, 5, 0] });
+world.createCollider(ball, { shape: Shapes3D.sphere(0.5), restitution: 0.6 });
+
+world.step(1 / 60); // 每帧调用
+world.configure({ solver: { velocityIterations: 12 } }); // 运行时调参
+world.applyPreset("stable-stacking");
+```
+
+## 开发
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm check
+pnpm check       # 类型检查、Lint、格式检查与测试
+pnpm example     # 运行入门示例
+pnpm benchmark   # 性能基准
 ```
 
-开发环境使用 Node.js 24 或 25 与仓库锁定的 pnpm。已实现的能力见 [PROGRESS.md](PROGRESS.md)，开发顺序见 [ROADMAP.md](ROADMAP.md)。
+开发环境使用 Node.js 22 及以上与仓库锁定的 pnpm。架构见 [ARCHITECTURE.md](ARCHITECTURE.md)，进度见 [PROGRESS.md](PROGRESS.md)，路线见 [ROADMAP.md](ROADMAP.md)，性能数据见 [BENCHMARKS.md](BENCHMARKS.md)，架构决策见 [docs/adr](docs/adr/README.md)。

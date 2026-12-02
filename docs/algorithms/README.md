@@ -1,0 +1,13 @@
+# 算法说明
+
+| 模块        | 算法                                                                                                                                 | 位置                                                              | 参考                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------- |
+| Broad Phase | 动态 AABB 树：胖包围盒、表面积启发式插入、AVL 旋转；移动缓冲生成候选对，每对只报告一次；射线近端优先遍历                             | `collision/src/d3/broadphase`                                     | Box2D b2DynamicTree                                 |
+| 球 / 胶囊   | 线段最近点（Ericson §5.1.9）；平行胶囊按公共区间生成两点                                                                             | `collision/.../sphere-contacts.ts`、`capsule-contacts.ts`         | Ericson, _Real-Time Collision Detection_            |
+| 胶囊–盒     | 段–盒精确最近点（分段二次函数）；平行面裁剪；核心线段入盒时以 6 轴 SAT 选择最小穿透轴                                                | `capsule-contacts.ts`、`geometry/.../closest-points.ts`           | —                                                   |
+| 盒–盒       | 15 轴 SAT（面轴偏置）、参考面 Sutherland–Hodgman 裁剪、边–边最近点；多于 4 点时按最深点与最大面积约简                                | `box-box.ts`、`manifold-builder3.ts`                              | Gottschalk 1996；Gregorius, GDC 2013/2015           |
+| 接触持久化  | 胖包围盒重叠期间保留接触；特征 ID 匹配，失败时按距离匹配继承冲量                                                                     | `contact-store3.ts`、`contact-manager3.ts`                        | Box2D 接触管理                                      |
+| 接触求解    | 顺序冲量（累积冲量投影 Gauss–Seidel）、对称扫描、补丁摩擦（质心切向 + 扭转）、恢复系数后处理、推测接触、非线性 Gauss–Seidel 位置修正 | `solver/src/d3/pgs`                                               | Catto 2005/2009；Box2D v3；PhysX 补丁摩擦；ADR-0004 |
+| 积分        | 半隐式欧拉、隐式阻尼、四元数一阶更新                                                                                                 | `dynamics/src/d3/integration`                                     | —                                                   |
+| 物理岛      | 并查集（按大小合并、路径减半），整岛休眠                                                                                             | `world/src/d3/island`                                             | —                                                   |
+| 质量属性    | 四面体协方差积分、平行轴定理、Jacobi 特征分解                                                                                        | `geometry/.../mass-properties.ts`、`math/.../symmetric-eigen3.ts` | Blow & Binstock 2004                                |
