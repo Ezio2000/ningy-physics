@@ -176,6 +176,17 @@ export class ContactManager<
     }
   }
 
+  /**
+   * Destroys every contact whose collider pair satisfies `predicate`
+   * (e.g. pairs a new joint excludes from collision), reporting end events.
+   */
+  removeContactsWhere(predicate: (colliderA: Entity, colliderB: Entity) => boolean): void {
+    const c = this.contacts.columns;
+    for (let row = this.contacts.size - 1; row >= 0; row--) {
+      if (predicate(c.colliderA[row]! as Entity, c.colliderB[row]! as Entity)) this.destroy(row);
+    }
+  }
+
   private destroy(row: number): void {
     const c = this.contacts.columns;
     if ((c.flags[row]! & CONTACT_TOUCHING) !== 0) {

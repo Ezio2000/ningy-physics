@@ -15,6 +15,11 @@ export interface BroadPhase {
   destroyProxy(proxy: number): void;
   /** Updates a proxy from its tight AABB; returns true when it was re-inserted. */
   moveProxy(proxy: number, aabb: Float64Array, offset: number): boolean;
+  /**
+   * Makes the next `updatePairs` report every pair of `proxy` again, e.g.
+   * after a pair filter changed (a joint that disabled collision was removed).
+   */
+  touchProxy(proxy: number): void;
   /** True while the fat bounds of two proxies overlap; contacts end when this fails. */
   testOverlap(proxyA: number, proxyB: number): boolean;
   /**
@@ -73,6 +78,12 @@ export class TreeBroadPhase implements BroadPhase {
     const moved = this.tree.moveProxy(proxy, aabb, offset, this.margin);
     if (moved && !isBuffered) this.moveBuffer.push(proxy);
     return moved;
+  }
+
+  touchProxy(proxy: number): void {
+    if (this.tree.wasMoved(proxy)) return;
+    this.tree.markMoved(proxy);
+    this.moveBuffer.push(proxy);
   }
 
   testOverlap(proxyA: number, proxyB: number): boolean {

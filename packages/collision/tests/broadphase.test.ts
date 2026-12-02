@@ -139,6 +139,19 @@ describe("TreeBroadPhase", () => {
     broadPhase.updatePairs(() => count++);
     expect(count).toBe(0);
   });
+
+  it("reports the pairs of a touched proxy again, once", () => {
+    const broadPhase = new TreeBroadPhase({ margin: 0 });
+    const box = new Float64Array([0, 0, 0, 1, 1, 1]);
+    const a = broadPhase.createProxy(box, 0, 0);
+    broadPhase.createProxy(box, 0, 1);
+    broadPhase.updatePairs(() => {});
+    broadPhase.touchProxy(a);
+    broadPhase.touchProxy(a);
+    let count = 0;
+    broadPhase.updatePairs(() => count++);
+    expect(count).toBe(1);
+  });
 });
 
 describe("DynamicAabbTree in 2D", () => {

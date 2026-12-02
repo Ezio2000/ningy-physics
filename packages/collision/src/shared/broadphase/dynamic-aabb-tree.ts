@@ -129,6 +129,11 @@ export class DynamicAabbTree {
     return this.nodes.columns.moved[proxy] === 1;
   }
 
+  /** Flags a proxy as moved so the next pair update reports its overlaps again. */
+  markMoved(proxy: number): void {
+    this.nodes.columns.moved[proxy] = 1;
+  }
+
   clearMoved(proxy: number): void {
     this.nodes.columns.moved[proxy] = 0;
   }

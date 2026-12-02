@@ -135,6 +135,27 @@ describe("ContactManager3", () => {
     expect(scene.manager.contacts.size).toBe(0);
     expect(scene.manager.endEvents).toHaveLength(1);
   });
+
+  it("removes contacts by pair predicate and re-pairs touched proxies", () => {
+    const scene = createScene();
+    const a = scene.add(new SphereShape(0.5), new Vector3(0, 0, 0));
+    const b = scene.add(new SphereShape(0.5), new Vector3(0.9, 0, 0));
+    scene.add(new SphereShape(0.5), new Vector3(-0.9, 0, 0));
+    scene.step();
+    expect(scene.manager.contacts.size).toBe(2);
+    const isAB = (x: Entity, y: Entity) =>
+      (x === a.entity && y === b.entity) || (x === b.entity && y === a.entity);
+    scene.manager.removeContactsWhere(isAB);
+    expect(scene.manager.contacts.size).toBe(1);
+    expect(scene.manager.endEvents).toHaveLength(1);
+    // The pair is not reported again until one proxy is touched.
+    scene.step();
+    expect(scene.manager.contacts.size).toBe(1);
+    const proxy = scene.colliders.columns.proxy[scene.colliders.rowOf(a.entity)]!;
+    scene.broadPhase.touchProxy(proxy);
+    scene.step();
+    expect(scene.manager.contacts.size).toBe(2);
+  });
 });
 
 describe("raycastColliders3", () => {
