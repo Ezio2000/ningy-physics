@@ -62,6 +62,10 @@
     "./character": {
       "types": "./dist/character/index.d.ts",
       "import": "./dist/character/index.js"
+    },
+    "./vehicle": {
+      "types": "./dist/vehicle/index.d.ts",
+      "import": "./dist/vehicle/index.js"
     }
   },
   "scripts": {
@@ -84,6 +88,7 @@
     "@ningy/physics-core": "workspace:*",
     "@ningy/physics-compute": "workspace:*",
     "@ningy/physics-articulation": "workspace:*",
-    "@ningy/physics-character": "workspace:*"
+    "@ningy/physics-character": "workspace:*",
+    "@ningy/physics-vehicle": "workspace:*"
   }
 }

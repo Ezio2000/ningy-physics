@@ -29,3 +29,5 @@ console.log(world.getBody(ball).position);
 
 - [刚体公共 API](docs/api/rigid-world.md) · [粒子、软体与流体 API](docs/api/multiphysics.md) · [小游戏接入](docs/guides/mini-games.md)
 - [架构](ARCHITECTURE.md) · [开发状态与限制](PROGRESS.md) · [性能数据](BENCHMARKS.md) · [路线图](ROADMAP.md)
+
+关节树、角色与车辆均可通过主入口或独立子路径使用。已提供可执行的[双连杆机械臂](examples/articulation/chain.mjs)、[台阶角色](examples/character/steps.mjs)和[四轮车辆](examples/vehicle/drive.mjs)。

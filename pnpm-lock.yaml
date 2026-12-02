@@ -71,6 +71,9 @@ importers:
       '@ningy/physics-solver':
         specifier: workspace:*
         version: link:packages/solver
+      '@ningy/physics-vehicle':
+        specifier: workspace:*
+        version: link:packages/vehicle
       '@ningy/physics-world':
         specifier: workspace:*
         version: link:packages/world
@@ -336,6 +339,9 @@ importers:
       '@ningy/physics-solver':
         specifier: workspace:*
         version: link:../solver
+      '@ningy/physics-vehicle':
+        specifier: workspace:*
+        version: link:../vehicle
       '@ningy/physics-world':
         specifier: workspace:*
         version: link:../world
@@ -390,6 +396,24 @@ importers:
       '@ningy/physics-dynamics':
         specifier: workspace:*
         version: link:../dynamics
+
+  packages/vehicle:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
 
   packages/world:
     dependencies:

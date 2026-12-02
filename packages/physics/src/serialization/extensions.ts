@@ -1,3 +1,4 @@
+import { RaycastVehicle } from "@ningy/physics-vehicle";
 import { CapsuleCharacter } from "@ningy/physics-character";
 import { Articulation } from "@ningy/physics-articulation";
 import type { PhysicsWorld3D, SavedExtension } from "@ningy/physics-world";
@@ -9,6 +10,12 @@ const factories: ReadonlyMap<string, Loader> = new Map<string, Loader>([
     "character",
     (world, e) => {
       CapsuleCharacter.installSaved(world, e.name, e.state);
+    },
+  ],
+  [
+    "vehicle",
+    (world, e) => {
+      RaycastVehicle.installSaved(world, e.name, e.state);
     },
   ],
   ["particle-group", restoreParticleConnection],

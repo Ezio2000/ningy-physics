@@ -60,6 +60,9 @@
     },
     {
       "path": "./packages/character/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/vehicle/tsconfig.build.json"
     }
   ]
 }

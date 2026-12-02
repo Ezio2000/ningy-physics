@@ -54,6 +54,9 @@
     },
     {
       "path": "../character/tsconfig.build.json"
+    },
+    {
+      "path": "../vehicle/tsconfig.build.json"
     }
   ]
 }

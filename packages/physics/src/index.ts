@@ -34,3 +34,4 @@ export {
 } from "@ningy/physics-collision";
 export { portalIntersection } from "@ningy/physics-collision";
 export * from "./character/index.js";
+export * from "./vehicle/index.js";

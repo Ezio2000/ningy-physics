@@ -15,6 +15,7 @@
 "@ningy/physics-compute": minor
 "@ningy/physics-articulation": minor
 "@ningy/physics-character": minor
+"@ningy/physics-vehicle": minor
 "@ningy/physics-particles": minor
 "@ningy/physics-softbody": minor
 "@ningy/physics-fluid": minor
