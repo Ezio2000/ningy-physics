@@ -46,6 +46,7 @@
     "@ningy/physics-world": "workspace:*",
     "@ningy/physics": "workspace:*",
     "@ningy/physics-particles": "workspace:*",
-    "@ningy/physics-softbody": "workspace:*"
+    "@ningy/physics-softbody": "workspace:*",
+    "@ningy/physics-fluid": "workspace:*"
   }
 }

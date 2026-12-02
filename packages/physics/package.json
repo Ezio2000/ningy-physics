@@ -30,6 +30,10 @@
     "./softbody": {
       "types": "./dist/softbody/index.d.ts",
       "import": "./dist/softbody/index.js"
+    },
+    "./fluid": {
+      "types": "./dist/fluid/index.d.ts",
+      "import": "./dist/fluid/index.js"
     }
   },
   "scripts": {
@@ -45,6 +49,7 @@
     "@ningy/physics-solver": "workspace:*",
     "@ningy/physics-config": "workspace:*",
     "@ningy/physics-particles": "workspace:*",
-    "@ningy/physics-softbody": "workspace:*"
+    "@ningy/physics-softbody": "workspace:*",
+    "@ningy/physics-fluid": "workspace:*"
   }
 }

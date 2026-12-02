@@ -12,3 +12,4 @@ export { solverParameters, type SolverSettings } from "@ningy/physics-solver";
 export { Configuration, PresetRegistry } from "@ningy/physics-config";
 export * from "./particles/index.js";
 export * from "./softbody/index.js";
+export * from "./fluid/index.js";

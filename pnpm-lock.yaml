@@ -35,6 +35,9 @@ importers:
       '@ningy/physics-ecs':
         specifier: workspace:*
         version: link:packages/ecs
+      '@ningy/physics-fluid':
+        specifier: workspace:*
+        version: link:packages/fluid
       '@ningy/physics-geometry':
         specifier: workspace:*
         version: link:packages/geometry
@@ -137,6 +140,18 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/fluid:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@ningy/physics-particles':
+        specifier: workspace:*
+        version: link:../particles
+
   packages/geometry:
     dependencies:
       '@ningy/physics-math':
@@ -177,6 +192,9 @@ importers:
       '@ningy/physics-dynamics':
         specifier: workspace:*
         version: link:../dynamics
+      '@ningy/physics-fluid':
+        specifier: workspace:*
+        version: link:../fluid
       '@ningy/physics-geometry':
         specifier: workspace:*
         version: link:../geometry

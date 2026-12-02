@@ -33,6 +33,9 @@
     },
     {
       "path": "../softbody/tsconfig.build.json"
+    },
+    {
+      "path": "../fluid/tsconfig.build.json"
     }
   ]
 }
