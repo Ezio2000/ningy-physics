@@ -37,7 +37,11 @@ export class ReplayTimeline {
   private readonly initial: Checkpoint;
   private readonly history: RollbackHistory;
   private events: { tick: number; input: StateValue }[] = [];
-  constructor(world: RigidWorld, capacity = 120) {
+  constructor(
+    world: RigidWorld,
+    capacity = 120,
+    private readonly restoreWorld: typeof openWorld = openWorld,
+  ) {
     this.initial = { tick: world.stepCount, archive: saveWorld(world) };
     this.history = new RollbackHistory(capacity);
   }
@@ -68,7 +72,7 @@ export class ReplayTimeline {
     integer(target, this.initial.tick, Number.MAX_SAFE_INTEGER, "target tick");
     const point = this.history.atOrBefore(target) ?? this.initial;
     if (point.tick < this.initial.tick) throw new RangeError("Checkpoint predates timeline");
-    const w = openWorld(point.archive, options);
+    const w = this.restoreWorld(point.archive, options);
     let i = 0;
     while (i < this.events.length && this.events[i]!.tick < w.stepCount) i++;
     while (w.stepCount < target) {

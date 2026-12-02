@@ -14,11 +14,10 @@ import {
   stateHash,
   saveWorld,
   openWorld,
-  restorePlanarExtensions,
 } from "@ningy/physics";
-function run(w, n, extract, options) {
+function run(w, n, extract) {
   for (let i = 0; i < n / 2; i++) w.step();
-  const restored = openWorld(saveWorld(w), options);
+  const restored = openWorld(saveWorld(w));
   for (let i = n / 2; i < n; i++) {
     w.step();
     restored.step();
@@ -79,15 +78,10 @@ export function runtimeScenes() {
         return [...s.position, ...s.velocity, ...s.orientation, ...s.angularVelocity];
       }),
     ),
-    coupledPlanar: run(
-      liquid,
-      64,
-      () => [
-        ...water.data.fields.x.slice(0, water.size),
-        ...water.data.fields.y.slice(0, water.size),
-        ...fluid.densities(),
-      ],
-      { extensions2D: restorePlanarExtensions },
-    ),
+    coupledPlanar: run(liquid, 64, () => [
+      ...water.data.fields.x.slice(0, water.size),
+      ...water.data.fields.y.slice(0, water.size),
+      ...fluid.densities(),
+    ]),
   };
 }

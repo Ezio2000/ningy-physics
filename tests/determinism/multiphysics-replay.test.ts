@@ -13,6 +13,7 @@ import {
   halfSpace3D,
   sphere,
   openWorld,
+  ReplayTimeline,
   saveWorld,
   stateHash,
   encodeBinary,
@@ -37,12 +38,14 @@ it("restores a coupled emitter, PBF fluid, cloth topology and rigid contacts wit
   connectParticles(w, cloth, { name: "cloth" });
   connectParticleGroups(w, "water", "cloth", { name: "boundary" });
   for (let i = 0; i < 40; i++) w.step();
+  const replay = new ReplayTimeline(w);
   const restored = openWorld(saveWorld(w, "json")) as PhysicsWorld3D;
   expect(stateHash(restored.snapshot())).toBe(stateHash(w.snapshot()));
   for (let i = 0; i < 120; i++) {
     w.step();
     restored.step();
   }
+  expect(replay.replay(w.stepCount, () => {}).snapshot()).toEqual(w.snapshot());
   expect(connectedParticles(restored, "water").size).toBe(water.size);
   expect(restored.snapshot()).toEqual(w.snapshot());
 });

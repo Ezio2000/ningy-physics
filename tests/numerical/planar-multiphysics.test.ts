@@ -11,7 +11,7 @@ import {
   connectParticles2D,
   connectPlanarBoundary,
   connectedParticles2D,
-  restorePlanarExtensions,
+  ReplayTimeline,
   circle,
   openWorld,
   saveWorld,
@@ -121,7 +121,9 @@ it("replays emission, fluid, elasticity, contacts and dependent boundaries acros
   connectParticles2D(w, water, { name: "water" });
   connectPlanarBoundary(w, "surface", "mesh", "water", { thickness: 0.02 });
   for (let i = 0; i < 8; i++) w.step();
-  const replica = openWorld(saveWorld(w), { extensions2D: restorePlanarExtensions });
+  const timeline = new ReplayTimeline(w);
+  const replica = openWorld(saveWorld(w));
+  expect(timeline.replay(w.stepCount, () => {}).snapshot()).toEqual(w.snapshot());
   if (!(replica instanceof PhysicsWorld2D)) throw Error("dimension");
   for (let i = 0; i < 15; i++) {
     w.step();
