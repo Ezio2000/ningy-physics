@@ -33,3 +33,14 @@ export {
   DragField3,
   applyExplosionImpulse3,
 } from "./d3/force/force-fields3.js";
+export {
+  RigidBodyStore2,
+  RIGID_BODY_SCHEMA2,
+  type RigidBodyColumns2,
+  type RigidBodyInit2,
+} from "./d2/body/rigid-body-store2.js";
+export {
+  integrateVelocities2,
+  integratePositions2,
+  clearForces2,
+} from "./d2/integration/integrate2.js";
