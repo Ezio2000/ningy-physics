@@ -2,9 +2,13 @@ import { SeededRandom } from "@ningy/physics-core";
 import { Quaternion, Vector3 } from "@ningy/physics-math";
 import {
   BoxShape,
+  ManifoldBuilder2,
   ManifoldBuilder3,
+  PolygonShape2,
+  Pose2,
   Pose3,
   TreeBroadPhase,
+  createDefaultDispatcher2,
   createDefaultDispatcher3,
 } from "@ningy/physics-collision";
 import type { BenchmarkCase } from "../../tools/benchmark/harness.ts";
@@ -88,6 +92,38 @@ function boxBoxCase(): BenchmarkCase {
   };
 }
 
+/** 2D box–box manifolds for a resting, slightly rotated box (SAT + clipping path). */
+function polygonPolygonCase(): BenchmarkCase {
+  const calls = 10000;
+  return {
+    name: "narrow phase 2D box-box face x1e4",
+    items: calls,
+    samples: 50,
+    setup: () => {
+      const dispatcher = createDefaultDispatcher2();
+      const box = PolygonShape2.box(0.5, 0.5);
+      const a = new Pose2();
+      const b = new Pose2();
+      b.position.set(0.1, 0.99);
+      b.cos = Math.cos(0.05);
+      b.sin = Math.sin(0.05);
+      return { dispatcher, box, a, b, out: new ManifoldBuilder2() };
+    },
+    run: (state) => {
+      const s = state as {
+        dispatcher: ReturnType<typeof createDefaultDispatcher2>;
+        box: PolygonShape2;
+        a: Pose2;
+        b: Pose2;
+        out: ManifoldBuilder2;
+      };
+      const settings = { speculativeDistance: 0.02, edgeAxisTolerance: 0.005 };
+      for (let i = 0; i < calls; i++)
+        s.dispatcher.generate(s.box, s.a, s.box, s.b, settings, s.out);
+    },
+  };
+}
+
 export function collisionCases(): BenchmarkCase[] {
-  return [broadPhaseCase(1e3), broadPhaseCase(1e4), boxBoxCase()];
+  return [broadPhaseCase(1e3), broadPhaseCase(1e4), boxBoxCase(), polygonPolygonCase()];
 }
