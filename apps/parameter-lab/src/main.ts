@@ -41,7 +41,7 @@ function refreshScopes() {
   const values =
     scope.value === "joint"
       ? sim.world.getJointIds()
-      : scope.value === "body" || scope.value === "mass"
+      : ["body", "mass", "island"].includes(scope.value)
         ? sim.objects.map((o) => o.id)
         : [];
   element("target-label").hidden = !values.length;

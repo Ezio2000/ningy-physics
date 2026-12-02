@@ -159,7 +159,8 @@ export class WorldConfiguration<V extends readonly number[]> {
     this.registry.register("motion", motionParameters, ["body"]);
     this.registry.register("material", materialParameters, ["material", "collider"]);
     this.registry.register("compute", computeParameters, ["world", "compute-backend"]);
-    this.registry.register("solver", solverParameters, ["world", "system", "island"]);
+    this.registry.register("solver", solverParameters, ["world", "system"]);
+    this.registry.register("island", sleepParameters, ["island"]);
     this.registry.register("collision", collisionParameters, ["world", "system", "collider"]);
     this.parameters = new ConfigurationStore(this.schema);
     for (const node of standardScopes) this.parameters.define(node);

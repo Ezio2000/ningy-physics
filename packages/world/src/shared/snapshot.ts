@@ -73,6 +73,7 @@ export interface RigidWorldSnapshot {
   readonly version: 11;
   readonly bodyGroups?: StateValue;
   readonly massLayers?: StateValue;
+  readonly islandSettings?: StateValue;
   readonly materialMass?: readonly (readonly [number, number])[];
   readonly storage?: import("./storage.js").WorldStorageSettings;
   readonly motionQualities: StateValue;

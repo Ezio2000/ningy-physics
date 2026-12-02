@@ -58,6 +58,11 @@ try {
   await page.locator("#scoped-mass").fill("2");
   await page.locator("#scoped-mass").press("Tab");
   assert.equal(await page.locator("#scoped-mass").inputValue(), "2");
+  await page.selectOption("#scope", "island");
+  await page.locator("#scoped-sleepDelay").fill("0.7");
+  await page.locator("#scoped-sleepDelay").press("Tab");
+  assert.equal(await page.locator("#scoped-sleepDelay").inputValue(), "0.7");
+  await page.locator('.param[data-key="sleepDelay"] button').click();
   await page.selectOption("#scope", "group-mass");
   await page.locator("#scoped-mass").fill("3");
   await page.locator("#scoped-mass").press("Tab");

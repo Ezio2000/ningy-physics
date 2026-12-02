@@ -19,4 +19,4 @@ export { storageParameters, type WorldStorageSettings } from "./shared/storage.j
 
 export { environmentParameters, type WorldBounds } from "./shared/environment.js";
 
-export { sleepParameters } from "./shared/islands.js";
+export { sleepParameters, type IslandPatch, type IslandSettings } from "./shared/islands.js";

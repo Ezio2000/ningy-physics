@@ -22,6 +22,7 @@ import { benchmarkPlanarSheet } from "../../benchmarks/softbody/planar-sheet.mjs
 import { benchmarkVolumes } from "../../benchmarks/softbody/volume.mjs";
 import { benchmarkArticulation } from "../../benchmarks/articulation/tree.mjs";
 import { benchmarkPresets } from "../../benchmarks/world/presets.mjs";
+import { benchmarkIslandSettings } from "../../benchmarks/world/island-policy.mjs";
 import { benchmarkPipeline } from "../../benchmarks/world/pipeline.mjs";
 import { benchmarkTelemetry } from "../../benchmarks/world/telemetry.mjs";
 import { benchmarkBoxStacks } from "../../benchmarks/world/box-stack.mjs";
@@ -67,6 +68,7 @@ results.push(
   ...benchmarkSolvers(),
   ...benchmarkMaterials(),
   ...benchmarkPipeline(),
+  ...benchmarkIslandSettings(full ? 256 : 32),
   ...benchmarkPresets(),
 );
 const cap = computeCapabilities();

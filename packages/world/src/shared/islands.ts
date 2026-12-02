@@ -1,6 +1,9 @@
 import type { RealArray } from "@ningy/physics-core";
+import { copyStateValue, stateArray, stateRecord, type StateValue } from "@ningy/physics-core";
 import type { SparseIndex } from "@ningy/physics-core";
 import {
+  Configuration,
+  type Patch,
   enumParameter,
   booleanParameter,
   numberParameter,
@@ -43,6 +46,13 @@ export const sleepParameters = {
     unit: "s",
   }),
 };
+export type IslandSettings = Values<typeof sleepParameters>;
+export type IslandPatch = Patch<typeof sleepParameters>;
+interface AnchorSettings {
+  key: number;
+  root: number;
+  patch: IslandPatch;
+}
 const ANCHORED = 1,
   MOVING_ANCHOR = 2,
   HAS_SLEEPING = 4,
@@ -83,6 +93,68 @@ export class IslandGraph {
   private anchoring = new Uint8Array(0);
   private rootFlags = new Uint8Array(0);
   private roots: number[] = [];
+  private anchors: AnchorSettings[] = [];
+  private readonly byRoot = new Map<number, IslandSettings>();
+  private inherited: IslandSettings | undefined;
+  get hasOverrides(): boolean {
+    return this.anchors.length > 0;
+  }
+  overrides(key: number): IslandPatch {
+    return { ...this.anchors.find((a) => a.key === key)?.patch };
+  }
+  configure(key: number, patch: IslandPatch, replace: boolean): void {
+    const layer = new Configuration(sleepParameters, "group");
+    layer.replace(replace ? patch : { ...this.overrides(key), ...patch });
+    const value = layer.snapshot().overrides;
+    this.forget(key);
+    if (Object.keys(value).length) {
+      this.anchors.push({ key, root: -1, patch: value });
+      // The lowest anchor key wins for an overridden field when islands merge.
+      this.anchors.sort((a, b) => b.key - a.key);
+    }
+    this.inherited = undefined;
+  }
+  forget(key: number): void {
+    const i = this.anchors.findIndex((a) => a.key === key);
+    if (i >= 0) {
+      this.anchors.splice(i, 1);
+      this.byRoot.clear();
+      this.inherited = undefined;
+    }
+  }
+  resolve(base: IslandSettings): void {
+    if (!this.anchors.length) return;
+    let changed = base !== this.inherited;
+    for (const a of this.anchors) {
+      const root = this.component[a.key] ?? -1;
+      if (root !== a.root) {
+        a.root = root;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    this.byRoot.clear();
+    for (const a of this.anchors)
+      if (a.root >= 0)
+        this.byRoot.set(a.root, { ...(this.byRoot.get(a.root) ?? base), ...a.patch });
+    this.inherited = base;
+  }
+  settings(key: number, base: IslandSettings): IslandSettings {
+    return this.byRoot.get(this.component[key]!) ?? base;
+  }
+  captureOverrides(): StateValue {
+    return copyStateValue(this.anchors.map((a) => [a.key, a.patch]));
+  }
+  restoreOverrides(input: unknown, validate: (key: number) => void): void {
+    const used = new Set<number>();
+    for (const entry of stateArray(input)) {
+      const [k, p] = stateArray(entry);
+      if (typeof k !== "number" || used.has(k)) throw new RangeError("Invalid island anchor");
+      validate(k);
+      used.add(k);
+      this.configure(k, stateRecord(p), true);
+    }
+  }
   get size(): number {
     return this.roots.length;
   }
@@ -190,14 +262,14 @@ export class IslandGraph {
     joints: DistanceConstraints<"joint">,
     index: SparseIndex,
     f: IslandMotion,
-    s: Values<typeof sleepParameters>,
+    base: IslandSettings,
     gravity: boolean | readonly number[],
     h: number,
     frames: FrameConstraints,
     custom?: CustomConstraints,
     energy?: (i: number) => number,
   ): void {
-    if (!s.sleepingEnabled) return;
+    if (!base.sleepingEnabled && !this.hasOverrides) return;
     const mark = (a: number, b: number, motor: boolean) => {
       if (motor) {
         const root = this.component[f.invMass[index.rowOf(a)] ? a : b]!;
@@ -215,8 +287,8 @@ export class IslandGraph {
           (f.vx[b]! - f.vx[a]!) * j.nx[n]! +
           (f.vy[b]! - f.vy[a]!) * j.ny[n]! +
           (f.vz ? (f.vz[b]! - f.vz[a]!) * j.nz[n]! : 0);
-        if (Math.abs(speed) > s.deformationSleepThreshold) {
-          const root = this.component[f.invMass[a] ? j.keyA[n]! : j.keyB[n]!]!;
+        const root = this.component[f.invMass[a] ? j.keyA[n]! : j.keyB[n]!]!;
+        if (Math.abs(speed) > (this.byRoot.get(root) ?? base).deformationSleepThreshold) {
           if (root >= 0) this.rootFlags[root] = this.rootFlags[root]! | DEFORMING;
         }
       }
@@ -233,9 +305,14 @@ export class IslandGraph {
         f.wx![i] = f.wy![i] = f.wz![i] = 0;
       }
     };
-    const linear = s.linearSleepThreshold ** 2,
-      angular = s.angularSleepThreshold ** 2;
     for (const root of this.roots) {
+      const s = this.hasOverrides ? (this.byRoot.get(root) ?? base) : base;
+      if (!s.sleepingEnabled) {
+        if (this.rootFlags[root]! & HAS_SLEEPING) this.wakeRoot(root, index, f);
+        continue;
+      }
+      const linear = s.linearSleepThreshold ** 2,
+        angular = s.angularSleepThreshold ** 2;
       const flags = this.rootFlags[root]!;
       let ready = true,
         quiet = true;

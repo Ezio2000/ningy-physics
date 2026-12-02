@@ -1,6 +1,7 @@
 import {
   bodyParameters,
   planarMassParameters,
+  sleepParameters,
   collisionParameters,
   ccdParameters,
   solverParameters,
@@ -26,6 +27,7 @@ const labels: Record<string, string> = {
   body: "刚体",
   group: "刚体组",
   material: "共享材质",
+  island: "物理岛",
   mass: "刚体质量与惯量",
   "group-mass": "组质量与惯量",
   joint: "距离关节",
@@ -45,6 +47,7 @@ export const scopes = (s: Simulation) => [
   "compute",
   "group",
   "body",
+  "island",
   "group-mass",
   "mass",
   "material",
@@ -140,6 +143,14 @@ export function binding(s: Simulation, kind: string, n: number): Binding {
     };
   }
   const b = s.objects[n]?.id ?? s.objects[0]!.id;
+  if (kind === "island")
+    return {
+      schema: sleepParameters,
+      values: () => w.getIslandParameters(b),
+      local: () => w.islandOverrides(b),
+      replace: (v) => w.replaceIslandParameters(b, v),
+      reset: (k) => w.resetIslandParameters(b, k as keyof typeof sleepParameters),
+    };
   if (kind === "mass" || kind === "group-mass") {
     const isGroup = kind === "group-mass",
       current = () => ({

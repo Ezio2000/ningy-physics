@@ -29,7 +29,13 @@ import {
   type SavedExtension,
   type StateParticipant,
 } from "./snapshot.js";
-import { IslandGraph, type IslandMotion } from "./islands.js";
+import {
+  IslandGraph,
+  sleepParameters,
+  type IslandSettings,
+  type IslandPatch,
+  type IslandMotion,
+} from "./islands.js";
 import { sampleContactArms, type ContactPose } from "@ningy/physics-constraints";
 import {
   stateArray,
@@ -347,16 +353,59 @@ export abstract class PhysicsWorld<
       this.frames,
       this.customConstraints,
     );
+    this.islands.resolve(this.effectiveSettings);
     this.topologyDirty = false;
   }
   private ensureIslands(): void {
     if (this.topologyDirty) this.rebuildIslands();
   }
+  private islandSettings(key: number): IslandSettings {
+    const base = this.effectiveSettings;
+    if (!this.islands.hasOverrides) return base;
+    this.ensureIslands();
+    this.islands.resolve(base);
+    return this.islands.settings(key, base);
+  }
+  private islandAnchor(body: BodyId): number {
+    const row = this.row(body);
+    if (!this.bodies.data.fields.invMass[row])
+      throw new RangeError("Island anchor must be dynamic");
+    return body.index;
+  }
+  /** Bind an override to the island containing this dynamic body, including after a split or merge. */
+  configureIsland(anchor: BodyId, patch: IslandPatch): void {
+    this.setIslandPolicy(anchor, patch, false);
+  }
+  replaceIslandParameters(anchor: BodyId, patch: IslandPatch): void {
+    this.setIslandPolicy(anchor, patch, true);
+  }
+  private setIslandPolicy(anchor: BodyId, patch: IslandPatch, replace: boolean): void {
+    this.requireWritable();
+    const k = this.islandAnchor(anchor);
+    this.islands.configure(k, patch, replace);
+    this.ensureIslands();
+    this.islands.resolve(this.effectiveSettings);
+    this.islands.wake(k, this.bodies.index, this.bodies.data.fields);
+  }
+  islandOverrides(anchor: BodyId): IslandPatch {
+    return this.islands.overrides(this.islandAnchor(anchor));
+  }
+  resetIslandParameters(anchor: BodyId, ...fields: (keyof IslandPatch)[]): void {
+    const local = fields.length ? this.islandOverrides(anchor) : {};
+    for (const name of fields) delete local[name];
+    this.replaceIslandParameters(anchor, local);
+  }
+  getIslandParameters(body: BodyId): IslandSettings {
+    const s = this.islandSettings(this.islandAnchor(body));
+    return Object.fromEntries(
+      Object.keys(sleepParameters).map((k) => [k, s[k as keyof IslandSettings]]),
+    ) as IslandSettings;
+  }
   protected wakeKey(key: number): void {
     const i = this.bodies.index.rowOf(key),
       f = this.bodies.data.fields;
     if (i < 0 || !f.invMass[i] || (!f.sleeping[i] && !f.quietTime[i])) return;
-    if (this.effectiveSettings.wakePropagationMode === "body") {
+    if (this.islandSettings(key).wakePropagationMode === "body") {
       f.sleeping[i] = 0;
       f.quietTime[i] = 0;
       return;
@@ -702,6 +751,7 @@ export abstract class PhysicsWorld<
       if (e.bodies?.includes(body)) this.disconnect.get(e.name)!();
     this.wakeAffected(key);
     this.eventQueue?.forgetBody(body);
+    this.islands.forget(key);
     this.contacts.forget(key);
     this.trajectory.forget(key);
     this.motionQualities.remove(key);
@@ -1012,10 +1062,10 @@ export abstract class PhysicsWorld<
   applyImpulse(body: BodyId, impulse: V, offset?: V): void {
     this.requireWritable();
     const row = this.row(body);
-    if (this.bodies.data.fields.sleeping[row] && this.effectiveSettings.wakeImpulseThreshold > 0) {
+    if (this.bodies.data.fields.sleeping[row]) {
       checkVector(impulse, this.dimension, "impulse");
       if (offset) checkVector(offset, this.dimension, "lever arm");
-      if (Math.hypot(...impulse) < this.effectiveSettings.wakeImpulseThreshold) return;
+      if (Math.hypot(...impulse) < this.islandSettings(body.index).wakeImpulseThreshold) return;
     }
     this.bodies.applyImpulse(row, impulse, offset);
     this.wakeKey(body.index);
@@ -1038,7 +1088,8 @@ export abstract class PhysicsWorld<
         r <= 0 ||
         r >= radius ||
         (f.sleeping[i] &&
-          Math.abs(impulse) * (1 - r / radius) < this.effectiveSettings.wakeImpulseThreshold)
+          Math.abs(impulse) * (1 - r / radius) <
+            this.islandSettings(this.bodies.index.keyAt(i)).wakeImpulseThreshold)
       )
         continue;
       const j = (impulse * (1 - r / radius)) / r;
@@ -1386,6 +1437,7 @@ export abstract class PhysicsWorld<
       storage: this.memory.settings,
       bodyGroups: this.bodyGroups.capture(),
       massLayers: this.massLayers.capture(),
+      ...(this.islands.hasOverrides ? { islandSettings: this.islands.captureOverrides() } : {}),
       ...(this.materialMass.size ? { materialMass: [...this.materialMass] } : {}),
       motionQualities: this.motionQualities.capture(),
       predictions: this.predictionCount,
@@ -1444,6 +1496,11 @@ export abstract class PhysicsWorld<
     const check = (key: number) => {
       this.entities.entityAt(key);
     };
+    if (saved.islandSettings !== undefined)
+      this.islands.restoreOverrides(saved.islandSettings, (k) => {
+        const id = this.entities.entityAt(k) as BodyId;
+        this.islandAnchor(id);
+      });
     if (saved.events !== undefined) {
       this.eventQueue = new WorldEvents();
       this.eventQueue.restore(saved.events);
