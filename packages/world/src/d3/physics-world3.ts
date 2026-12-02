@@ -11,8 +11,7 @@ import {
   type SchemaValues,
 } from "@ningy/physics-config";
 import {
-  type ColliderStore3,
-  ColliderStore3 as ColliderStoreClass,
+  ColliderStore3,
   CONTACT_SENSOR,
   CONTACT_TOUCHING,
   type ContactDispatcher3,
@@ -145,7 +144,7 @@ export class PhysicsWorld3D implements Disposable {
   readonly ecs: World;
   readonly configuration: ConfigurationStore;
   readonly bodies = new RigidBodyStore3();
-  readonly colliders: ColliderStore3 = new ColliderStoreClass();
+  readonly colliders = new ColliderStore3();
   readonly broadPhase = new TreeBroadPhase3();
   readonly contacts: ContactManager3;
   readonly pipeline = new SystemScheduler();
