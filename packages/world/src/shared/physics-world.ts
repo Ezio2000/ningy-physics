@@ -52,6 +52,9 @@ import { STATIC, KINEMATIC, type BodyType, type BodyParameters } from "@ningy/ph
 import {
   ContactBatch,
   DistanceConstraints,
+  ConstraintRegistry,
+  CustomConstraints,
+  type CustomConstraintOptions,
   FrameConstraints,
   type FrameJointOptions,
   type FrameJointTuning,
@@ -188,6 +191,8 @@ export abstract class PhysicsWorld<
   private readonly jointHandles = new HandleTable<"joint">();
   private readonly joints: DistanceConstraints<"joint">;
   private readonly frames: FrameConstraints;
+  readonly constraintTypes: ConstraintRegistry;
+  private readonly customConstraints: CustomConstraints;
   protected abstract readonly rowSolver: RigidRowSolver;
   protected abstract readonly rowContacts: import("@ningy/physics-solver").ContactRowSolver;
   protected abstract readonly bodies: RigidStore<V, State, Inertia, Spin>;
@@ -230,9 +235,11 @@ export abstract class PhysicsWorld<
     });
   }
   getJointIds(): JointId[] {
-    return [...this.joints.slotsInUse(), ...this.frames.slotsInUse()].map((key) =>
-      this.jointHandles.at(key)!,
-    );
+    return [
+      ...this.joints.slotsInUse(),
+      ...this.frames.slotsInUse(),
+      ...this.customConstraints.slotsInUse(),
+    ].map((key) => this.jointHandles.at(key)!);
   }
   private readonly eventBody = (key: number) => this.entities.entityAt(key) as BodyId;
   private phase: "idle" | "commands" | "stepping" | "worker" | "faulted" = "idle";
@@ -251,6 +258,7 @@ export abstract class PhysicsWorld<
       this.contacts,
       this.joints,
       this.frames,
+      this.customConstraints,
     );
     this.topologyDirty = false;
   }
@@ -291,10 +299,12 @@ export abstract class PhysicsWorld<
   }
   protected wakeAffected(key: number): void {
     this.wakeKey(key);
-    this.frames.edges((a, b) => {
+    const wakeEdge = (a: number, b: number) => {
       if (a === key) this.wakeKey(b);
       else if (b === key) this.wakeKey(a);
-    });
+    };
+    this.frames.edges(wakeEdge);
+    this.customConstraints.edges(wakeEdge);
     const contacts = this.contacts.data.fields,
       joints = this.joints.data.fields;
     for (let i = 0; i < this.contacts.size; i++)
@@ -332,6 +342,7 @@ export abstract class PhysicsWorld<
     private readonly algorithmState: StateParticipant | undefined,
     fieldRegistry?: ForceFieldRegistry,
     integrator?: MotionIntegrator,
+    constraintRegistry?: ConstraintRegistry,
   ) {
     this.bodyGroups = new BodyGroups(
       (key, settings) => {
@@ -354,6 +365,12 @@ export abstract class PhysicsWorld<
     );
     this.trajectory = new RigidTrajectory(this.forceFields, integrator);
     this.frames = new FrameConstraints(this.jointHandles, dimension);
+    this.constraintTypes = constraintRegistry ?? new ConstraintRegistry();
+    this.customConstraints = new CustomConstraints(
+      this.constraintTypes,
+      this.jointHandles,
+      dimension,
+    );
     this.configuration = configuration;
     this.contacts = new ContactBatch(memory.columns(memory.settings.initialContactCapacity));
     this.joints = new DistanceConstraints(
@@ -405,6 +422,7 @@ export abstract class PhysicsWorld<
         f.vz[i] = f.vz[i]! + dv[2];
       }
       this.frames.shiftCenter(key, delta);
+      this.customConstraints.shiftCenter(key, delta);
     }
     this.wakeAffected(key);
     this.contacts.forget(key);
@@ -495,6 +513,7 @@ export abstract class PhysicsWorld<
     this.materialMass.delete(key);
     this.joints.forget(key);
     this.frames.forget(key);
+    this.customConstraints.forget(key);
     this.entities.destroy(body);
     this.topologyDirty = true;
   }
@@ -532,7 +551,25 @@ export abstract class PhysicsWorld<
     this.topologyDirty = true;
     return id;
   }
+  createConstraint(
+    options: CustomConstraintOptions & { readonly bodyA: BodyId; readonly bodyB: BodyId },
+  ): JointId {
+    this.requireStructural();
+    const a = this.entities.require(options.bodyA),
+      b = this.entities.require(options.bodyB),
+      id = this.customConstraints.create(a, b, options);
+    this.wakeKey(a);
+    this.wakeKey(b);
+    this.topologyDirty = true;
+    return id;
+  }
+  configureConstraint(id: JointId, parameters: import("@ningy/physics-core").StateValue): void {
+    this.requireWritable();
+    this.customConstraints.configure(id, parameters);
+    for (const key of this.customConstraints.endpoints(id)) this.wakeKey(key);
+  }
   jointFeedback(id: JointId) {
+    if (this.customConstraints.has(id)) return this.customConstraints.feedback(id);
     if (!this.joints.has(id)) return this.frames.feedback(id);
     const s = this.joints.sample(id),
       [a, b] = this.joints.endpoints(id),
@@ -561,11 +598,15 @@ export abstract class PhysicsWorld<
   jointForce(id: JointId): number {
     return this.joints.has(id)
       ? this.joints.reactionForce(id)
-      : Math.hypot(...this.frames.feedback(id).force);
+      : Math.hypot(...this.jointFeedback(id).force);
   }
   destroyJoint(id: JointId): void {
     this.requireStructural();
-    const store = this.joints.has(id) ? this.joints : this.frames;
+    const store = this.customConstraints.has(id)
+      ? this.customConstraints
+      : this.joints.has(id)
+        ? this.joints
+        : this.frames;
     for (const key of store.endpoints(id)) this.wakeKey(key);
     store.destroy(id);
     this.topologyDirty = true;
@@ -655,11 +696,18 @@ export abstract class PhysicsWorld<
   }
   inspectJoints() {
     return this.getJointIds().map((id) => {
-      const frame = this.frames.has(id),
-        [a, b] = (frame ? this.frames : this.joints).endpoints(id),
+      const custom = this.customConstraints.has(id),
+        frame = this.frames.has(id),
+        [a, b] = (custom ? this.customConstraints : frame ? this.frames : this.joints).endpoints(
+          id,
+        ),
         pa = this.rowSolver.bodyFrame(this.bodies.row(a)),
         pb = this.rowSolver.bodyFrame(this.bodies.row(b)),
-        local = frame ? this.frames.localFrames(id) : undefined;
+        local = custom
+          ? this.customConstraints.localFrames(id)
+          : frame
+            ? this.frames.localFrames(id)
+            : undefined;
       return {
         joint: id,
         kind: local?.kind ?? "distance",
@@ -740,7 +788,7 @@ export abstract class PhysicsWorld<
   maxJointError(): number {
     const j = this.joints.data.fields,
       f = this.bodies.data.fields;
-    let max = this.frames.maximumError;
+    let max = Math.max(this.frames.maximumError, this.customConstraints.maximumError);
     for (let i = 0; i < this.joints.size; i++) {
       const a = this.bodies.row(j.keyA[i]!),
         b = this.bodies.row(j.keyB[i]!);
@@ -1026,6 +1074,7 @@ export abstract class PhysicsWorld<
       joints: copyStateValue({
         ...stateRecord(this.joints.captureState()),
         ...(this.frames.size ? { frames: this.frames.capture() } : {}),
+        ...(this.customConstraints.size ? { custom: this.customConstraints.capture() } : {}),
       }),
       algorithms: {
         name: this.algorithmState.name,
@@ -1109,7 +1158,18 @@ export abstract class PhysicsWorld<
     }
     this.joints.loadRows(s.joints, check);
     this.frames.load(stateRecord(s.joints).frames ?? [], check);
-    if (this.frames.size + this.joints.size !== this.jointHandles.size)
+    this.customConstraints.load(stateRecord(s.joints).custom ?? [], check);
+    if (
+      this.customConstraints.slotsInUse().some((k) => {
+        const id = this.jointHandles.at(k)!;
+        return this.joints.has(id) || this.frames.has(id);
+      })
+    )
+      throw new RangeError("Duplicate custom constraint ownership");
+    if (
+      this.frames.size + this.joints.size + this.customConstraints.size !==
+      this.jointHandles.size
+    )
       throw new RangeError("Joint ownership mismatch");
     for (const key of this.frames.slotsInUse()) {
       const id = this.jointHandles.at(key)!;
@@ -1308,13 +1368,14 @@ export abstract class PhysicsWorld<
         const trackedJoints = this.eventQueue ? this.getJointIds() : undefined;
         const jointCount = this.jointCount;
         if (this.joints.size) yield { kind: "distance", dt, iterations: settings.jointIterations };
-        if (this.frames.size)
+        if (this.frames.size || this.customConstraints.size)
           this.recordSolve(
             this.rowSolver.solveJoints(
               this.frames,
               dt,
               solverSettings,
               this.previousDt ? dt / this.previousDt : 1,
+              this.customConstraints,
             ),
           );
         this.recordSolve(
@@ -1334,6 +1395,7 @@ export abstract class PhysicsWorld<
             !!this.forceFields.size || settings.gravity.some((v) => v !== 0),
             dt,
             this.frames,
+            this.customConstraints,
           );
         if (this.eventQueue)
           this.eventQueue.update(

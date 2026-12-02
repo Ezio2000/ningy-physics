@@ -227,14 +227,14 @@ export class FrameConstraints {
     }
   }
   /** Cache solved impulses and accumulate wrench on B, expressed about its center. */
-  finish(rows: ConstraintRows, dt: number): void {
+  finish(rows: ConstraintRows, dt: number, end = rows.size): void {
     const f = rows.data.fields;
     if (this.wrenchWork.length < 6 * this.size)
       this.wrenchWork = new Float64Array(Math.max(6 * this.size, this.wrenchWork.length * 2));
     const forces = this.wrenchWork;
     forces.fill(0, 0, 6 * this.size);
     for (const s of this.states) s.impulses.fill(0);
-    for (let i = 0; i < rows.size; i++) {
+    for (let i = 0; i < end; i++) {
       const s = this.states[f.joint[i]!]!,
         lambda = f.impulse[i]!,
         j = f.joint[i]! * 6,

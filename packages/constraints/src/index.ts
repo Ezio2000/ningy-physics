@@ -5,3 +5,5 @@ export * from "./contact/normal-block.js";
 export * from "./row/rows.js";
 export * from "./joint/frame-parameters.js";
 export * from "./joint/frame-store.js";
+
+export * from "./row/custom.js";

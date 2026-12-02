@@ -393,9 +393,11 @@ export class RigidRowSolver {
     dt: number,
     settings: SolverSettings,
     ratio: number,
+    extensions?: import("@ningy/physics-constraints").CustomConstraints,
   ): ConstraintConvergence {
     const batch = this.rows;
-    const compile = () =>
+    let nativeEnd = 0;
+    const compile = () => {
       joints.compile(
         batch,
         this.bodies.index,
@@ -404,6 +406,16 @@ export class RigidRowSolver {
         settings.baumgarteFactor,
         settings.maximumBiasVelocity,
       );
+      nativeEnd = batch.size;
+      extensions?.appendRows(
+        batch,
+        this.bodies.index,
+        this.bodyFrame,
+        dt,
+        settings.baumgarteFactor,
+        settings.maximumBiasVelocity,
+      );
+    };
     compile();
     const result = this.solveVelocity(batch, {
       iterations: settings.velocityIterations,
@@ -412,8 +424,13 @@ export class RigidRowSolver {
       tolerance: settings.convergenceThreshold,
       warmFactor: settings.warmStarting ? settings.warmStartFactor * ratio : 0,
     });
-    joints.finish(batch, dt);
-    for (let pass = 0; pass < settings.positionIterations && joints.size; pass++) {
+    joints.finish(batch, dt, nativeEnd);
+    extensions?.finish(batch, dt, nativeEnd);
+    for (
+      let pass = 0;
+      pass < settings.positionIterations && (joints.size || extensions?.size);
+      pass++
+    ) {
       compile();
       this.project(batch, settings.positionCorrection, settings.maxCorrection);
     }

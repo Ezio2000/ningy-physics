@@ -3,6 +3,7 @@ import type { SparseIndex } from "@ningy/physics-core";
 import { booleanParameter, numberParameter, type Values } from "@ningy/physics-config";
 import type {
   FrameConstraints,
+  CustomConstraints,
   ContactBatch,
   DistanceConstraints,
 } from "@ningy/physics-constraints";
@@ -73,6 +74,7 @@ export class IslandGraph {
     contacts: ContactBatch,
     joints: DistanceConstraints<"joint">,
     frames: FrameConstraints,
+    custom?: CustomConstraints,
   ): void {
     let max = -1;
     for (let row = 0; row < index.size; row++) max = Math.max(max, index.keyAt(row));
@@ -101,7 +103,9 @@ export class IslandGraph {
     for (let i = 0; i < contacts.size; i++)
       if (!c.sensor[i]) this.edge(c.keyA[i]!, c.keyB[i]!, index, f);
     for (let i = 0; i < joints.size; i++) this.edge(j.keyA[i]!, j.keyB[i]!, index, f);
-    frames.edges((a, b) => this.edge(a, b, index, f));
+    const join = (a: number, b: number) => this.edge(a, b, index, f);
+    frames.edges(join);
+    custom?.edges(join);
     for (let row = 0; row < index.size; row++) {
       const key = index.keyAt(row);
       if (this.parent[key] === -1) continue;
@@ -172,14 +176,17 @@ export class IslandGraph {
     gravity: boolean,
     h: number,
     frames: FrameConstraints,
+    custom?: CustomConstraints,
   ): void {
     if (!s.sleepingEnabled) return;
-    frames.edges((a, b, motor) => {
+    const mark = (a: number, b: number, motor: boolean) => {
       if (motor) {
         const root = this.component[f.invMass[index.rowOf(a)] ? a : b]!;
         if (root >= 0) this.rootFlags[root] = this.rootFlags[root]! | DEFORMING;
       }
-    });
+    };
+    frames.edges(mark);
+    custom?.edges(mark);
     const j = joints.data.fields;
     for (let n = 0; n < joints.size; n++)
       if (j.compliance[n]) {

@@ -87,3 +87,11 @@ export {
   type PairAlgorithm,
   type PairWitness,
 } from "@ningy/physics-collision";
+
+export {
+  ConstraintRegistry,
+  type CustomConstraintOptions,
+  type ConstraintContext,
+  type CustomRow,
+  type Jacobian,
+} from "@ningy/physics-constraints";
