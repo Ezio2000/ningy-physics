@@ -46,6 +46,20 @@ export class SparseIndex {
     return row;
   }
 
+  reorder(keys: readonly number[]): void {
+    if (
+      keys.length !== this.size ||
+      new Set(keys).size !== this.size ||
+      keys.some((k) => this.rowOf(k) < 0)
+    )
+      throw new RangeError("Invalid dense permutation");
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]!;
+      this.dense[i] = k;
+      this.sparse[k] = i + 1;
+    }
+    this.revision++;
+  }
   private grow(array: Uint32Array<ArrayBuffer>, required: number): Uint32Array<ArrayBuffer> {
     if (required <= array.length) return array;
     const next = new Uint32Array(Math.max(required, 8, array.length * 2));

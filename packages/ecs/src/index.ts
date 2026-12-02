@@ -5,3 +5,4 @@ export * from "./system/scheduler.js";
 export * from "./query/compiled-query.js";
 export * from "./event/event-queue.js";
 export * from "./storage/archetypes.js";
+export type { StoreCodec, EntitySnapshot, WorldSnapshot } from "./world/snapshot.js";

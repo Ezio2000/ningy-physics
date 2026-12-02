@@ -11,3 +11,4 @@ export * from "./collection/heap.js";
 export * from "./bitset/bit-set.js";
 export * from "./hash/bytes.js";
 export * from "./lifecycle/resource-scope.js";
+export * from "./types/state-value.js";

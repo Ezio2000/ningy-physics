@@ -1,10 +1,18 @@
+import {
+  decodeIdentity,
+  readWorldSnapshot,
+  type WorldSnapshot,
+  type EntitySnapshot,
+  type StatefulStorage,
+  type StoreCodec,
+} from "./snapshot.js";
 import { ArchetypeStorage } from "../storage/archetypes.js";
 import type { NumericSchema } from "@ningy/physics-memory";
 import { SystemScheduler } from "../system/scheduler.js";
 import { WorldResources } from "../resource/resources.js";
 import { EventQueue } from "../event/event-queue.js";
 import { CompiledQuery } from "../query/compiled-query.js";
-import { HandleTable, type Handle } from "@ningy/physics-core";
+import { copyStateValue, HandleTable, type Handle } from "@ningy/physics-core";
 import {
   Component,
   TagComponent,
@@ -29,7 +37,7 @@ function matchesAny(stores: readonly ComponentStorage[], key: number): boolean {
 
 /** Entity identity and component lifetime for one world. Structural mutations are deferred during iteration. */
 export class World {
-  private readonly entities = new HandleTable<"entity">();
+  private entities = new HandleTable<"entity">();
   private readonly membership = new TagComponent("entities");
   readonly systems = new SystemScheduler<World>();
   readonly resources = new WorldResources();
@@ -40,6 +48,94 @@ export class World {
   private depth = 0;
   private isFlushing = false;
 
+  private readonly codecs = new Map<ComponentStorage, StoreCodec<ComponentStorage>>();
+  registerCodec<S extends ComponentStorage>(store: S, codec: StoreCodec<S>): void {
+    this.requireIdle();
+    this.requireStore(store);
+    this.codecs.set(store, codec as StoreCodec<ComponentStorage>);
+  }
+  captureEntities(): EntitySnapshot {
+    this.requireIdle();
+    if (this.commands.length || this.isFlushing)
+      throw new Error("Flush structural commands before snapshot");
+    return {
+      handles: this.entities.snapshot(),
+      order: Array.from({ length: this.size }, (_, i) => this.membership.index.keyAt(i)),
+    };
+  }
+  restoreEntities(input: unknown): void {
+    this.requireIdle();
+    if (this.size || this.commands.length || this.isFlushing)
+      throw new Error("Entity restore requires a fresh world");
+    const s = decodeIdentity(input),
+      ids = new HandleTable<"entity">();
+    ids.restore(s.handles);
+    if (
+      s.order.length !== ids.size ||
+      new Set(s.order).size !== ids.size ||
+      s.order.some((k) => !ids.at(k))
+    )
+      throw new RangeError("Invalid live entity permutation");
+    this.entities = ids;
+    for (const k of s.order) this.membership.add(k);
+  }
+  private archives() {
+    const names = new Map([...this.names].map(([k, v]) => [v, k]));
+    return [...this.stores]
+      .filter((s) => s !== this.membership)
+      .map((store) => {
+        let codec = this.codecs.get(store);
+        if (!codec) {
+          const s = store as Partial<StatefulStorage>;
+          if (!s.stateKind || !s.captureState || !s.loadState)
+            throw new Error("Register a snapshot codec for the custom component store");
+          codec = {
+            kind: s.stateKind,
+            save: () => s.captureState!(),
+            load: (_, value) => s.loadState!(value),
+          };
+        }
+        return { name: names.get(store) ?? null, store, codec };
+      });
+  }
+  snapshot(): WorldSnapshot {
+    const entities = this.captureEntities();
+    if (this.events.pending) throw new Error("Dispatch pending ECS events before snapshot");
+    return {
+      format: "ningy-ecs",
+      version: 1,
+      entities,
+      systems: this.systems.sequence(),
+      resources: this.resources.captureState(),
+      stores: this.archives().map(({ name, store, codec }) => ({
+        name,
+        kind: codec.kind,
+        state: copyStateValue(codec.save(store)),
+      })),
+    };
+  }
+  /** Build a fresh world. The factory re-registers component codecs, systems, and resource keys. */
+  static fromSnapshot(input: unknown, setup: (world: World) => void): World {
+    const s = readWorldSnapshot(input),
+      world = new World();
+    setup(world);
+    world.restoreEntities(s.entities);
+    const archives = world.archives();
+    if (
+      archives.length !== s.stores.length ||
+      JSON.stringify(s.systems) !== JSON.stringify(world.systems.sequence())
+    )
+      throw new RangeError("Snapshot registry differs");
+    archives.forEach(({ name, store, codec }, i) => {
+      const entry = s.stores[i]!;
+      if (name !== entry.name || codec.kind !== entry.kind)
+        throw new RangeError("Snapshot component schema differs");
+      codec.load(store, entry.state);
+      for (let row = 0; row < store.index.size; row++) world.entityAt(store.index.keyAt(row));
+    });
+    world.resources.restore(s.resources);
+    return world;
+  }
   get size(): number {
     return this.entities.size;
   }

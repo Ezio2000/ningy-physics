@@ -1,4 +1,12 @@
-import { SparseIndex, hasOwnKey, integer } from "@ningy/physics-core";
+import {
+  copyStateValue,
+  stateArray,
+  stateRecord,
+  type StateValue,
+  SparseIndex,
+  hasOwnKey,
+  integer,
+} from "@ningy/physics-core";
 import {
   ChunkStorage,
   numericTypes,
@@ -44,7 +52,51 @@ function numberFor(kind: NumericKind, input: unknown): number {
 }
 /** Numeric components with the same presence signature share chunks. Migration keeps unrelated components and swap-removed keys coherent. */
 export class ArchetypeStorage<S extends Definitions> {
+  readonly stateKind = "archetypes";
   readonly index = new SparseIndex();
+  captureState(): StateValue {
+    return {
+      schema: copyStateValue(this.schema),
+      chunkSize: this.chunkSize,
+      version: this.version,
+      order: Array.from({ length: this.index.size }, (_, i) => this.index.keyAt(i)),
+      groups: [...this.groups.values()].map((g) =>
+        g.keys.map((key) => [key, copyStateValue(this.get(key))]),
+      ),
+    };
+  }
+  loadState(input: StateValue): void {
+    if (this.index.size) throw new Error("Expected a fresh archetype store");
+    const data = stateRecord(input);
+    if (data.chunkSize !== this.chunkSize) throw new RangeError("Archetype chunk size differs");
+    const schema = stateRecord(data.schema);
+    if (Object.keys(schema).length !== Object.keys(this.schema).length)
+      throw new RangeError("Archetype schema differs");
+    for (const [name, fields] of Object.entries(this.schema)) {
+      const saved = stateRecord(schema[name]);
+      if (
+        Object.keys(saved).length !== Object.keys(fields).length ||
+        Object.entries(fields).some(([k, v]) => saved[k] !== v)
+      )
+        throw new RangeError("Archetype fields differ");
+    }
+    for (const g of stateArray(data.groups))
+      for (const entry of stateArray(g)) {
+        const pair = stateArray(entry);
+        if (pair.length !== 2 || typeof pair[0] !== "number" || this.index.rowOf(pair[0]) >= 0)
+          throw new RangeError("Invalid archetype row");
+        this.set(pair[0], stateRecord(pair[1]) as ArchetypeValues<S>);
+      }
+    const order = stateArray(data.order).map((k) => {
+      if (typeof k !== "number") throw new TypeError("Invalid dense key");
+      return k;
+    });
+    const next = order.map((k) => this.locations[this.index.rowOf(k)]!);
+    this.index.reorder(order);
+    for (let i = 0; i < next.length; i++) this.locations[i] = next[i]!;
+    if (typeof data.version !== "number") throw new TypeError("Invalid archetype version");
+    this.revision = integer(data.version, 0, Number.MAX_SAFE_INTEGER, "archetype version");
+  }
   readonly schema: S;
   readonly chunkSize: number;
   private readonly paths: Record<string, Record<string, string>> = Object.create(null);
