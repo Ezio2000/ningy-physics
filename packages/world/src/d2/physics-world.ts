@@ -12,6 +12,7 @@ import {
   type ConvexShape2D,
 } from "@ningy/physics-geometry";
 import {
+  STATIC,
   massAtUnitDensity2D,
   unitShapeMass2D,
   Bodies2D,
@@ -129,6 +130,18 @@ export class PhysicsWorld2D extends PhysicsWorld<
       this.effectiveSettings.restitutionThreshold,
       this.wakeContactBody,
     );
+  }
+  protected insertCollider(
+    key: number,
+    input: NonNullable<BodyDefinition2D["shape"]>,
+    options: ColliderOptions,
+  ): void {
+    const shape = input.kind === "registered" ? input.geometry : input;
+    const row = this.bodies.row(key);
+    if (shape.kind === "half-space" && this.bodies.data.fields.motion[row] !== STATIC)
+      throw new RangeError("A half-space requires a static body");
+    this.colliders.add(key, shape, this.bodies.state(row).angle, options);
+    if (input.kind === "registered") this.colliders.tagShape(key, input.type, input.parameters);
   }
   protected insert(key: number, o: BodyDefinition2D): void {
     const tagged = o.shape?.kind === "registered" ? o.shape : undefined,

@@ -46,3 +46,44 @@ it("rejects an unsatisfiable group update before changing any member", () => {
   expect(w.getBodyParameters(finite).gravityFactor).toBe(0.4);
   expect(w.getMassDistribution(w.createBody({ group: "assorted" })).mass).toBe(3);
 });
+
+it("keeps friction-only overrides independent of density and migrates mass authored before layers existed", () => {
+  const w = createWorld3D({ gravity: [0, 0, 0] }),
+    shape = box3D([1, 1, 1]);
+  const implicit = w.createBody({
+      shape,
+      collider: { materialOverride: { dynamicFriction: 0.1 } },
+    }),
+    material = w.createBody({
+      position: [4, 0, 0],
+      shape,
+      collider: { material: w.createMaterial({ density: 4 }) },
+    }),
+    authored = w.createBody({
+      position: [8, 0, 0],
+      shape,
+      mass: 6,
+      inertia: 2,
+      centerOfMass: [0.25, 0, 0],
+    });
+  const { massLayers, ...legacy } = w.snapshot();
+  expect(massLayers).toBeDefined();
+  const c = PhysicsWorld3D.fromSnapshot(legacy),
+    i = c.bodyAt(implicit.index),
+    m = c.bodyAt(material.index),
+    a = c.bodyAt(authored.index);
+  c.createBodyGroup("override", { mass: 3 });
+  c.setBodyGroup(i, "override");
+  c.setBodyGroup(i);
+  expect(c.getMassDistribution(i).mass).toBe(1);
+  c.setBodyGroup(m, "override");
+  expect(c.getMassDistribution(m).mass).toBe(3);
+  c.setBodyGroup(m);
+  expect(c.getMassDistribution(m).mass).toBe(32);
+  c.setBodyGroup(a, "override");
+  expect(c.getMassDistribution(a)).toMatchObject({
+    mass: 6,
+    inertia: [2, 2, 2, 0, 0, 0],
+    centerOfMass: [0.25, 0, 0],
+  });
+});

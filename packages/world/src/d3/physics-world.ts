@@ -12,6 +12,7 @@ import {
   type ConvexShape3D,
 } from "@ningy/physics-geometry";
 import {
+  STATIC,
   massAtUnitDensity3D,
   unitShapeMass3D,
   parallelAxis3D,
@@ -149,6 +150,18 @@ export class PhysicsWorld3D extends PhysicsWorld<
     const spin = Symmetric3.apply(this.bodies.inverseInertia(row), Vector3.cross(offset, impulse));
     this.bodies.rotateBy(row, ...spin);
     this.invalidateQueries();
+  }
+  protected insertCollider(
+    key: number,
+    input: NonNullable<BodyDefinition3D["shape"]>,
+    options: ColliderOptions,
+  ): void {
+    const shape = input.kind === "registered" ? input.geometry : input;
+    const row = this.bodies.row(key);
+    if (shape.kind === "half-space" && this.bodies.data.fields.motion[row] !== STATIC)
+      throw new RangeError("A half-space requires a static body");
+    this.colliders.add(key, shape, this.bodies.state(row).orientation, options);
+    if (input.kind === "registered") this.colliders.tagShape(key, input.type, input.parameters);
   }
   protected insert(key: number, o: BodyDefinition3D): void {
     const tagged = o.shape?.kind === "registered" ? o.shape : undefined,

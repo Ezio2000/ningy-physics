@@ -7,7 +7,8 @@ export function sampleWorld(world: PhysicsWorld2D | PhysicsWorld3D) {
   let kineticEnergy = 0,
     potentialEnergy = 0,
     maxPenetration = 0,
-    dynamicBodies = 0;
+    dynamicBodies = 0,
+    contactConstraints = 0;
   for (const id of world.getBodyIds()) {
     const { inverseMass, gravityFactor } = world.getMassProperties(id);
     if (inverseMass === 0) continue;
@@ -42,7 +43,10 @@ export function sampleWorld(world: PhysicsWorld2D | PhysicsWorld3D) {
     }
   }
   for (const contact of world.getContacts())
-    if (!contact.sensor) maxPenetration = Math.max(maxPenetration, contact.penetration);
+    if (!contact.sensor) {
+      maxPenetration = Math.max(maxPenetration, contact.penetration);
+      contactConstraints++;
+    }
   return {
     colliders: world.colliderCount,
     buffers: world.bufferStatistics,
@@ -57,6 +61,7 @@ export function sampleWorld(world: PhysicsWorld2D | PhysicsWorld3D) {
     solver: world.solverStatistics,
     candidates: world.candidateCount,
     joints: world.jointCount,
+    constraints: world.jointCount + contactConstraints,
     kineticEnergy,
     potentialEnergy,
     linearMomentum: momentum,

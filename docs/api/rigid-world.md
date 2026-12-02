@@ -41,3 +41,5 @@ world.shapes.register(name, read, build) 返回类型化工厂。read 验证参�
 ## 自定义约束
 
 ConstraintRegistry.register 接收类型名、数据版本、参数解析函数和约束行编译器。每一行用世界轴的线性与角雅可比、稳定的 channel、误差、目标速度和单侧或双侧冲量界限描述。createConstraint 创建的约束与内置框架关节参加同一次速度迭代，可连接物理岛、热启动、查询反馈并按力或力矩破断。恢复时需提供同一类型和版本的规则。[齿条与小齿轮实例](../../examples/constraints/rack.mjs)
+
+也可以先调用 `world.createBody({})`，再用 `world.createCollider(body, shape, options)` 装上碰撞体。每个刚体拥有一个碰撞组件，三维复合形状可容纳多个子形状。新形状的局部原点对齐装配前的质心，动态体按有效质量源和形状重新计算质心与惯量。用 `hasCollider` 检查，`destroyCollider` 拆除后保留刚体、关节、当前速度和惯量。诊断中的 `constraints` 为有效非传感器接触点数加关节数。

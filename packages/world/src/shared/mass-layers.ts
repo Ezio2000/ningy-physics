@@ -81,6 +81,9 @@ export class MassLayers<V extends readonly number[], I> {
   without(base: MassTuning<V, I>, keys: readonly MassKey[]): MassTuning<V, I> {
     return Object.fromEntries(Object.entries(base).filter(([k]) => !keys.includes(k as MassKey)));
   }
+  prefersMaterial(key: number): boolean {
+    return this.material.has(key);
+  }
   materialSource(key: number, use: boolean): void {
     if (use) this.material.add(key);
     else this.material.delete(key);

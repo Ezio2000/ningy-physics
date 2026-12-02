@@ -152,6 +152,7 @@ function responseFlags(v: MaterialSettings): number {
     : 0;
 }
 interface Binding {
+  providesDensity: boolean;
   flags: number;
   material: PhysicsMaterial;
   layer: Configuration<typeof materialParameters>;
@@ -179,7 +180,14 @@ export class ColliderMaterials {
       ...(o.restitution === undefined ? {} : { restitution: o.restitution }),
       ...o.materialOverride,
     });
-    return { material, layer, last: undefined, flags: 0, orientation: identity };
+    return {
+      material,
+      layer,
+      last: undefined,
+      flags: 0,
+      orientation: identity,
+      providesDensity: o.material !== undefined || o.materialOverride?.density !== undefined,
+    };
   }
   append(binding: Binding | undefined): void {
     this.rows.push(binding);
@@ -187,6 +195,9 @@ export class ColliderMaterials {
   remove(row: number): void {
     this.rows[row] = this.rows[this.rows.length - 1];
     this.rows.pop();
+  }
+  providesDensity(row: number): boolean {
+    return this.rows[row]?.providesDensity ?? false;
   }
   shared(row: number): PhysicsMaterial | undefined {
     return this.rows[row]?.material;
@@ -219,14 +230,17 @@ export class ColliderMaterials {
     const b = this.rows[row];
     if (b) {
       b.layer.update(patch);
+      if (patch.density !== undefined) b.providesDensity = true;
       return;
     }
     if (o.materialOverride) {
-      this.assign(row, this.defaultMaterial, {
-        staticFriction: f.friction[row]!,
-        dynamicFriction: f.friction[row]!,
-        restitution: f.restitution[row]!,
-        ...patch,
+      this.rows[row] = this.bind({
+        materialOverride: {
+          staticFriction: f.friction[row]!,
+          dynamicFriction: f.friction[row]!,
+          restitution: f.restitution[row]!,
+          ...patch,
+        },
       });
       return;
     }
@@ -320,6 +334,7 @@ export class ColliderMaterials {
       rows.push({
         row,
         asset: id,
+        providesDensity: b.providesDensity,
         layer: copyStateValue(b.layer.snapshot()),
         orientation: [...b.orientation],
       });
@@ -352,6 +367,11 @@ export class ColliderMaterials {
         q = stateArray(r.orientation) as Quaternion;
       checkVector(q, 4, "material orientation");
       if (Math.abs(Math.hypot(...q) - 1) > 1e-9) throw new RangeError("Invalid material rotation");
+      if (r.providesDensity !== undefined) {
+        if (typeof r.providesDensity !== "boolean")
+          throw new TypeError("Invalid material density source");
+        b.providesDensity = r.providesDensity;
+      }
       b.orientation = [...q];
       b.layer.restore(r.layer);
       b.last = b.layer.resolve();

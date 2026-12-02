@@ -172,6 +172,7 @@ export abstract class PhysicsWorld<
   V extends readonly number[],
   Definition extends BodyParameters &
     MassTuning<V, Inertia> & {
+      readonly shape?: unknown;
       readonly motionQuality?: BodyMotionQuality;
       readonly group?: string;
     },
@@ -485,7 +486,9 @@ export abstract class PhysicsWorld<
         p.mass === undefined &&
         p.density === undefined &&
         row >= 0 &&
-        (this.materialMass.has(key) || this.colliders.materials.shared(row) !== undefined),
+        (this.materialMass.has(key) ||
+          this.massLayers.prefersMaterial(key) ||
+          this.colliders.materials.providesDensity(row)),
       density = useMaterial
         ? this.colliders.materials.resolved(row, this.colliders.data.fields).density
         : undefined;
@@ -645,6 +648,52 @@ export abstract class PhysicsWorld<
     this.topologyDirty = true;
     this.invalidateQueries();
     return entity as BodyId;
+  }
+  protected abstract insertCollider(
+    key: number,
+    shape: NonNullable<Definition["shape"]>,
+    options: ColliderOptions,
+  ): void;
+  /** Attach geometry to an existing body. Its local origin starts at the current center of mass. */
+  createCollider(
+    body: BodyId,
+    shape: NonNullable<Definition["shape"]>,
+    options: ColliderOptions = {},
+  ): void {
+    this.requireStructural();
+    const key = this.entities.require(body);
+    if (this.colliders.index.rowOf(key) >= 0) throw new RangeError("Body already has a collider");
+    try {
+      this.insertCollider(key, shape, options);
+      const layer = this.massLayers.inherit(
+        key,
+        this.massLayers.inGroup(this.bodyGroups.groupOf(key)),
+      );
+      this.applyMassLayer(key, layer)();
+    } catch (error) {
+      this.colliders.remove(key);
+      throw error;
+    }
+    this.topologyDirty = true;
+    this.invalidateQueries();
+    this.wakeKey(key);
+  }
+  hasCollider(body: BodyId): boolean {
+    return this.entities.has(body) && this.colliders.index.rowOf(body.index) >= 0;
+  }
+  /** Remove the body's collision surface. Its velocity and current inertial state survive removal. */
+  destroyCollider(body: BodyId): void {
+    this.requireStructural();
+    this.colliderRow(body);
+    const key = body.index;
+    this.wakeAffected(key);
+    this.colliders.remove(key);
+    this.materialMass.delete(key);
+    this.motionQualities.remove(key);
+    this.contacts.forget(key);
+    this.trajectory.forget(key);
+    this.topologyDirty = true;
+    this.invalidateQueries();
   }
   destroyBody(body: BodyId): void {
     this.requireStructural();
@@ -1055,10 +1104,10 @@ export abstract class PhysicsWorld<
   }
   getBodyGroupMassParameters(name: string) {
     this.bodyGroups.groupSettings(name);
-    return this.massLayers.inGroup(name);
+    return this.massLayers.checked(this.massLayers.inGroup(name));
   }
   getBodyMassOverrides(body: BodyId) {
-    return this.massLayers.forBody(this.entities.require(body));
+    return this.massLayers.checked(this.massLayers.forBody(this.entities.require(body)));
   }
   getBodyGroupParameters(name: string) {
     return this.bodyGroups.groupSettings(name);
@@ -1385,12 +1434,6 @@ export abstract class PhysicsWorld<
       this.massLayers.restore(saved.massLayers, check, (n) => {
         this.bodyGroups.groupSettings(n);
       });
-    else
-      for (const id of this.getBodyIds()) {
-        const m = this.getMassDistribution(id);
-        if (Number.isFinite(m.mass) && m.mass !== 1)
-          this.massLayers.setBody(id.index, { mass: m.mass });
-      }
     if (saved.materialMass !== undefined) {
       for (const item of stateArray(saved.materialMass)) {
         const [key, value] = stateArray(item);
@@ -1409,6 +1452,30 @@ export abstract class PhysicsWorld<
         )
           throw new RangeError("Invalid material mass owner");
         this.materialMass.set(key, value);
+      }
+    }
+    if (saved.massLayers === undefined) {
+      for (const id of this.getBodyIds()) {
+        const m = this.getMassDistribution(id);
+        if (!Number.isFinite(m.mass)) continue;
+        const natural = this.massDefaults(id.index, { mass: m.mass }),
+          center =
+            natural.centerOfMass && m.centerOfMass.some((v, i) => v !== natural.centerOfMass![i]),
+          expected = center
+            ? this.massDefaults(id.index, { mass: m.mass, centerOfMass: m.centerOfMass })
+            : natural,
+          values = (v: unknown): readonly number[] => (Array.isArray(v) ? v : [Number(v)]),
+          defaults = values(expected.inertia),
+          precision = this.memory.settings.storagePrecision,
+          tol = precision === "float64" ? 1e-12 : 5e-6,
+          custom = values(m.inertia).some(
+            (v, i) => Math.abs(v - defaults[i]!) > tol * Math.max(1, Math.abs(v)),
+          );
+        this.massLayers.setBody(id.index, {
+          ...(m.mass !== 1 && !m.usesMaterialDensity ? { mass: m.mass } : {}),
+          ...(center ? { centerOfMass: m.centerOfMass } : {}),
+          ...(custom ? { inertia: m.inertia } : {}),
+        });
       }
     }
     this.motionQualities.restore(saved.motionQualities, check);
