@@ -13,3 +13,8 @@ export {
   solveJointVelocities2,
   solveJointPositions2,
 } from "./d2/joint/joint-solver2.js";
+export {
+  warmStartJoints3,
+  solveJointVelocities3,
+  solveJointPositions3,
+} from "./d3/joint/joint-solver3.js";
