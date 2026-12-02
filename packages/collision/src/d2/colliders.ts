@@ -1,0 +1,45 @@
+import { Vector2, checkVector } from "@ningy/physics-math";
+import { type Shape2D } from "@ningy/physics-geometry";
+import { finite } from "@ningy/physics-core";
+import {
+  ColliderStore,
+  type ColliderOptions,
+  type ContactGeometry,
+  type ProxyFields,
+  type RayHit,
+} from "../shared/colliders.js";
+
+export class Colliders2D extends ColliderStore {
+  add(key: number, shape: Shape2D, angle = 0, options: ColliderOptions = {}): void {
+    if (shape.kind === "circle") {
+      this.insert(key, this.radius(shape.radius), 0, 0, 0, options);
+      return;
+    }
+    if (shape.kind !== "half-space") throw new RangeError("Unknown planar shape");
+    const [nx, ny] = Vector2.rotate(Vector2.normalize(shape.normal), finite(angle, "angle"));
+    this.insert(key, 0, nx, ny, 0, options);
+  }
+  protected roundPair(f: ProxyFields, a: number, b: number, out: ContactGeometry): boolean {
+    const x = f.x[b]! - f.x[a]!,
+      y = f.y[b]! - f.y[a]!,
+      r = f.radius[a]! + f.radius[b]!,
+      d2 = x * x + y * y;
+    if (d2 > r * r) return false;
+    const d = Math.sqrt(d2);
+    out.depth = r - d;
+    out.nx = d > 0 ? x / d : 1;
+    out.ny = d > 0 ? y / d : 0;
+    out.nz = 0;
+    return true;
+  }
+  raycast(
+    origin: Vector2,
+    direction: Vector2,
+    maxDistance = Infinity,
+    mask = 0xffffffff,
+  ): RayHit | undefined {
+    checkVector(origin, 2, "origin");
+    const d = Vector2.normalize(direction);
+    return this.cast(origin[0], origin[1], 0, d[0], d[1], 0, maxDistance, mask);
+  }
+}
