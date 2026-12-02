@@ -30,6 +30,6 @@ console.log(world.getBody(ball).position);
 - [刚体公共 API](docs/api/rigid-world.md) · [粒子、软体与流体 API](docs/api/multiphysics.md) · [小游戏接入](docs/guides/mini-games.md)
 - [架构](ARCHITECTURE.md) · [开发状态与限制](PROGRESS.md) · [性能数据](BENCHMARKS.md) · [路线图](ROADMAP.md)
 
-执行 `pnpm pack:release` 会在 `artifacts/npm/<版本>/<提交>/` 写入 21 个压缩包和 SHA-256 清单。在另一个项目里执行 `npm install --offline /绝对路径/到该目录/*.tgz` 即可引用示例中的包。每个子包也经过仅安装自身和必要内部依赖的验收。
+执行 `pnpm pack:release` 会在临时工作区从源文件重新编译。干净检出会在 `artifacts/npm/<版本>/<提交>/` 写入 21 个压缩包和 SHA-256 清单。有本地修改时，目录名额外包含产物摘要。在另一个项目里执行 `npm install --offline /绝对路径/到该目录/*.tgz` 即可引用示例中的包。每个子包也经过仅安装自身和必要内部依赖的验收。
 
 关节树、角色与车辆均可通过主入口或独立子路径使用。已提供可执行的[双连杆机械臂](examples/articulation/chain.mjs)、[台阶角色](examples/character/steps.mjs)和[四轮车辆](examples/vehicle/drive.mjs)。

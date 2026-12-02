@@ -1,18 +1,52 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { PackedPositions } from "@ningy/physics-compute";
 import { Worker } from "node:worker_threads";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 export function packPackages(directory) {
-  execFileSync(
-    "pnpm",
-    ["-r", "--filter", "./packages/*", "pack", "--pack-destination", directory],
-    { stdio: "pipe" },
-  );
+  // A project-reference rebuild can leave outputs of deleted sources in dist.
+  // Compile into a fresh workspace so the archives contain only current emissions.
+  const stage = mkdtempSync(join(tmpdir(), "ningy-source-pack-"));
+  try {
+    const { name, version, type, packageManager } = json("package.json");
+    writeFileSync(
+      join(stage, "package.json"),
+      JSON.stringify({ name, version, type, packageManager, private: true }),
+    );
+    for (const file of ["tsconfig.json", "tsconfig.base.json", "pnpm-workspace.yaml", "LICENSE"])
+      copyFileSync(file, join(stage, file));
+    const generated = new Set(["dist", ".cache", "node_modules"]);
+    cpSync("packages", join(stage, "packages"), {
+      recursive: true,
+      filter: (p) => !generated.has(basename(p)),
+    });
+    const options = { cwd: stage, stdio: "pipe" };
+    execFileSync(
+      "pnpm",
+      ["install", "--offline", "--prod", "--ignore-scripts", "--no-frozen-lockfile"],
+      options,
+    );
+    execFileSync(resolve("node_modules/.bin/tsc"), ["-b"], options);
+    execFileSync(
+      "pnpm",
+      ["-r", "--filter", "./packages/*", "pack", "--pack-destination", resolve(directory)],
+      options,
+    );
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
   const files = readdirSync(directory)
     .filter((n) => n.endsWith(".tgz"))
     .sort();
