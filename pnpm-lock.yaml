@@ -17,6 +17,9 @@ importers:
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:packages/core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:packages/geometry
       '@ningy/physics-math':
         specifier: workspace:*
         version: link:packages/math
@@ -46,6 +49,12 @@ importers:
         version: 4.1.12(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4))
 
   packages/core: {}
+
+  packages/geometry:
+    dependencies:
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
 
   packages/math: {}
 

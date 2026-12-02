@@ -9,6 +9,9 @@
     },
     {
       "path": "./packages/math/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/geometry/tsconfig.build.json"
     }
   ]
 }

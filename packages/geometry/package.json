@@ -1,0 +1,26 @@
+{
+  "name": "@ningy/physics-geometry",
+  "version": "0.0.0",
+  "description": "Bounds, closest points, ray intersections, support mappings and mass properties in 2D and 3D.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "test": "pnpm build && vitest run tests"
+  },
+  "dependencies": {
+    "@ningy/physics-math": "workspace:*"
+  }
+}
