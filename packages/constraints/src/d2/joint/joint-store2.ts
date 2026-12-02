@@ -31,7 +31,7 @@ export const JOINT2_MOUSE = 4;
  * - revolute: impulse[0..1] point; lower/upper/motor/spring angular.
  * - prismatic: impulse[0] perpendicular, impulse[1] angular; lower/upper/motor/spring axial.
  * - weld: impulse[0..1] point, impulse[2] angular.
- * - mouse: impulse[0..1] point on body B only.
+ * - mouse: impulse[0..1] point on body B only, impulse[2] its rotation damping.
  */
 export const JOINT_SCHEMA2 = {
   type: "u8",
@@ -342,8 +342,9 @@ export function prepareJoints2(
       j.coordinate[row] = dx * ax + dy * ay;
       writeSoftness(j.hertz[row]!, j.dampingRatio[row]!, h, j.springSoftness, row * 3);
     } else {
-      // Mouse joint: body B only.
+      // Mouse joint: body B only; the angular row damps B's rotation.
       writePointBlock(j, row, 0, mB, 0, iB, 0, 0, rbx, rby);
+      j.axialMass[row] = iB > 0 ? 1 / iB : 0;
       j.linearError[row * 2] = position[b * 2]! + rbx - j.target[row * 2]!;
       j.linearError[row * 2 + 1] = position[b * 2 + 1]! + rby - j.target[row * 2 + 1]!;
       writeSoftness(j.hertz[row]!, j.dampingRatio[row]!, h, j.springSoftness, row * 3);

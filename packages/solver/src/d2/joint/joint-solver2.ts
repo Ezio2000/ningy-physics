@@ -14,17 +14,7 @@ import {
   writeInverse2,
 } from "@ningy/physics-constraints";
 
-/** Tolerances of the joint position iterations. */
-export interface JointPositionSettings {
-  /** Linear error tolerated without correction (m). */
-  readonly linearSlop: number;
-  /** Angular error tolerated without correction (rad). */
-  readonly angularSlop: number;
-  /** Largest linear correction per joint per iteration (m). */
-  readonly maxLinearCorrection: number;
-  /** Largest angular correction per joint per iteration (rad). */
-  readonly maxAngularCorrection: number;
-}
+import type { JointPositionSettings } from "../../shared/joint-settings.js";
 
 /**
  * 2D joint solving (Box2D v2.4 rows with v3 soft springs and speculative
@@ -36,7 +26,8 @@ export interface JointPositionSettings {
  * - revolute: angular spring, motor, lower/upper limits, then the 2×2 point block;
  * - prismatic: axial spring, motor, limits, then the perpendicular/angle block;
  * - weld: angular row then the point block, each rigid or soft;
- * - mouse: soft point row on body B, clamped to `maxMotorForce`.
+ * - mouse: soft rotation damping and soft point row on body B, the latter
+ *   clamped to `maxMotorForce`.
  * Limits only add bias for the gap to the limit (speculative); penetration
  * past a limit and drift of rigid rows are removed by the nonlinear
  * Gauss–Seidel position sweep, which re-evaluates the geometry.
@@ -58,6 +49,10 @@ export function warmStartJoints2(joints: JointStore2, bodies: SolverBodyColumns2
       applyPrismatic(j, row, bodies, i0, i1, axial);
     } else if (type === JOINT2_MOUSE) {
       applyMouse(j, row, bodies, i0, i1);
+      const b = j.rowB[row]!;
+      bodies.angularVelocity[b] =
+        bodies.angularVelocity[b]! +
+        bodies.inverseInertia[b]! * j.massScaleB[row]! * j.impulse[row * 3 + 2]!;
     } else {
       applyPoint(j, row, bodies, i0, i1, j.impulse[row * 3 + 2]!);
     }
@@ -367,10 +362,23 @@ function solveWeld(j: JointColumns2, row: number, bodies: SolverBodyColumns2): v
   applyPoint(j, row, bodies, px, py, 0);
 }
 
+/**
+ * Mouse joint (Box2D v3): a soft angular row without bias first damps body
+ * B's rotation, so a body dragged by a corner does not keep tumbling, then
+ * the soft point row pulls the anchor to the target with at most
+ * `maxMotorForce`.
+ */
 function solveMouse(j: JointColumns2, row: number, bodies: SolverBodyColumns2, h: number): void {
   const b = j.rowB[row]!;
   if (j.massScaleB[row] === 0) return;
   const s = row * 3;
+  {
+    const damping =
+      -j.axialMass[row]! * j.springSoftness[s + 1]! * bodies.angularVelocity[b]! -
+      j.springSoftness[s + 2]! * j.impulse[row * 3 + 2]!;
+    j.impulse[row * 3 + 2] = j.impulse[row * 3 + 2]! + damping;
+    bodies.angularVelocity[b] = bodies.angularVelocity[b]! + bodies.inverseInertia[b]! * damping;
+  }
   const v = bodies.linearVelocity;
   const w = bodies.angularVelocity[b]!;
   const rbx = j.rB[row * 2]!;
