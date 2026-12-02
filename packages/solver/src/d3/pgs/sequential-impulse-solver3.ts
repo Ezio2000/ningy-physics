@@ -32,6 +32,24 @@ export interface ContactSolver3 {
     bodies: SolverBodyColumns3,
     settings: ContactSolverSettings,
   ): number;
+  /**
+   * One velocity sweep; `iteration` (0-based) selects the sweep order, so a
+   * caller interleaving other constraints (joints) per sweep gets the same
+   * result as {@link solveVelocities}.
+   */
+  solveVelocityIteration(
+    constraints: ContactConstraintStore3,
+    bodies: SolverBodyColumns3,
+    inverseDt: number,
+    settings: ContactSolverSettings,
+    iteration: number,
+  ): void;
+  /** One position sweep; returns the smallest separation seen. */
+  solvePositionIteration(
+    constraints: ContactConstraintStore3,
+    bodies: SolverBodyColumns3,
+    settings: ContactSolverSettings,
+  ): number;
 }
 
 /**
@@ -156,6 +174,18 @@ export class SequentialImpulseSolver3 implements ContactSolver3 {
     inverseDt: number,
     settings: ContactSolverSettings,
   ): void {
+    for (let iteration = 0; iteration < settings.velocityIterations; iteration++) {
+      this.solveVelocityIteration(constraints, bodies, inverseDt, settings, iteration);
+    }
+  }
+
+  solveVelocityIteration(
+    constraints: ContactConstraintStore3,
+    bodies: SolverBodyColumns3,
+    inverseDt: number,
+    settings: ContactSolverSettings,
+    iteration: number,
+  ): void {
     const k = constraints.columns;
     const {
       rA,
@@ -177,191 +207,189 @@ export class SequentialImpulseSolver3 implements ContactSolver3 {
     const { linearVelocity: v, angularVelocity: w, inverseMass, inverseInertiaWorld: s } = bodies;
     const isCone = settings.frictionModel === "cone";
     const rows = constraints.size;
-    for (let iteration = 0; iteration < settings.velocityIterations; iteration++) {
-      // Alternate the point order (symmetric Gauss–Seidel) so no point of a
-      // manifold is systematically solved first, which biases the impulse
-      // split and tilts resting bodies.
-      const isReverse = (iteration & 1) === 1;
-      for (let r = 0; r < rows; r++) {
-        const row = isReverse ? rows - 1 - r : r;
-        const a = k.bodyA[row]!;
-        const b = k.bodyB[row]!;
-        const sA = k.massScaleA[row]!;
-        const sB = k.massScaleB[row]!;
-        const mA = inverseMass[a]! * sA;
-        const mB = inverseMass[b]! * sB;
-        // Scaled world inverse inertias [xx, yy, zz, xy, xz, yz].
-        const a0 = s[a * 6]! * sA;
-        const a1 = s[a * 6 + 1]! * sA;
-        const a2 = s[a * 6 + 2]! * sA;
-        const a3 = s[a * 6 + 3]! * sA;
-        const a4 = s[a * 6 + 4]! * sA;
-        const a5 = s[a * 6 + 5]! * sA;
-        const b0 = s[b * 6]! * sB;
-        const b1 = s[b * 6 + 1]! * sB;
-        const b2 = s[b * 6 + 2]! * sB;
-        const b3 = s[b * 6 + 3]! * sB;
-        const b4 = s[b * 6 + 4]! * sB;
-        const b5 = s[b * 6 + 5]! * sB;
-        let vax = v[a * 3]!;
-        let vay = v[a * 3 + 1]!;
-        let vaz = v[a * 3 + 2]!;
-        let wax = w[a * 3]!;
-        let way = w[a * 3 + 1]!;
-        let waz = w[a * 3 + 2]!;
-        let vbx = v[b * 3]!;
-        let vby = v[b * 3 + 1]!;
-        let vbz = v[b * 3 + 2]!;
-        let wbx = w[b * 3]!;
-        let wby = w[b * 3 + 1]!;
-        let wbz = w[b * 3 + 2]!;
-        const count = k.pointCount[row]!;
-        const nx = k.normal[row * 3]!;
-        const ny = k.normal[row * 3 + 1]!;
-        const nz = k.normal[row * 3 + 2]!;
-        let totalNormal = 0;
-        for (let p = 0; p < count; p++) totalNormal += normalImpulse[row * P + p]!;
-        const limit = k.friction[row]! * totalNormal;
+    // Alternate the point order (symmetric Gauss–Seidel) so no point of a
+    // manifold is systematically solved first, which biases the impulse
+    // split and tilts resting bodies.
+    const isReverse = (iteration & 1) === 1;
+    for (let r = 0; r < rows; r++) {
+      const row = isReverse ? rows - 1 - r : r;
+      const a = k.bodyA[row]!;
+      const b = k.bodyB[row]!;
+      const sA = k.massScaleA[row]!;
+      const sB = k.massScaleB[row]!;
+      const mA = inverseMass[a]! * sA;
+      const mB = inverseMass[b]! * sB;
+      // Scaled world inverse inertias [xx, yy, zz, xy, xz, yz].
+      const a0 = s[a * 6]! * sA;
+      const a1 = s[a * 6 + 1]! * sA;
+      const a2 = s[a * 6 + 2]! * sA;
+      const a3 = s[a * 6 + 3]! * sA;
+      const a4 = s[a * 6 + 4]! * sA;
+      const a5 = s[a * 6 + 5]! * sA;
+      const b0 = s[b * 6]! * sB;
+      const b1 = s[b * 6 + 1]! * sB;
+      const b2 = s[b * 6 + 2]! * sB;
+      const b3 = s[b * 6 + 3]! * sB;
+      const b4 = s[b * 6 + 4]! * sB;
+      const b5 = s[b * 6 + 5]! * sB;
+      let vax = v[a * 3]!;
+      let vay = v[a * 3 + 1]!;
+      let vaz = v[a * 3 + 2]!;
+      let wax = w[a * 3]!;
+      let way = w[a * 3 + 1]!;
+      let waz = w[a * 3 + 2]!;
+      let vbx = v[b * 3]!;
+      let vby = v[b * 3 + 1]!;
+      let vbz = v[b * 3 + 2]!;
+      let wbx = w[b * 3]!;
+      let wby = w[b * 3 + 1]!;
+      let wbz = w[b * 3 + 2]!;
+      const count = k.pointCount[row]!;
+      const nx = k.normal[row * 3]!;
+      const ny = k.normal[row * 3 + 1]!;
+      const nz = k.normal[row * 3 + 2]!;
+      let totalNormal = 0;
+      for (let p = 0; p < count; p++) totalNormal += normalImpulse[row * P + p]!;
+      const limit = k.friction[row]! * totalNormal;
 
-        // Patch friction at the centroid, bounded by μ·Σλn.
-        {
-          const o = row * 3;
-          const t1x = tangent1[o]!;
-          const t1y = tangent1[o + 1]!;
-          const t1z = tangent1[o + 2]!;
-          const t2x = tangent2[o]!;
-          const t2y = tangent2[o + 1]!;
-          const t2z = tangent2[o + 2]!;
-          const cax = centerA[o]!;
-          const cay = centerA[o + 1]!;
-          const caz = centerA[o + 2]!;
-          const cbx = centerB[o]!;
-          const cby = centerB[o + 1]!;
-          const cbz = centerB[o + 2]!;
-          // dv = (vB + ωB×cB) − (vA + ωA×cA)
-          const dvx = vbx + wby * cbz - wbz * cby - (vax + way * caz - waz * cay);
-          const dvy = vby + wbz * cbx - wbx * cbz - (vay + waz * cax - wax * caz);
-          const dvz = vbz + wbx * cby - wby * cbx - (vaz + wax * cay - way * cax);
-          const old1 = tangentImpulse[row * 2]!;
-          const old2 = tangentImpulse[row * 2 + 1]!;
-          let new1 = old1 - tangentMass[row * 2]! * (dvx * t1x + dvy * t1y + dvz * t1z);
-          let new2 = old2 - tangentMass[row * 2 + 1]! * (dvx * t2x + dvy * t2y + dvz * t2z);
-          if (isCone) {
-            const magnitudeSquared = new1 * new1 + new2 * new2;
-            if (magnitudeSquared > limit * limit) {
-              const scale = limit / Math.sqrt(magnitudeSquared);
-              new1 *= scale;
-              new2 *= scale;
-            }
-          } else {
-            new1 = Math.max(-limit, Math.min(limit, new1));
-            new2 = Math.max(-limit, Math.min(limit, new2));
+      // Patch friction at the centroid, bounded by μ·Σλn.
+      {
+        const o = row * 3;
+        const t1x = tangent1[o]!;
+        const t1y = tangent1[o + 1]!;
+        const t1z = tangent1[o + 2]!;
+        const t2x = tangent2[o]!;
+        const t2y = tangent2[o + 1]!;
+        const t2z = tangent2[o + 2]!;
+        const cax = centerA[o]!;
+        const cay = centerA[o + 1]!;
+        const caz = centerA[o + 2]!;
+        const cbx = centerB[o]!;
+        const cby = centerB[o + 1]!;
+        const cbz = centerB[o + 2]!;
+        // dv = (vB + ωB×cB) − (vA + ωA×cA)
+        const dvx = vbx + wby * cbz - wbz * cby - (vax + way * caz - waz * cay);
+        const dvy = vby + wbz * cbx - wbx * cbz - (vay + waz * cax - wax * caz);
+        const dvz = vbz + wbx * cby - wby * cbx - (vaz + wax * cay - way * cax);
+        const old1 = tangentImpulse[row * 2]!;
+        const old2 = tangentImpulse[row * 2 + 1]!;
+        let new1 = old1 - tangentMass[row * 2]! * (dvx * t1x + dvy * t1y + dvz * t1z);
+        let new2 = old2 - tangentMass[row * 2 + 1]! * (dvx * t2x + dvy * t2y + dvz * t2z);
+        if (isCone) {
+          const magnitudeSquared = new1 * new1 + new2 * new2;
+          if (magnitudeSquared > limit * limit) {
+            const scale = limit / Math.sqrt(magnitudeSquared);
+            new1 *= scale;
+            new2 *= scale;
           }
-          tangentImpulse[row * 2] = new1;
-          tangentImpulse[row * 2 + 1] = new2;
-          const d1 = new1 - old1;
-          const d2 = new2 - old2;
-          const qx = d1 * t1x + d2 * t2x;
-          const qy = d1 * t1y + d2 * t2y;
-          const qz = d1 * t1z + d2 * t2z;
-          vax -= mA * qx;
-          vay -= mA * qy;
-          vaz -= mA * qz;
-          vbx += mB * qx;
-          vby += mB * qy;
-          vbz += mB * qz;
-          const ux = cay * qz - caz * qy;
-          const uy = caz * qx - cax * qz;
-          const uz = cax * qy - cay * qx;
-          wax -= a0 * ux + a3 * uy + a4 * uz;
-          way -= a3 * ux + a1 * uy + a5 * uz;
-          waz -= a4 * ux + a5 * uy + a2 * uz;
-          const ex = cby * qz - cbz * qy;
-          const ey = cbz * qx - cbx * qz;
-          const ez = cbx * qy - cby * qx;
-          wbx += b0 * ex + b3 * ey + b4 * ez;
-          wby += b3 * ex + b1 * ey + b5 * ez;
-          wbz += b4 * ex + b5 * ey + b2 * ez;
+        } else {
+          new1 = Math.max(-limit, Math.min(limit, new1));
+          new2 = Math.max(-limit, Math.min(limit, new2));
         }
-
-        // Twist friction about the normal, bounded by μ·Σλn·r̄.
-        {
-          const twistVelocity = (wbx - wax) * nx + (wby - way) * ny + (wbz - waz) * nz;
-          const twistLimit = limit * twistRadius[row]!;
-          const oldTwist = twistImpulse[row]!;
-          const newTwist = Math.max(
-            -twistLimit,
-            Math.min(twistLimit, oldTwist - twistMass[row]! * twistVelocity),
-          );
-          twistImpulse[row] = newTwist;
-          const d = newTwist - oldTwist;
-          const ux = d * nx;
-          const uy = d * ny;
-          const uz = d * nz;
-          wax -= a0 * ux + a3 * uy + a4 * uz;
-          way -= a3 * ux + a1 * uy + a5 * uz;
-          waz -= a4 * ux + a5 * uy + a2 * uz;
-          wbx += b0 * ux + b3 * uy + b4 * uz;
-          wby += b3 * ux + b1 * uy + b5 * uz;
-          wbz += b4 * ux + b5 * uy + b2 * uz;
-        }
-
-        // Non-penetration per point; speculative points only stop approach faster than s/dt.
-        for (let q = 0; q < count; q++) {
-          const pi = row * P + (isReverse ? count - 1 - q : q);
-          const o = pi * 3;
-          const rax = rA[o]!;
-          const ray = rA[o + 1]!;
-          const raz = rA[o + 2]!;
-          const rbx = rB[o]!;
-          const rby = rB[o + 1]!;
-          const rbz = rB[o + 2]!;
-          const vn =
-            (vbx + wby * rbz - wbz * rby - (vax + way * raz - waz * ray)) * nx +
-            (vby + wbz * rbx - wbx * rbz - (vay + waz * rax - wax * raz)) * ny +
-            (vbz + wbx * rby - wby * rbx - (vaz + wax * ray - way * rax)) * nz;
-          const sep = separation[pi]!;
-          const bias = sep > 0 ? sep * inverseDt : 0;
-          const old = normalImpulse[pi]!;
-          const next = Math.max(old - normalMass[pi]! * (vn + bias), 0);
-          normalImpulse[pi] = next;
-          if (next > maxNormalImpulse[pi]!) maxNormalImpulse[pi] = next;
-          const d = next - old;
-          const qx = d * nx;
-          const qy = d * ny;
-          const qz = d * nz;
-          vax -= mA * qx;
-          vay -= mA * qy;
-          vaz -= mA * qz;
-          vbx += mB * qx;
-          vby += mB * qy;
-          vbz += mB * qz;
-          const ux = ray * qz - raz * qy;
-          const uy = raz * qx - rax * qz;
-          const uz = rax * qy - ray * qx;
-          wax -= a0 * ux + a3 * uy + a4 * uz;
-          way -= a3 * ux + a1 * uy + a5 * uz;
-          waz -= a4 * ux + a5 * uy + a2 * uz;
-          const ex = rby * qz - rbz * qy;
-          const ey = rbz * qx - rbx * qz;
-          const ez = rbx * qy - rby * qx;
-          wbx += b0 * ex + b3 * ey + b4 * ez;
-          wby += b3 * ex + b1 * ey + b5 * ez;
-          wbz += b4 * ex + b5 * ey + b2 * ez;
-        }
-        v[a * 3] = vax;
-        v[a * 3 + 1] = vay;
-        v[a * 3 + 2] = vaz;
-        w[a * 3] = wax;
-        w[a * 3 + 1] = way;
-        w[a * 3 + 2] = waz;
-        v[b * 3] = vbx;
-        v[b * 3 + 1] = vby;
-        v[b * 3 + 2] = vbz;
-        w[b * 3] = wbx;
-        w[b * 3 + 1] = wby;
-        w[b * 3 + 2] = wbz;
+        tangentImpulse[row * 2] = new1;
+        tangentImpulse[row * 2 + 1] = new2;
+        const d1 = new1 - old1;
+        const d2 = new2 - old2;
+        const qx = d1 * t1x + d2 * t2x;
+        const qy = d1 * t1y + d2 * t2y;
+        const qz = d1 * t1z + d2 * t2z;
+        vax -= mA * qx;
+        vay -= mA * qy;
+        vaz -= mA * qz;
+        vbx += mB * qx;
+        vby += mB * qy;
+        vbz += mB * qz;
+        const ux = cay * qz - caz * qy;
+        const uy = caz * qx - cax * qz;
+        const uz = cax * qy - cay * qx;
+        wax -= a0 * ux + a3 * uy + a4 * uz;
+        way -= a3 * ux + a1 * uy + a5 * uz;
+        waz -= a4 * ux + a5 * uy + a2 * uz;
+        const ex = cby * qz - cbz * qy;
+        const ey = cbz * qx - cbx * qz;
+        const ez = cbx * qy - cby * qx;
+        wbx += b0 * ex + b3 * ey + b4 * ez;
+        wby += b3 * ex + b1 * ey + b5 * ez;
+        wbz += b4 * ex + b5 * ey + b2 * ez;
       }
+
+      // Twist friction about the normal, bounded by μ·Σλn·r̄.
+      {
+        const twistVelocity = (wbx - wax) * nx + (wby - way) * ny + (wbz - waz) * nz;
+        const twistLimit = limit * twistRadius[row]!;
+        const oldTwist = twistImpulse[row]!;
+        const newTwist = Math.max(
+          -twistLimit,
+          Math.min(twistLimit, oldTwist - twistMass[row]! * twistVelocity),
+        );
+        twistImpulse[row] = newTwist;
+        const d = newTwist - oldTwist;
+        const ux = d * nx;
+        const uy = d * ny;
+        const uz = d * nz;
+        wax -= a0 * ux + a3 * uy + a4 * uz;
+        way -= a3 * ux + a1 * uy + a5 * uz;
+        waz -= a4 * ux + a5 * uy + a2 * uz;
+        wbx += b0 * ux + b3 * uy + b4 * uz;
+        wby += b3 * ux + b1 * uy + b5 * uz;
+        wbz += b4 * ux + b5 * uy + b2 * uz;
+      }
+
+      // Non-penetration per point; speculative points only stop approach faster than s/dt.
+      for (let q = 0; q < count; q++) {
+        const pi = row * P + (isReverse ? count - 1 - q : q);
+        const o = pi * 3;
+        const rax = rA[o]!;
+        const ray = rA[o + 1]!;
+        const raz = rA[o + 2]!;
+        const rbx = rB[o]!;
+        const rby = rB[o + 1]!;
+        const rbz = rB[o + 2]!;
+        const vn =
+          (vbx + wby * rbz - wbz * rby - (vax + way * raz - waz * ray)) * nx +
+          (vby + wbz * rbx - wbx * rbz - (vay + waz * rax - wax * raz)) * ny +
+          (vbz + wbx * rby - wby * rbx - (vaz + wax * ray - way * rax)) * nz;
+        const sep = separation[pi]!;
+        const bias = sep > 0 ? sep * inverseDt : 0;
+        const old = normalImpulse[pi]!;
+        const next = Math.max(old - normalMass[pi]! * (vn + bias), 0);
+        normalImpulse[pi] = next;
+        if (next > maxNormalImpulse[pi]!) maxNormalImpulse[pi] = next;
+        const d = next - old;
+        const qx = d * nx;
+        const qy = d * ny;
+        const qz = d * nz;
+        vax -= mA * qx;
+        vay -= mA * qy;
+        vaz -= mA * qz;
+        vbx += mB * qx;
+        vby += mB * qy;
+        vbz += mB * qz;
+        const ux = ray * qz - raz * qy;
+        const uy = raz * qx - rax * qz;
+        const uz = rax * qy - ray * qx;
+        wax -= a0 * ux + a3 * uy + a4 * uz;
+        way -= a3 * ux + a1 * uy + a5 * uz;
+        waz -= a4 * ux + a5 * uy + a2 * uz;
+        const ex = rby * qz - rbz * qy;
+        const ey = rbz * qx - rbx * qz;
+        const ez = rbx * qy - rby * qx;
+        wbx += b0 * ex + b3 * ey + b4 * ez;
+        wby += b3 * ex + b1 * ey + b5 * ez;
+        wbz += b4 * ex + b5 * ey + b2 * ez;
+      }
+      v[a * 3] = vax;
+      v[a * 3 + 1] = vay;
+      v[a * 3 + 2] = vaz;
+      w[a * 3] = wax;
+      w[a * 3 + 1] = way;
+      w[a * 3 + 2] = waz;
+      v[b * 3] = vbx;
+      v[b * 3 + 1] = vby;
+      v[b * 3 + 2] = vbz;
+      w[b * 3] = wbx;
+      w[b * 3 + 1] = wby;
+      w[b * 3 + 2] = wbz;
     }
   }
 
@@ -445,55 +473,64 @@ export class SequentialImpulseSolver3 implements ContactSolver3 {
     bodies: SolverBodyColumns3,
     settings: ContactSolverSettings,
   ): number {
+    let minSeparation = 0;
+    for (let iteration = 0; iteration < settings.positionIterations; iteration++) {
+      minSeparation = this.solvePositionIteration(constraints, bodies, settings);
+      if (minSeparation >= -3 * settings.penetrationSlop) break;
+    }
+    return minSeparation;
+  }
+
+  solvePositionIteration(
+    constraints: ContactConstraintStore3,
+    bodies: SolverBodyColumns3,
+    settings: ContactSolverSettings,
+  ): number {
     const k = constraints.columns;
     const { position, orientation, inverseMass, inverseInertiaWorld } = bodies;
     const slop = settings.penetrationSlop;
     let minSeparation = 0;
-    for (let iteration = 0; iteration < settings.positionIterations; iteration++) {
-      minSeparation = 0;
-      for (let row = 0; row < constraints.size; row++) {
-        const a = k.bodyA[row]!;
-        const b = k.bodyB[row]!;
-        const sA = k.massScaleA[row]!;
-        const sB = k.massScaleB[row]!;
-        const mA = inverseMass[a]! * sA;
-        const mB = inverseMass[b]! * sB;
-        const nx = k.normal[row * 3]!;
-        const ny = k.normal[row * 3 + 1]!;
-        const nz = k.normal[row * 3 + 2]!;
-        for (let p = 0; p < k.pointCount[row]!; p++) {
-          const pi = row * P + p;
-          rotate(orientation, a, k.localA, pi * 3, RA);
-          rotate(orientation, b, k.localB, pi * 3, RB);
-          const dx = position[b * 3]! + RB[0]! - position[a * 3]! - RA[0]!;
-          const dy = position[b * 3 + 1]! + RB[1]! - position[a * 3 + 1]! - RA[1]!;
-          const dz = position[b * 3 + 2]! + RB[2]! - position[a * 3 + 2]! - RA[2]!;
-          const separation = k.separation[pi]! + dx * nx + dy * ny + dz * nz;
-          if (separation < minSeparation) minSeparation = separation;
-          const correction = Math.max(
-            -settings.maxCorrection,
-            Math.min(0, settings.baumgarte * (separation + slop)),
-          );
-          if (correction === 0) continue;
-          const kA = sA * angularTerm(inverseInertiaWorld, a, RA, nx, ny, nz);
-          const kB = sB * angularTerm(inverseInertiaWorld, b, RB, nx, ny, nz);
-          const effective = mA + mB + kA + kB;
-          if (effective <= 0) continue;
-          const impulse = -correction / effective;
-          const px = impulse * nx;
-          const py = impulse * ny;
-          const pz = impulse * nz;
-          position[a * 3] = position[a * 3]! - mA * px;
-          position[a * 3 + 1] = position[a * 3 + 1]! - mA * py;
-          position[a * 3 + 2] = position[a * 3 + 2]! - mA * pz;
-          position[b * 3] = position[b * 3]! + mB * px;
-          position[b * 3 + 1] = position[b * 3 + 1]! + mB * py;
-          position[b * 3 + 2] = position[b * 3 + 2]! + mB * pz;
-          if (sA > 0) rotateBy(orientation, inverseInertiaWorld, a, RA, -px, -py, -pz);
-          if (sB > 0) rotateBy(orientation, inverseInertiaWorld, b, RB, px, py, pz);
-        }
+    for (let row = 0; row < constraints.size; row++) {
+      const a = k.bodyA[row]!;
+      const b = k.bodyB[row]!;
+      const sA = k.massScaleA[row]!;
+      const sB = k.massScaleB[row]!;
+      const mA = inverseMass[a]! * sA;
+      const mB = inverseMass[b]! * sB;
+      const nx = k.normal[row * 3]!;
+      const ny = k.normal[row * 3 + 1]!;
+      const nz = k.normal[row * 3 + 2]!;
+      for (let p = 0; p < k.pointCount[row]!; p++) {
+        const pi = row * P + p;
+        rotate(orientation, a, k.localA, pi * 3, RA);
+        rotate(orientation, b, k.localB, pi * 3, RB);
+        const dx = position[b * 3]! + RB[0]! - position[a * 3]! - RA[0]!;
+        const dy = position[b * 3 + 1]! + RB[1]! - position[a * 3 + 1]! - RA[1]!;
+        const dz = position[b * 3 + 2]! + RB[2]! - position[a * 3 + 2]! - RA[2]!;
+        const separation = k.separation[pi]! + dx * nx + dy * ny + dz * nz;
+        if (separation < minSeparation) minSeparation = separation;
+        const correction = Math.max(
+          -settings.maxCorrection,
+          Math.min(0, settings.baumgarte * (separation + slop)),
+        );
+        if (correction === 0) continue;
+        const kA = sA * angularTerm(inverseInertiaWorld, a, RA, nx, ny, nz);
+        const kB = sB * angularTerm(inverseInertiaWorld, b, RB, nx, ny, nz);
+        const effective = mA + mB + kA + kB;
+        if (effective <= 0) continue;
+        const impulse = -correction / effective;
+        const px = impulse * nx;
+        const py = impulse * ny;
+        const pz = impulse * nz;
+        position[a * 3] = position[a * 3]! - mA * px;
+        position[a * 3 + 1] = position[a * 3 + 1]! - mA * py;
+        position[a * 3 + 2] = position[a * 3 + 2]! - mA * pz;
+        position[b * 3] = position[b * 3]! + mB * px;
+        position[b * 3 + 1] = position[b * 3 + 1]! + mB * py;
+        position[b * 3 + 2] = position[b * 3 + 2]! + mB * pz;
+        if (sA > 0) rotateBy(orientation, inverseInertiaWorld, a, RA, -px, -py, -pz);
+        if (sB > 0) rotateBy(orientation, inverseInertiaWorld, b, RB, px, py, pz);
       }
-      if (minSeparation >= -3 * slop) break;
     }
     return minSeparation;
   }
