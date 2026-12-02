@@ -1,5 +1,13 @@
 # @ningy/physics-memory
 
+## 0.1.0-rc.1
+
+### Patch Changes
+
+- cf68c0f: Run body-specific continuous collision, grouped failures and worker completion on hosts with ES2019 standard libraries. Store manifold and distance-constraint endpoint keys in unsigned integer columns while retaining the binary archive format.
+- Updated dependencies [cf68c0f]
+  - @ningy/physics-core@0.1.0-rc.1
+
 ## 0.1.0-rc.0
 
 ### Minor Changes

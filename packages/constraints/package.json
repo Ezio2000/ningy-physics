@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-constraints",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "description": "Persistent contact rows with stable entity pairs and accumulated impulses.",
   "type": "module",
   "license": "UNLICENSED",

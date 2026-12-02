@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-geometry",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "description": "Immutable disks, spheres and oriented half-spaces with signed distance queries.",
   "type": "module",
   "license": "UNLICENSED",

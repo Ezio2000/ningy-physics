@@ -1,5 +1,18 @@
 # @ningy/physics-solver
 
+## 0.1.0-rc.2
+
+### Patch Changes
+
+- Updated dependencies [cf68c0f]
+  - @ningy/physics-core@0.1.0-rc.1
+  - @ningy/physics-collision@0.1.0-rc.2
+  - @ningy/physics-config@0.1.0-rc.2
+  - @ningy/physics-compute@0.1.0-rc.2
+  - @ningy/physics-memory@0.1.0-rc.1
+  - @ningy/physics-constraints@0.1.0-rc.2
+  - @ningy/physics-dynamics@0.1.0-rc.2
+
 ## 0.1.0-rc.1
 
 ### Patch Changes

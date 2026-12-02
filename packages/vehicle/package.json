@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-vehicle",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "description": "Suspended raycast and swept-wheel vehicles with tire impulses and a drivetrain.",
   "type": "module",
   "license": "UNLICENSED",

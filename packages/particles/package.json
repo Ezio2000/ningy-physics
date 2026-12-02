@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-particles",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "description": "Dense 3D particle dynamics, lifetimes, force and projection stages, and exact hashed neighbor queries.",
   "type": "module",
   "license": "UNLICENSED",

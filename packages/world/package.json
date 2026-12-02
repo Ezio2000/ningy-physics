@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-world",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "description": "Fixed-step 2D and 3D worlds with configurable integration, contact resolution and queries.",
   "type": "module",
   "license": "UNLICENSED",

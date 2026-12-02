@@ -1,5 +1,12 @@
 # @ningy/physics-geometry
 
+## 0.1.0-rc.2
+
+### Patch Changes
+
+- Updated dependencies [cf68c0f]
+  - @ningy/physics-core@0.1.0-rc.1
+
 ## 0.1.0-rc.1
 
 ### Minor Changes

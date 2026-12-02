@@ -1,5 +1,28 @@
 # @ningy/physics
 
+## 0.1.0-rc.2
+
+### Patch Changes
+
+- Updated dependencies [cf68c0f]
+  - @ningy/physics-core@0.1.0-rc.1
+  - @ningy/physics-collision@0.1.0-rc.2
+  - @ningy/physics-config@0.1.0-rc.2
+  - @ningy/physics-compute@0.1.0-rc.2
+  - @ningy/physics-constraints@0.1.0-rc.2
+  - @ningy/physics-serialization@0.1.0-rc.2
+  - @ningy/physics-articulation@0.1.0-rc.2
+  - @ningy/physics-character@0.1.0-rc.2
+  - @ningy/physics-diagnostics@0.1.0-rc.2
+  - @ningy/physics-dynamics@0.1.0-rc.2
+  - @ningy/physics-fluid@0.1.0-rc.2
+  - @ningy/physics-geometry@0.1.0-rc.2
+  - @ningy/physics-particles@0.1.0-rc.2
+  - @ningy/physics-softbody@0.1.0-rc.2
+  - @ningy/physics-solver@0.1.0-rc.2
+  - @ningy/physics-vehicle@0.1.0-rc.2
+  - @ningy/physics-world@0.1.0-rc.2
+
 ## 0.1.0-rc.1
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-serialization",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "description": "Portable rigid-world and configuration archives, deterministic state hashes, deltas, replay and rollback.",
   "type": "module",
   "license": "UNLICENSED",

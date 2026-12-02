@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-core",
-  "version": "0.1.0-rc.0",
+  "version": "0.1.0-rc.1",
   "description": "World-local generational handles, dense indices and deterministic primitives.",
   "type": "module",
   "license": "UNLICENSED",

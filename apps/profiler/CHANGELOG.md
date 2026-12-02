@@ -1,5 +1,12 @@
 # @ningy/physics-profiler
 
+## 0.0.1-rc.2
+
+### Patch Changes
+
+- Updated dependencies [cf68c0f]
+  - @ningy/physics-compute@0.1.0-rc.2
+
 ## 0.0.1-rc.1
 
 ### Patch Changes

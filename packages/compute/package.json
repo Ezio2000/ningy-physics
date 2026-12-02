@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-compute",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "description": "Portable JavaScript, WebAssembly and SIMD numerical batches, shared-memory workers and dependency scheduling.",
   "type": "module",
   "license": "UNLICENSED",
