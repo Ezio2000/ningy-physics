@@ -1,4 +1,4 @@
-import { checkVector, type Vector2, type Vector3 } from "@ningy/physics-math";
+import { writeQuaternionAxes, checkVector, type Vector2, type Vector3 } from "@ningy/physics-math";
 export interface Box2D {
   readonly kind: "box";
   readonly halfExtents: Vector2;
@@ -42,16 +42,7 @@ export class OrientedBox {
   }
   /** Input is a unit quaternion in xyzw order. */
   setQuaternion(x: number, y: number, z: number, w: number): void {
-    const u = this.axes;
-    u[0] = 1 - 2 * (y * y + z * z);
-    u[1] = 2 * (x * y + w * z);
-    u[2] = 2 * (x * z - w * y);
-    u[3] = 2 * (x * y - w * z);
-    u[4] = 1 - 2 * (x * x + z * z);
-    u[5] = 2 * (y * z + w * x);
-    u[6] = 2 * (x * z + w * y);
-    u[7] = 2 * (y * z - w * x);
-    u[8] = 1 - 2 * (x * x + y * y);
+    writeQuaternionAxes(x, y, z, w, this.axes);
   }
   dotAxis(k: number, x: number, y: number, z: number): number {
     const a = this.axes,

@@ -1,6 +1,5 @@
-import type { Vector2, Vector3 } from "../vector/vector.js";
+import type { Vector2, Vector3, Vector4 } from "../vector/vector.js";
 import { LinearSystem } from "../numerical/linear-system.js";
-export type Vector4 = readonly [number, number, number, number];
 export type Matrix2 = readonly [number, number, number, number];
 export type Matrix3 = readonly [
   number,
