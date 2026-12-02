@@ -44,3 +44,4 @@ export {
   integratePositions2,
   clearForces2,
 } from "./d2/integration/integrate2.js";
+export { type ForceField2, UniformAccelerationField2 } from "./d2/force/force-fields2.js";

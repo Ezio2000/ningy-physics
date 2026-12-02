@@ -7,6 +7,7 @@ import {
   BODY_STATIC,
   LOCK_ROTATION_Z,
   RigidBodyStore2,
+  UniformAccelerationField2,
   clearForces2,
   integratePositions2,
   integrateVelocities2,
@@ -83,5 +84,20 @@ describe("2D integration", () => {
     store.applyTorque(0, props.inertia);
     integrateVelocities2(store, new Vector2(), 1);
     expect(store.columns.angularVelocity[0]).toBeCloseTo(1, 12);
+  });
+});
+
+describe("2D force fields", () => {
+  it("applies F = m·a to awake dynamic bodies only", () => {
+    const store = new RigidBodyStore2();
+    store.insert(entity(1), { type: BODY_DYNAMIC }, 0);
+    store.insert(entity(2), { type: BODY_STATIC }, 0);
+    store.insert(entity(3), { type: BODY_DYNAMIC }, 0);
+    store.setMassProperties(0, polygonMassProperties(square, 3, new MassProperties2()));
+    store.setAwake(2, false);
+    new UniformAccelerationField2(new Vector2(2, -1)).apply(store);
+    const f = store.columns.force;
+    expect([f[0], f[1]]).toEqual([6, -3]);
+    expect([f[2], f[3], f[4], f[5]]).toEqual([0, 0, 0, 0]);
   });
 });
