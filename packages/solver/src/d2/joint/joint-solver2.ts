@@ -197,6 +197,12 @@ function solveDistance(
   }
 }
 
+/**
+ * Revolute rows with both bodies' velocities in locals, written back once
+ * (the most common joint: chains, ragdolls, wheels). Same rows and order as
+ * the helper-based joints; see the module comment on per-row locals in the
+ * contact solver for the measured cost of shared scratch.
+ */
 function solveRevolute(
   j: JointColumns2,
   row: number,
@@ -204,38 +210,79 @@ function solveRevolute(
   h: number,
   inverseH: number,
 ): void {
+  const a = j.rowA[row]!;
+  const b = j.rowB[row]!;
+  const v = bodies.linearVelocity;
+  const w = bodies.angularVelocity;
+  const sA = j.massScaleA[row]!;
+  const sB = j.massScaleB[row]!;
+  const mA = bodies.inverseMass[a]! * sA;
+  const mB = bodies.inverseMass[b]! * sB;
+  const iA = bodies.inverseInertia[a]! * sA;
+  const iB = bodies.inverseInertia[b]! * sB;
+  const vax = v[a * 2]!;
+  const vay = v[a * 2 + 1]!;
+  let wa = w[a]!;
+  const vbx = v[b * 2]!;
+  const vby = v[b * 2 + 1]!;
+  let wb = w[b]!;
   const flags = j.flags[row]!;
   const mass = j.axialMass[row]!;
-  if (mass > 0) {
+  if (mass > 0 && (flags & (JOINT_SPRING | JOINT_MOTOR | JOINT_LIMIT)) !== 0) {
     const angle = j.coordinate[row]!;
     if ((flags & JOINT_SPRING) !== 0 && j.hertz[row]! > 0) {
       const s = row * 3;
-      const cdot = angularVelocity(j, row, bodies);
       const impulse =
-        -j.springSoftness[s + 1]! * mass * (cdot + j.springSoftness[s]! * angle) -
+        -j.springSoftness[s + 1]! * mass * (wb - wa + j.springSoftness[s]! * angle) -
         j.springSoftness[s + 2]! * j.springImpulse[row]!;
       j.springImpulse[row] = j.springImpulse[row]! + impulse;
-      applyPoint(j, row, bodies, 0, 0, impulse);
+      wa -= iA * impulse;
+      wb += iB * impulse;
     }
     if ((flags & JOINT_MOTOR) !== 0) {
-      const cdot = angularVelocity(j, row, bodies) - j.motorSpeed[row]!;
       const old = j.motorImpulse[row]!;
       const max = h * j.maxMotorForce[row]!;
-      const next = clamp(old - mass * cdot, -max, max);
+      const next = clamp(old - mass * (wb - wa - j.motorSpeed[row]!), -max, max);
       j.motorImpulse[row] = next;
-      applyPoint(j, row, bodies, 0, 0, next - old);
+      wa -= iA * (next - old);
+      wb += iB * (next - old);
     }
-    if ((flags & JOINT_LIMIT) !== 0) solveLimits(j, row, bodies, angle, mass, inverseH, true);
+    if ((flags & JOINT_LIMIT) !== 0) {
+      // Speculative limits: only the gap to the limit is biased.
+      const lowerGap = angle - j.lower[row]!;
+      const lowerBias = lowerGap > 0 ? lowerGap * inverseH : 0;
+      const oldLower = j.lowerImpulse[row]!;
+      const nextLower = Math.max(0, oldLower - mass * (wb - wa + lowerBias));
+      j.lowerImpulse[row] = nextLower;
+      wa -= iA * (nextLower - oldLower);
+      wb += iB * (nextLower - oldLower);
+      const upperGap = j.upper[row]! - angle;
+      const upperBias = upperGap > 0 ? upperGap * inverseH : 0;
+      const oldUpper = j.upperImpulse[row]!;
+      const nextUpper = Math.max(0, oldUpper - mass * (wa - wb + upperBias));
+      j.upperImpulse[row] = nextUpper;
+      wa += iA * (nextUpper - oldUpper);
+      wb -= iB * (nextUpper - oldUpper);
+    }
   }
   // Point constraint: λ = −K⁻¹·Ċ with Ċ = vB + ωB×rB − vA − ωA×rA.
-  const cx = pointVelocityX(j, row, bodies);
-  const cy = pointVelocityY(j, row, bodies);
+  const rax = j.rA[row * 2]!;
+  const ray = j.rA[row * 2 + 1]!;
+  const rbx = j.rB[row * 2]!;
+  const rby = j.rB[row * 2 + 1]!;
+  const cx = vbx - wb * rby - vax + wa * ray;
+  const cy = vby + wb * rbx - vay - wa * rax;
   const k = row * 3;
   const px = -(j.blockInverse[k]! * cx + j.blockInverse[k + 1]! * cy);
   const py = -(j.blockInverse[k + 1]! * cx + j.blockInverse[k + 2]! * cy);
   j.impulse[row * 3] = j.impulse[row * 3]! + px;
   j.impulse[row * 3 + 1] = j.impulse[row * 3 + 1]! + py;
-  applyPoint(j, row, bodies, px, py, 0);
+  v[a * 2] = vax - mA * px;
+  v[a * 2 + 1] = vay - mA * py;
+  w[a] = wa - iA * (rax * py - ray * px);
+  v[b * 2] = vbx + mB * px;
+  v[b * 2 + 1] = vby + mB * py;
+  w[b] = wb + iB * (rbx * py - rby * px);
 }
 
 function solvePrismatic(
