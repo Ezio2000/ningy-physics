@@ -38,18 +38,37 @@ import {
   SystemScheduler,
   World,
 } from "@ningy/physics-ecs";
+import {
+  JOINT_COLLIDE_CONNECTED,
+  JOINT_LIMIT,
+  JOINT_MOTOR,
+  JOINT_SPRING,
+} from "@ningy/physics-constraints";
 import { solverSchema } from "@ningy/physics-solver";
 import { type Clock, defaultClock } from "./clock.js";
 import { UnionFind } from "./island/union-find.js";
 import { STAGE } from "./pipeline/stages.js";
 import { BUILTIN_PRESETS } from "./presets.js";
 import { FixedTimestep } from "./timestep/fixed-timestep.js";
+import {
+  type JointLimits,
+  type JointMotor,
+  type JointSpring,
+  validateLimits,
+  validateMotor,
+  validateSpring,
+} from "./joint-options.js";
 import { sleepSchema, worldSchema } from "./world-schema.js";
 
 declare const colliderBrand: unique symbol;
 
 /** Identity of a collider; colliders are ECS entities like bodies. */
 export type ColliderId = Entity & { readonly [colliderBrand]: true };
+
+declare const jointBrand: unique symbol;
+
+/** Identity of a joint; joints are ECS entities like bodies and colliders. */
+export type JointId = Entity & { readonly [jointBrand]: true };
 
 /** Body store features the dimension-independent world logic uses. */
 export interface WorldBodyStore {
@@ -101,6 +120,30 @@ export interface WorldColliderStore<TBodyColumns> {
   dispose(): void;
 }
 
+/** Joint store features the world logic uses; `JointStore2` and `JointStore3` satisfy it. */
+export interface WorldJointStore {
+  readonly size: number;
+  readonly version: number;
+  onRemove: ((row: number, entity: Entity) => void) | undefined;
+  readonly columns: {
+    readonly type: Uint8Array;
+    readonly flags: Uint8Array;
+    readonly bodyA: Float64Array;
+    readonly bodyB: Float64Array;
+    readonly rowA: Int32Array;
+    readonly rowB: Int32Array;
+    readonly lower: Float64Array;
+    readonly upper: Float64Array;
+    readonly motorSpeed: Float64Array;
+    readonly maxMotorForce: Float64Array;
+    readonly hertz: Float64Array;
+    readonly dampingRatio: Float64Array;
+  };
+  has(entity: Entity): boolean;
+  rowOf(entity: Entity): number;
+  dispose(): void;
+}
+
 /** Contact lifecycle features the world logic uses; both contact managers satisfy it. */
 export interface WorldContacts {
   readonly beginEvents: ContactEvent[];
@@ -116,6 +159,7 @@ export interface WorldContacts {
   findNewPairs(canCollide: (rowA: number, rowB: number) => boolean): void;
   collide(options: CollideOptions): void;
   removeContactsOf(collider: Entity): void;
+  removeContactsWhere(predicate: (colliderA: Entity, colliderB: Entity) => boolean): void;
 }
 
 /** Payload of contact begin / end events. */
@@ -132,6 +176,7 @@ export interface WorldStatistics {
   bodyCount: number;
   awakeBodyCount: number;
   colliderCount: number;
+  jointCount: number;
   contactCount: number;
   touchingContactCount: number;
   constraintCount: number;
@@ -181,12 +226,14 @@ const ALL_SCHEMAS = [
 ];
 
 /** Dimension-specific parts a concrete world hands to the base. */
-export interface WorldSetup<TBodies, TColliders, TContacts> {
+export interface WorldSetup<TBodies, TColliders, TContacts, TJoints> {
   readonly dimension: 2 | 3;
   readonly bodies: TBodies;
   readonly colliders: TColliders;
+  readonly joints: TJoints;
   readonly bodyComponent: ComponentType;
   readonly colliderComponent: ComponentType;
+  readonly jointComponent: ComponentType;
   readonly createContacts: (colliders: TColliders, broadPhase: TreeBroadPhase) => TContacts;
   readonly began: EventType<ContactEventData>;
   readonly ended: EventType<ContactEventData>;
@@ -195,13 +242,14 @@ export interface WorldSetup<TBodies, TColliders, TContacts> {
 /**
  * Dimension-independent physics world (Facade + Template Method).
  *
- * Owns the ECS world whose entities are bodies and colliders, the layered
- * configuration, the broad phase, contacts, fixed time stepping, islands and
- * sleeping, events and statistics. Concrete 2D and 3D worlds provide the
- * stores, contact manager and the kernels that depend on the dimension
- * (force fields, integration, constraint preparation and solving, mass
- * properties, the rest test) through the abstract hooks, and the
- * pose-dependent public API.
+ * Owns the ECS world whose entities are bodies, colliders and joints, the
+ * layered configuration, the broad phase, contacts, the joint graph (body →
+ * joints, collision filtering between jointed bodies, islands and waking
+ * across joints), fixed time stepping, sleeping, events and statistics.
+ * Concrete 2D and 3D worlds provide the stores, contact manager and the
+ * kernels that depend on the dimension (force fields, integration,
+ * constraint preparation and solving, mass properties, the rest test)
+ * through the abstract hooks, and the pose-dependent public API.
  *
  * The pipeline is a set of ECS systems ordered by name constraints (see
  * {@link STAGE}); extensions add stages with `pipeline.add`.
@@ -210,11 +258,13 @@ export abstract class PhysicsWorldBase<
   TBodies extends WorldBodyStore,
   TColliders extends WorldColliderStore<TBodies["columns"]>,
   TContacts extends WorldContacts,
+  TJoints extends WorldJointStore,
 > implements Disposable {
   readonly ecs: World;
   readonly configuration: ConfigurationStore;
   readonly bodies: TBodies;
   readonly colliders: TColliders;
+  readonly joints: TJoints;
   readonly broadPhase: TreeBroadPhase;
   readonly contacts: TContacts;
   readonly pipeline = new SystemScheduler();
@@ -222,6 +272,7 @@ export abstract class PhysicsWorldBase<
     bodyCount: 0,
     awakeBodyCount: 0,
     colliderCount: 0,
+    jointCount: 0,
     contactCount: 0,
     touchingContactCount: 0,
     constraintCount: 0,
@@ -239,8 +290,10 @@ export abstract class PhysicsWorldBase<
   protected material!: SchemaValues<typeof materialSchema.parameters>;
   protected readonly bodyColliders = new Map<Entity, Entity[]>();
   protected readonly bodyGroups = new Map<Entity, string>();
+  /** Joints attached to each body (a mouse joint is listed once). */
+  protected readonly bodyJoints = new Map<Entity, Entity[]>();
 
-  private readonly setup: WorldSetup<TBodies, TColliders, TContacts>;
+  private readonly setup: WorldSetup<TBodies, TColliders, TContacts, TJoints>;
   private readonly timestep = new FixedTimestep();
   private readonly tracker: ChangeTracker;
   private readonly unsubscribe: () => void;
@@ -249,17 +302,19 @@ export abstract class PhysicsWorldBase<
   private minSleep = new Float64Array(256);
   private readonly clock: Clock;
   private bodyVersion = -1;
+  private jointBodyVersion = -1;
   private stepping = false;
   private destroyingBody: Entity | undefined;
   private disposed = false;
 
   protected constructor(
-    setup: WorldSetup<TBodies, TColliders, TContacts>,
+    setup: WorldSetup<TBodies, TColliders, TContacts, TJoints>,
     options: WorldOptionsBase,
   ) {
     this.setup = setup;
     this.bodies = setup.bodies;
     this.colliders = setup.colliders;
+    this.joints = setup.joints;
     const registry = new ParameterRegistry();
     for (const schema of ALL_SCHEMAS) registry.register(schema);
     const presets = new PresetRegistry();
@@ -270,8 +325,10 @@ export abstract class PhysicsWorldBase<
     this.ecs = options.ecs ?? new World();
     this.ecs.registerStorage(setup.bodyComponent, setup.bodies as never);
     this.ecs.registerStorage(setup.colliderComponent, setup.colliders as never);
+    this.ecs.registerStorage(setup.jointComponent, setup.joints as never);
     this.bodies.onRemove = (_row, entity) => this.releaseBody(entity);
     this.colliders.onRemove = (row, entity) => this.releaseCollider(row, entity);
+    this.joints.onRemove = (row, entity) => this.releaseJoint(row, entity);
     this.broadPhase = new TreeBroadPhase({ dimension: setup.dimension });
     this.contacts = setup.createContacts(setup.colliders, this.broadPhase);
     // Immediate-policy changes (e.g. density) take effect as soon as they commit.
@@ -368,6 +425,77 @@ export abstract class PhysicsWorldBase<
     return this.bodyColliders.get(body)! as ColliderId[];
   }
 
+  // ---------------------------------------------------------------- joints
+
+  /** Destroys a joint; its bodies wake and, unless `collideConnected`, may collide again. */
+  destroyJoint(joint: JointId): void {
+    this.requireUsable();
+    this.requireJoint(joint);
+    this.ecs.despawn(joint);
+  }
+
+  hasJoint(joint: Entity): boolean {
+    return this.joints.has(joint);
+  }
+
+  /** The two bodies a joint connects (the same body twice for a mouse joint). */
+  getJointBodies(joint: JointId): readonly [BodyId, BodyId] {
+    const row = this.requireJoint(joint);
+    const j = this.joints.columns;
+    return [j.bodyA[row]! as BodyId, j.bodyB[row]! as BodyId];
+  }
+
+  /** Joints attached to a body. */
+  getBodyJoints(body: BodyId): readonly JointId[] {
+    this.requireBody(body);
+    return this.bodyJoints.get(body)! as JointId[];
+  }
+
+  /** Enables limits on the joint coordinate, or disables them with `undefined`. */
+  setJointLimits(joint: JointId, limits: JointLimits | undefined): void {
+    const row = this.requireJointFeature(joint, JOINT_LIMIT, "limits");
+    const j = this.joints.columns;
+    if (limits === undefined) {
+      j.flags[row] = j.flags[row]! & ~JOINT_LIMIT;
+    } else {
+      const value = validateLimits(limits, "limits");
+      j.lower[row] = value.lower;
+      j.upper[row] = value.upper;
+      j.flags[row] = j.flags[row]! | JOINT_LIMIT;
+    }
+    this.wakeJoint(row);
+  }
+
+  /** Enables the joint motor, or disables it with `undefined`. */
+  setJointMotor(joint: JointId, motor: JointMotor | undefined): void {
+    const row = this.requireJointFeature(joint, JOINT_MOTOR, "motor");
+    const j = this.joints.columns;
+    if (motor === undefined) {
+      j.flags[row] = j.flags[row]! & ~JOINT_MOTOR;
+    } else {
+      const value = validateMotor(motor, "motor");
+      j.motorSpeed[row] = value.speed;
+      j.maxMotorForce[row] = value.maxForce;
+      j.flags[row] = j.flags[row]! | JOINT_MOTOR;
+    }
+    this.wakeJoint(row);
+  }
+
+  /** Enables the joint spring, or disables it with `undefined`. */
+  setJointSpring(joint: JointId, spring: JointSpring | undefined): void {
+    const row = this.requireJointFeature(joint, JOINT_SPRING, "spring");
+    const j = this.joints.columns;
+    if (spring === undefined) {
+      j.flags[row] = j.flags[row]! & ~JOINT_SPRING;
+    } else {
+      const value = validateSpring(spring, "spring");
+      j.hertz[row] = value.hertz;
+      j.dampingRatio[row] = value.dampingRatio;
+      j.flags[row] = j.flags[row]! | JOINT_SPRING;
+    }
+    this.wakeJoint(row);
+  }
+
   // --------------------------------------------------------- configuration
 
   /** Replaces the active presets. */
@@ -458,6 +586,7 @@ export abstract class PhysicsWorldBase<
     this.tracker.dispose();
     this.bodies.dispose();
     this.colliders.dispose();
+    this.joints.dispose();
   }
 
   // ------------------------------------------------------ dimension hooks
@@ -481,6 +610,8 @@ export abstract class PhysicsWorldBase<
   protected abstract recomputeMass(body: Entity): void;
   /** Called after settings were refreshed from the configuration. */
   protected abstract onSettingsRefreshed(): void;
+  /** Feature flags (`JOINT_LIMIT | JOINT_MOTOR | JOINT_SPRING`) a joint type supports. */
+  protected abstract jointFeatures(type: number): number;
 
   // ------------------------------------------------- helpers for subclasses
 
@@ -494,6 +625,7 @@ export abstract class PhysicsWorldBase<
     if (Object.keys(parameters).length > 0)
       this.configuration.set(bodySchema, parameters, { object: entity });
     this.bodyColliders.set(entity, []);
+    this.bodyJoints.set(entity, []);
   }
 
   /** Finishes body creation once its row exists: resolved parameters. */
@@ -523,6 +655,49 @@ export abstract class PhysicsWorldBase<
     this.colliders.updatePose(row, this.bodies.columns);
     c.proxy[row] = this.broadPhase.createProxy(c.aabb, row * 6, entity);
     this.recomputeMass(body);
+  }
+
+  /**
+   * Finishes joint creation once its row exists: body rows, the body → joint
+   * lists, removal of contacts the joint excludes, and waking both bodies.
+   */
+  protected finishJoint(entity: Entity): void {
+    const row = this.joints.rowOf(entity);
+    const j = this.joints.columns;
+    const bodyA = j.bodyA[row]! as Entity;
+    const bodyB = j.bodyB[row]! as Entity;
+    this.syncJointBodyRows();
+    j.rowA[row] = this.bodies.rowOf(bodyA);
+    j.rowB[row] = this.bodies.rowOf(bodyB);
+    this.bodyJoints.get(bodyA)!.push(entity);
+    if (bodyB !== bodyA) this.bodyJoints.get(bodyB)!.push(entity);
+    if (bodyA !== bodyB && (j.flags[row]! & JOINT_COLLIDE_CONNECTED) === 0) {
+      const c = this.colliders.columns;
+      this.contacts.removeContactsWhere((colliderA, colliderB) => {
+        const a = c.body[this.colliders.rowOf(colliderA)]!;
+        const b = c.body[this.colliders.rowOf(colliderB)]!;
+        return (a === bodyA && b === bodyB) || (a === bodyB && b === bodyA);
+      });
+      this.flushContactEvents();
+    }
+    this.wakeJoint(row);
+  }
+
+  /** Re-derives joint → body rows after bodies were removed (rows swap). */
+  protected syncJointBodyRows(): void {
+    if (this.jointBodyVersion === this.bodies.version) return;
+    this.jointBodyVersion = this.bodies.version;
+    const j = this.joints.columns;
+    for (let row = 0; row < this.joints.size; row++) {
+      j.rowA[row] = this.bodies.rowOf(j.bodyA[row]! as Entity);
+      j.rowB[row] = this.bodies.rowOf(j.bodyB[row]! as Entity);
+    }
+  }
+
+  protected requireJoint(joint: Entity): number {
+    const row = this.joints.rowOf(joint);
+    if (row < 0) throw new RangeError(`Unknown joint ${joint}`);
+    return row;
   }
 
   /** Refreshes collider poses and proxies of one body after a teleport. */
@@ -662,6 +837,7 @@ export abstract class PhysicsWorldBase<
     if (this.tracker.hasPending) this.applyChanges(this.tracker.take());
     this.refreshSettings();
     this.syncColliderBodyRows();
+    this.syncJointBodyRows();
   }
 
   private stageCollisionBounds(): void {
@@ -679,19 +855,18 @@ export abstract class PhysicsWorldBase<
   private stageBroadPhase(): void {
     const c = this.colliders.columns;
     const types = this.bodies.columns.type;
+    const hasJoints = this.joints.size > 0;
     this.contacts.findNewPairs((a, b) => {
       const bodyA = c.bodyRow[a]!;
       const bodyB = c.bodyRow[b]!;
       if (bodyA === bodyB) return false;
       if (types[bodyA] !== BODY_DYNAMIC && types[bodyB] !== BODY_DYNAMIC) return false;
-      return shouldCollide(
-        c.layer[a]!,
-        c.mask[a]!,
-        c.group[a]!,
-        c.layer[b]!,
-        c.mask[b]!,
-        c.group[b]!,
-      );
+      if (
+        !shouldCollide(c.layer[a]!, c.mask[a]!, c.group[a]!, c.layer[b]!, c.mask[b]!, c.group[b]!)
+      ) {
+        return false;
+      }
+      return !hasJoints || !this.isJointExcluded(c.body[a]! as Entity, c.body[b]! as Entity);
     });
   }
 
@@ -715,12 +890,23 @@ export abstract class PhysicsWorldBase<
       if (awakeA && !awakeB && b.type[bodyB] === BODY_DYNAMIC) this.bodies.setAwake(bodyB, true);
       if (awakeB && !awakeA && b.type[bodyA] === BODY_DYNAMIC) this.bodies.setAwake(bodyA, true);
     });
+    // Likewise across joints; a sleeping chain wakes link by link within
+    // the sweep when its rows are ordered, and fully in the sleep stage.
+    const j = this.joints.columns;
+    for (let row = 0; row < this.joints.size; row++) {
+      const bodyA = j.rowA[row]!;
+      const bodyB = j.rowB[row]!;
+      const awakeA = isMoving(bodyA);
+      const awakeB = isMoving(bodyB);
+      if (awakeA && !awakeB && b.type[bodyB] === BODY_DYNAMIC) this.bodies.setAwake(bodyB, true);
+      if (awakeB && !awakeA && b.type[bodyA] === BODY_DYNAMIC) this.bodies.setAwake(bodyA, true);
+    }
     this.flushContactEvents();
   }
 
   /**
-   * Groups dynamic bodies connected by touching contacts into islands
-   * (union-find) and puts an island to sleep when all its bodies have rested
+   * Groups dynamic bodies connected by touching contacts or joints into
+   * islands (union-find) and puts an island to sleep when all its bodies have rested
    * for `timeToSleep`. An island containing any restless body is fully
    * awake, which also wakes sleeping bodies a moving body has reached.
    */
@@ -734,6 +920,13 @@ export abstract class PhysicsWorldBase<
       if (b.type[bodyA] === BODY_DYNAMIC && b.type[bodyB] === BODY_DYNAMIC)
         islands.union(bodyA, bodyB);
     });
+    const j = this.joints.columns;
+    for (let row = 0; row < this.joints.size; row++) {
+      const bodyA = j.rowA[row]!;
+      const bodyB = j.rowB[row]!;
+      if (b.type[bodyA] === BODY_DYNAMIC && b.type[bodyB] === BODY_DYNAMIC)
+        islands.union(bodyA, bodyB);
+    }
     const sleep = this.sleep;
     const linear = sleep.linearThreshold * sleep.linearThreshold;
     const angular = sleep.angularThreshold * sleep.angularThreshold;
@@ -777,6 +970,7 @@ export abstract class PhysicsWorldBase<
     const s = this.statistics;
     s.bodyCount = this.bodies.size;
     s.colliderCount = this.colliders.size;
+    s.jointCount = this.joints.size;
     const contacts = this.contacts.contacts;
     s.contactCount = contacts.size;
     let touching = 0;
@@ -798,6 +992,45 @@ export abstract class PhysicsWorldBase<
         c.bodyRow[this.colliders.rowOf(cc.colliderB[row]! as Entity)]!,
       );
     }
+  }
+
+  /**
+   * True when a joint without `collideConnected` connects the two bodies.
+   * Scans the shorter of the two joint lists (Box2D's joint-edge test); only
+   * runs for new broad-phase pairs.
+   */
+  private isJointExcluded(bodyA: Entity, bodyB: Entity): boolean {
+    const listA = this.bodyJoints.get(bodyA);
+    const listB = this.bodyJoints.get(bodyB);
+    if (listA === undefined || listB === undefined) return false;
+    const isAShorter = listA.length <= listB.length;
+    const list = isAShorter ? listA : listB;
+    const other = isAShorter ? bodyB : bodyA;
+    const j = this.joints.columns;
+    for (const joint of list) {
+      const row = this.joints.rowOf(joint);
+      if ((j.flags[row]! & JOINT_COLLIDE_CONNECTED) !== 0) continue;
+      if (j.bodyA[row] === other || j.bodyB[row] === other) return true;
+    }
+    return false;
+  }
+
+  /** Wakes the bodies of a joint after its definition changed. */
+  private wakeJoint(row: number): void {
+    const j = this.joints.columns;
+    for (const body of [j.bodyA[row]!, j.bodyB[row]!]) {
+      const bodyRow = this.bodies.rowOf(body as Entity);
+      if (bodyRow >= 0) this.wake(bodyRow);
+    }
+  }
+
+  private requireJointFeature(joint: JointId, feature: number, path: string): number {
+    this.requireUsable();
+    const row = this.requireJoint(joint);
+    if ((this.jointFeatures(this.joints.columns.type[row]!) & feature) === 0) {
+      throw new ValidationError(path, "this joint type does not support it");
+    }
+    return row;
   }
 
   // ---------------------------------------------------------- internals
@@ -893,12 +1126,16 @@ export abstract class PhysicsWorldBase<
   private releaseBody(body: Entity): void {
     this.destroyingBody = body;
     try {
+      for (const joint of [...(this.bodyJoints.get(body) ?? [])]) {
+        if (this.ecs.isAlive(joint)) this.ecs.despawn(joint);
+      }
       for (const collider of [...(this.bodyColliders.get(body) ?? [])]) {
         if (this.ecs.isAlive(collider)) this.ecs.despawn(collider);
       }
     } finally {
       this.destroyingBody = undefined;
     }
+    this.bodyJoints.delete(body);
     this.bodyColliders.delete(body);
     this.bodyGroups.delete(body);
     this.configuration.dropObject(body);
@@ -919,6 +1156,39 @@ export abstract class PhysicsWorldBase<
     if (body !== this.destroyingBody && this.bodies.has(body)) {
       this.wake(this.bodies.rowOf(body));
       this.recomputeMass(body);
+    }
+  }
+
+  /**
+   * Unlinks a joint from its bodies and wakes the survivors. A joint that
+   * excluded collision re-queues one body's proxies so the broad phase can
+   * pair the bodies again (pairs are otherwise only found for moved proxies).
+   */
+  private releaseJoint(row: number, joint: Entity): void {
+    const j = this.joints.columns;
+    const bodyA = j.bodyA[row]! as Entity;
+    const bodyB = j.bodyB[row]! as Entity;
+    for (const body of bodyA === bodyB ? [bodyA] : [bodyA, bodyB]) {
+      const list = this.bodyJoints.get(body);
+      if (list === undefined) continue;
+      const index = list.indexOf(joint);
+      if (index >= 0) list.splice(index, 1);
+    }
+    const survivors = [bodyA, bodyB].filter(
+      (body) => body !== this.destroyingBody && this.bodies.has(body),
+    );
+    for (const body of survivors) this.wake(this.bodies.rowOf(body));
+    if (
+      bodyA !== bodyB &&
+      survivors.length === 2 &&
+      (j.flags[row]! & JOINT_COLLIDE_CONNECTED) === 0
+    ) {
+      const collidersA = this.bodyColliders.get(bodyA)!;
+      const collidersB = this.bodyColliders.get(bodyB)!;
+      const touched = collidersA.length <= collidersB.length ? collidersA : collidersB;
+      for (const collider of touched) {
+        this.broadPhase.touchProxy(this.colliders.columns.proxy[this.colliders.rowOf(collider)]!);
+      }
     }
   }
 

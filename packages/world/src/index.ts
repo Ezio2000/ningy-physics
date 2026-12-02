@@ -7,6 +7,7 @@ export { STAGE } from "./shared/pipeline/stages.js";
 export {
   PhysicsWorldBase,
   type ColliderId,
+  type JointId,
   type ContactEventData,
   type WorldStatistics,
   type WorldConfigurationBase,
@@ -15,8 +16,15 @@ export {
   type WorldBodyStore,
   type WorldColliderStore,
   type WorldContacts,
+  type WorldJointStore,
   type WorldSetup,
 } from "./shared/physics-world-base.js";
+export {
+  type JointLimits,
+  type JointMotor,
+  type JointSpring,
+  type JointFeatureDescriptor,
+} from "./shared/joint-options.js";
 export {
   type Vector3Input,
   type QuaternionInput,
@@ -25,7 +33,7 @@ export {
   toVector3,
   toQuaternion,
 } from "./d3/descriptors3.js";
-export { RigidBody3, Collider3, ContactBegan3, ContactEnded3 } from "./d3/components3.js";
+export { RigidBody3, Collider3, Joint3, ContactBegan3, ContactEnded3 } from "./d3/components3.js";
 export {
   PhysicsWorld3D,
   type WorldConfiguration3,
@@ -38,9 +46,15 @@ export {
   type Vector2Input,
   type BodyDescriptor2,
   type ColliderDescriptor2,
+  type JointDescriptor2,
+  type DistanceJointDescriptor2,
+  type RevoluteJointDescriptor2,
+  type PrismaticJointDescriptor2,
+  type WeldJointDescriptor2,
+  type MouseJointDescriptor2,
   toVector2,
 } from "./d2/descriptors2.js";
-export { RigidBody2, Collider2, ContactBegan2, ContactEnded2 } from "./d2/components2.js";
+export { RigidBody2, Collider2, Joint2, ContactBegan2, ContactEnded2 } from "./d2/components2.js";
 export {
   PhysicsWorld2D,
   type WorldConfiguration2,

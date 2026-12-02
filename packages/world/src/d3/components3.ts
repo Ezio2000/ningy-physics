@@ -1,4 +1,5 @@
 import { ColliderStore3 } from "@ningy/physics-collision";
+import { JointStore3 } from "@ningy/physics-constraints";
 import { RigidBodyStore3 } from "@ningy/physics-dynamics";
 import { type ComponentType, type EventType, defineEvent } from "@ningy/physics-ecs";
 import type { ContactEventData } from "../shared/physics-world-base.js";
@@ -17,6 +18,12 @@ export const RigidBody3: ComponentType<RigidBodyStore3> = {
 export const Collider3: ComponentType<ColliderStore3> = {
   name: "Collider3",
   createStorage: () => new ColliderStore3(),
+};
+
+/** ECS component of 3D joints. */
+export const Joint3: ComponentType<JointStore3> = {
+  name: "Joint3",
+  createStorage: () => new JointStore3(),
 };
 
 export const ContactBegan3: EventType<ContactEventData> =

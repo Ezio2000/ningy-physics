@@ -10,8 +10,22 @@ import {
 } from "@ningy/physics-collision";
 import {
   ContactConstraintStore2,
+  JOINT2_DISTANCE,
+  JOINT2_MOUSE,
+  JOINT2_PRISMATIC,
+  JOINT2_REVOLUTE,
+  JOINT2_WELD,
+  JOINT_COLLIDE_CONNECTED,
+  JOINT_LIMIT,
+  JOINT_MOTOR,
+  JOINT_SPRING,
+  type JointInit2,
+  JointStore2,
   prepareContactConstraints2,
+  prepareJoints2,
+  relativeAngle2,
   storeContactImpulses2,
+  wrapAngle,
 } from "@ningy/physics-constraints";
 import {
   BODY_AWAKE,
@@ -27,9 +41,17 @@ import {
 } from "@ningy/physics-dynamics";
 import { MassProperties2 } from "@ningy/physics-geometry";
 import { Vector2 } from "@ningy/physics-math";
-import { type ContactSolver2, SequentialImpulseSolver2 } from "@ningy/physics-solver";
+import {
+  type ContactSolver2,
+  SequentialImpulseSolver2,
+  solveJointPositions2,
+  solveJointVelocities2,
+  warmStartJoints2,
+} from "@ningy/physics-solver";
+import { jointFeatureValues, validateSpring } from "../shared/joint-options.js";
 import {
   type ColliderId,
+  type JointId,
   PhysicsWorldBase,
   type WorldConfigurationBase,
   type WorldOptionsBase,
@@ -38,10 +60,11 @@ import {
   materialParameters,
   requireBodyType,
 } from "../shared/physics-world-base.js";
-import { Collider2, ContactBegan2, ContactEnded2, RigidBody2 } from "./components2.js";
+import { Collider2, ContactBegan2, ContactEnded2, Joint2, RigidBody2 } from "./components2.js";
 import {
   type BodyDescriptor2,
   type ColliderDescriptor2,
+  type JointDescriptor2,
   type Vector2Input,
   requireFinite,
   toVector2,
@@ -58,19 +81,38 @@ export interface WorldOptions2 extends WorldConfiguration2, WorldOptionsBase {}
 /**
  * 2D physics world on the shared {@link PhysicsWorldBase}: planar poses
  * (position and angle), scalar angular quantities, circles, polygons and
- * capsules, and the planar block solver. Configuration, presets, lifecycle,
- * islands, sleeping and events behave exactly as in 3D.
+ * capsules, the planar block solver and distance, revolute, prismatic, weld
+ * and mouse joints. Configuration, presets, lifecycle, islands, sleeping and
+ * events behave exactly as in 3D.
+ *
+ * Each velocity iteration sweeps the joints, then the contacts, so both
+ * converge together; each position iteration does the same and stops early
+ * once joint errors are within the slops and no contact penetrates deeper
+ * than three times the penetration slop.
  */
 export class PhysicsWorld2D extends PhysicsWorldBase<
   RigidBodyStore2,
   ColliderStore2,
-  ContactManager2
+  ContactManager2,
+  JointStore2
 > {
   readonly forceFields: ForceField2[] = [];
   private readonly dispatcher: ContactDispatcher2;
   private readonly constraints = new ContactConstraintStore2();
   private readonly solver: ContactSolver2 = new SequentialImpulseSolver2();
   private readonly gravity = new Vector2();
+  /** Joint position tolerances, refreshed with the solver settings. */
+  private readonly jointSettings = {
+    linearSlop: 0,
+    angularSlop: 0,
+    maxLinearCorrection: 0,
+    maxAngularCorrection: 0,
+  };
+  /** Bodies the solver moves this step: awake dynamic bodies. */
+  private readonly isSimulated = (row: number): boolean => {
+    const b = this.bodies.columns;
+    return b.type[row] === BODY_DYNAMIC && (b.flags[row]! & BODY_AWAKE) !== 0;
+  };
 
   constructor(options: WorldOptions2 = {}) {
     const dispatcher = createDefaultDispatcher2();
@@ -79,8 +121,10 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
         dimension: 2,
         bodies: new RigidBodyStore2(),
         colliders: new ColliderStore2(),
+        joints: new JointStore2(),
         bodyComponent: RigidBody2,
         colliderComponent: Collider2,
+        jointComponent: Joint2,
         createContacts: (colliders, broadPhase) =>
           new ContactManager2(colliders, broadPhase, dispatcher),
         began: ContactBegan2,
@@ -247,6 +291,110 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
     return entity as ColliderId;
   }
 
+  // ---------------------------------------------------------------- joints
+
+  /**
+   * Connects two bodies (one for a mouse joint). Anchors and axes are world
+   * values at creation; the joint stores them in the body frames. Unless
+   * `collideConnected` is set, the bodies stop colliding with each other.
+   */
+  createJoint(descriptor: JointDescriptor2): JointId {
+    this.requireUsable();
+    const init = this.jointInit(descriptor);
+    const entity = this.ecs.spawn();
+    this.ecs.add(entity, Joint2, init);
+    this.finishJoint(entity);
+    return entity as JointId;
+  }
+
+  /** Moves the world target of a mouse joint. */
+  setMouseTarget(joint: JointId, target: Vector2Input): void {
+    this.requireUsable();
+    const row = this.requireJointType(joint, JOINT2_MOUSE, "a mouse joint");
+    const j = this.joints.columns;
+    toVector2(target, "target", SCRATCH).toArray(j.target, row * 2);
+    const body = this.bodies.rowOf(j.bodyB[row]! as Entity);
+    this.wake(body);
+  }
+
+  /** Relative angle θB − θA minus the reference angle of a revolute, prismatic or weld joint, in (−π, π]. */
+  getJointAngle(joint: JointId): number {
+    const row = this.requireJoint(joint);
+    const j = this.joints.columns;
+    const type = j.type[row]!;
+    if (type !== JOINT2_REVOLUTE && type !== JOINT2_PRISMATIC && type !== JOINT2_WELD) {
+      throw new ValidationError("joint", "only revolute, prismatic and weld joints have an angle");
+    }
+    const a = this.bodies.rowOf(j.bodyA[row]! as Entity);
+    const b = this.bodies.rowOf(j.bodyB[row]! as Entity);
+    return wrapAngle(relativeAngle2(this.bodies.columns.rotation, a, b) - j.referenceAngle[row]!);
+  }
+
+  /** Translation of a prismatic joint along its axis (zero at creation). */
+  getJointTranslation(joint: JointId): number {
+    const row = this.requireJointType(joint, JOINT2_PRISMATIC, "a prismatic joint");
+    const j = this.joints.columns;
+    const a = this.bodies.rowOf(j.bodyA[row]! as Entity);
+    const b = this.bodies.rowOf(j.bodyB[row]! as Entity);
+    const pa = this.anchorWorld(a, j.localAnchorA, row, SCRATCH);
+    const pb = this.anchorWorld(b, j.localAnchorB, row, SCRATCH2);
+    const r = this.bodies.columns.rotation;
+    const lx = j.localAxisA[row * 2]!;
+    const ly = j.localAxisA[row * 2 + 1]!;
+    const ax = r[a * 2]! * lx - r[a * 2 + 1]! * ly;
+    const ay = r[a * 2 + 1]! * lx + r[a * 2]! * ly;
+    return (pb.x - pa.x) * ax + (pb.y - pa.y) * ay;
+  }
+
+  /**
+   * Constraint force the joint applied to body B during the last sub-step
+   * (N); body A received the opposite. Zero before the first step.
+   */
+  getJointForce(joint: JointId, out = new Vector2()): Vector2 {
+    const row = this.requireJoint(joint);
+    if (this.dt === 0) return out.set(0, 0);
+    const j = this.joints.columns;
+    const i0 = j.impulse[row * 3]!;
+    const i1 = j.impulse[row * 3 + 1]!;
+    const axial =
+      j.springImpulse[row]! + j.motorImpulse[row]! + j.lowerImpulse[row]! - j.upperImpulse[row]!;
+    const ax = j.axis[row * 2]!;
+    const ay = j.axis[row * 2 + 1]!;
+    const inverseDt = 1 / this.dt;
+    switch (j.type[row]) {
+      case JOINT2_DISTANCE:
+        return out.set((i0 + axial) * ax * inverseDt, (i0 + axial) * ay * inverseDt);
+      case JOINT2_PRISMATIC:
+        // Perpendicular impulse along (−ay, ax) plus the axial rows.
+        return out.set((-ay * i0 + ax * axial) * inverseDt, (ax * i0 + ay * axial) * inverseDt);
+      default:
+        return out.set(i0 * inverseDt, i1 * inverseDt);
+    }
+  }
+
+  /** Constraint torque the joint applied to body B during the last sub-step (N·m). */
+  getJointTorque(joint: JointId): number {
+    const row = this.requireJoint(joint);
+    if (this.dt === 0) return 0;
+    const j = this.joints.columns;
+    switch (j.type[row]) {
+      case JOINT2_REVOLUTE:
+        return (
+          (j.springImpulse[row]! +
+            j.motorImpulse[row]! +
+            j.lowerImpulse[row]! -
+            j.upperImpulse[row]!) /
+          this.dt
+        );
+      case JOINT2_PRISMATIC:
+        return j.impulse[row * 3 + 1]! / this.dt;
+      case JOINT2_WELD:
+        return j.impulse[row * 3 + 2]! / this.dt;
+      default:
+        return 0;
+    }
+  }
+
   // --------------------------------------------------------------- queries
 
   raycast(
@@ -286,22 +434,35 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
   protected prepareConstraints(): number {
     const b = this.bodies.columns;
     const s = this.solverSettings;
+    const warmStartFactor = s.warmStarting ? s.warmStartFactor : 0;
     prepareContactConstraints2(
       this.constraints,
       this.contacts.contacts,
       this.colliders,
       b,
-      (row) => b.type[row] === BODY_DYNAMIC && (b.flags[row]! & BODY_AWAKE) !== 0,
-      s.warmStarting ? s.warmStartFactor : 0,
+      this.isSimulated,
+      warmStartFactor,
     );
-    return this.constraints.size;
+    if (this.joints.size > 0) {
+      prepareJoints2(this.joints, b, this.isSimulated, this.dt, warmStartFactor);
+    }
+    return this.constraints.size + this.joints.size;
   }
 
   protected solveVelocities(): void {
     const b = this.bodies.columns;
     const s = this.solverSettings;
-    if (s.warmStarting) this.solver.warmStart(this.constraints, b);
-    this.solver.solveVelocities(this.constraints, b, 1 / this.dt, s);
+    const joints = this.joints;
+    const hasJoints = joints.size > 0;
+    if (s.warmStarting) {
+      if (hasJoints) warmStartJoints2(joints, b);
+      this.solver.warmStart(this.constraints, b);
+    }
+    const inverseDt = 1 / this.dt;
+    for (let iteration = 0; iteration < s.velocityIterations; iteration++) {
+      if (hasJoints) solveJointVelocities2(joints, b, this.dt);
+      this.solver.solveVelocityIteration(this.constraints, b, inverseDt, s, iteration);
+    }
     this.solver.applyRestitution(this.constraints, b, s);
     storeContactImpulses2(this.constraints, this.contacts.contacts);
   }
@@ -311,8 +472,19 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
   }
 
   protected solvePositions(): void {
-    if (this.solverSettings.positionIterations === 0 || this.constraints.size === 0) return;
-    this.solver.solvePositions(this.constraints, this.bodies.columns, this.solverSettings);
+    const s = this.solverSettings;
+    const hasJoints = this.joints.size > 0;
+    const hasContacts = this.constraints.size > 0;
+    if (s.positionIterations === 0 || (!hasJoints && !hasContacts)) return;
+    const b = this.bodies.columns;
+    for (let iteration = 0; iteration < s.positionIterations; iteration++) {
+      const areJointsSolved =
+        !hasJoints || solveJointPositions2(this.joints, b, this.jointSettings);
+      const minSeparation = hasContacts
+        ? this.solver.solvePositionIteration(this.constraints, b, s)
+        : 0;
+      if (areJointsSolved && minSeparation >= -3 * s.penetrationSlop) break;
+    }
   }
 
   protected clearForces(): void {
@@ -368,6 +540,165 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
   protected onSettingsRefreshed(): void {
     const g = this.world.gravity;
     this.gravity.set(g[0]!, g[1]!);
+    const s = this.solverSettings;
+    const joint = this.jointSettings;
+    joint.linearSlop = s.penetrationSlop;
+    joint.angularSlop = s.angularSlop;
+    joint.maxLinearCorrection = s.maxCorrection;
+    joint.maxAngularCorrection = s.maxAngularCorrection;
+  }
+
+  protected jointFeatures(type: number): number {
+    return type === JOINT2_DISTANCE || type === JOINT2_REVOLUTE || type === JOINT2_PRISMATIC
+      ? JOINT_LIMIT | JOINT_MOTOR | JOINT_SPRING
+      : 0;
+  }
+
+  // ------------------------------------------------------------ internals
+
+  /** Validates a joint descriptor and converts world anchors to body frames. */
+  private jointInit(descriptor: JointDescriptor2): JointInit2 {
+    if (!JOINT_TYPES.has(descriptor.type)) {
+      throw new ValidationError("type", `unknown joint type "${String(descriptor.type)}"`);
+    }
+    if (descriptor.type === "mouse") {
+      const row = this.requireBody(descriptor.body);
+      const target = toVector2(descriptor.target, "target");
+      const maxForce = requireFinite(descriptor.maxForce, "maxForce");
+      if (maxForce < 0) throw new ValidationError("maxForce", "expected a non-negative number");
+      const spring = validateSpring(descriptor.spring ?? MOUSE_SPRING, "spring");
+      if (spring.hertz === 0)
+        throw new ValidationError("spring.hertz", "expected a positive frequency");
+      const anchor = this.toLocal(row, target, SCRATCH2);
+      return {
+        type: JOINT2_MOUSE,
+        flags: 0,
+        bodyA: descriptor.body,
+        bodyB: descriptor.body,
+        localAnchorA: [anchor.x, anchor.y],
+        localAnchorB: [anchor.x, anchor.y],
+        maxMotorForce: maxForce,
+        hertz: spring.hertz,
+        dampingRatio: spring.dampingRatio,
+        target: [target.x, target.y],
+      };
+    }
+    const rowA = this.requireBody(descriptor.bodyA);
+    const rowB = this.requireBody(descriptor.bodyB);
+    if (descriptor.bodyA === descriptor.bodyB) {
+      throw new ValidationError("bodyB", "a joint needs two different bodies");
+    }
+    const bodies = { bodyA: descriptor.bodyA, bodyB: descriptor.bodyB };
+    const currentAngle = relativeAngle2(this.bodies.columns.rotation, rowA, rowB);
+    switch (descriptor.type) {
+      case "distance": {
+        const worldA = toVector2(descriptor.anchorA, "anchorA");
+        const worldB = toVector2(descriptor.anchorB, "anchorB");
+        const length = requireFinite(
+          descriptor.length ?? Math.hypot(worldB.x - worldA.x, worldB.y - worldA.y),
+          "length",
+        );
+        if (length < 0) throw new ValidationError("length", "expected a non-negative number");
+        const a = this.toLocal(rowA, worldA, SCRATCH);
+        const b = this.toLocal(rowB, worldB, SCRATCH2);
+        return {
+          type: JOINT2_DISTANCE,
+          ...bodies,
+          ...jointFeatureValues(descriptor),
+          localAnchorA: [a.x, a.y],
+          localAnchorB: [b.x, b.y],
+          length,
+        };
+      }
+      case "revolute":
+      case "prismatic":
+      case "weld": {
+        const anchor = toVector2(descriptor.anchor, "anchor");
+        const referenceAngle = requireFinite(
+          descriptor.referenceAngle ?? currentAngle,
+          "referenceAngle",
+        );
+        const b = this.toLocal(rowB, anchor, SCRATCH2);
+        const localAnchorB = [b.x, b.y] as const;
+        const a = this.toLocal(rowA, anchor, SCRATCH);
+        const localAnchorA = [a.x, a.y] as const;
+        if (descriptor.type === "weld") {
+          const linear = validateSpring(descriptor.linearSpring ?? RIGID, "linearSpring");
+          const angular = validateSpring(descriptor.angularSpring ?? RIGID, "angularSpring");
+          return {
+            type: JOINT2_WELD,
+            ...bodies,
+            flags: descriptor.collideConnected === true ? JOINT_COLLIDE_CONNECTED : 0,
+            localAnchorA,
+            localAnchorB,
+            referenceAngle,
+            hertz: linear.hertz,
+            dampingRatio: linear.dampingRatio,
+            angularHertz: angular.hertz,
+            angularDampingRatio: angular.dampingRatio,
+          };
+        }
+        if (descriptor.type === "revolute") {
+          return {
+            type: JOINT2_REVOLUTE,
+            ...bodies,
+            ...jointFeatureValues(descriptor),
+            localAnchorA,
+            localAnchorB,
+            referenceAngle,
+          };
+        }
+        const axis = toVector2(descriptor.axis, "axis");
+        const length = axis.length();
+        if (!(length > 1e-9)) throw new ValidationError("axis", "expected a non-zero direction");
+        // Axis in body A's frame: Rᵀ(θA)·axis / |axis|.
+        const r = this.bodies.columns.rotation;
+        const cos = r[rowA * 2]!;
+        const sin = r[rowA * 2 + 1]!;
+        return {
+          type: JOINT2_PRISMATIC,
+          ...bodies,
+          ...jointFeatureValues(descriptor),
+          localAnchorA,
+          localAnchorB,
+          localAxisA: [
+            (cos * axis.x + sin * axis.y) / length,
+            (-sin * axis.x + cos * axis.y) / length,
+          ],
+          referenceAngle,
+        };
+      }
+    }
+  }
+
+  /** World point → body origin frame: Rᵀ(θ)·(p − origin). */
+  private toLocal(row: number, point: Vector2, out: Vector2): Vector2 {
+    const origin = this.bodies.getOrigin(row, ORIGIN_SCRATCH);
+    const r = this.bodies.columns.rotation;
+    const cos = r[row * 2]!;
+    const sin = r[row * 2 + 1]!;
+    const dx = point.x - origin.x;
+    const dy = point.y - origin.y;
+    return out.set(cos * dx + sin * dy, -sin * dx + cos * dy);
+  }
+
+  /** Body origin frame anchor (column `local`, joint `row`) → world point. */
+  private anchorWorld(body: number, local: Float64Array, row: number, out: Vector2): Vector2 {
+    const origin = this.bodies.getOrigin(body, ORIGIN_SCRATCH);
+    const r = this.bodies.columns.rotation;
+    const cos = r[body * 2]!;
+    const sin = r[body * 2 + 1]!;
+    const lx = local[row * 2]!;
+    const ly = local[row * 2 + 1]!;
+    return out.set(origin.x + cos * lx - sin * ly, origin.y + sin * lx + cos * ly);
+  }
+
+  private requireJointType(joint: JointId, type: number, name: string): number {
+    const row = this.requireJoint(joint);
+    if (this.joints.columns.type[row] !== type) {
+      throw new ValidationError("joint", `expected ${name}`);
+    }
+    return row;
   }
 }
 
@@ -378,3 +709,13 @@ const TOTAL_MASS = new MassProperties2();
 const PART_MASS = new MassProperties2();
 const SCRATCH = new Vector2();
 const SCRATCH2 = new Vector2();
+const ORIGIN_SCRATCH = new Vector2();
+const RIGID = Object.freeze({ hertz: 0 });
+const JOINT_TYPES: ReadonlySet<string> = new Set([
+  "distance",
+  "revolute",
+  "prismatic",
+  "weld",
+  "mouse",
+]);
+const MOUSE_SPRING = Object.freeze({ hertz: 5, dampingRatio: 0.7 });

@@ -10,6 +10,13 @@ import {
 } from "@ningy/physics-collision";
 import {
   ContactConstraintStore3,
+  JOINT3_DISTANCE,
+  JOINT3_PRISMATIC,
+  JOINT3_REVOLUTE,
+  JOINT_LIMIT,
+  JOINT_MOTOR,
+  JOINT_SPRING,
+  JointStore3,
   prepareContactConstraints3,
   storeContactImpulses3,
 } from "@ningy/physics-constraints";
@@ -52,7 +59,7 @@ import {
   toQuaternion,
   toVector3,
 } from "./descriptors3.js";
-import { ContactBegan3, ContactEnded3, Collider3, RigidBody3 } from "./components3.js";
+import { ContactBegan3, ContactEnded3, Collider3, Joint3, RigidBody3 } from "./components3.js";
 
 /** World-level configuration accepted by the constructor and `configure`. */
 export interface WorldConfiguration3 extends WorldConfigurationBase {
@@ -75,7 +82,8 @@ export type ContactEvent3 = ContactEventData;
 export class PhysicsWorld3D extends PhysicsWorldBase<
   RigidBodyStore3,
   ColliderStore3,
-  ContactManager3
+  ContactManager3,
+  JointStore3
 > {
   readonly forceFields: ForceField3[] = [];
   private readonly dispatcher: ContactDispatcher3;
@@ -90,8 +98,10 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
         dimension: 3,
         bodies: new RigidBodyStore3(),
         colliders: new ColliderStore3(),
+        joints: new JointStore3(),
         bodyComponent: RigidBody3,
         colliderComponent: Collider3,
+        jointComponent: Joint3,
         createContacts: (colliders, broadPhase) =>
           new ContactManager3(colliders, broadPhase, dispatcher),
         began: ContactBegan3,
@@ -360,6 +370,12 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
   protected onSettingsRefreshed(): void {
     const g = this.world.gravity;
     this.gravity.set(g[0]!, g[1]!, g[2]!);
+  }
+
+  protected jointFeatures(type: number): number {
+    return type === JOINT3_DISTANCE || type === JOINT3_REVOLUTE || type === JOINT3_PRISMATIC
+      ? JOINT_LIMIT | JOINT_MOTOR | JOINT_SPRING
+      : 0;
   }
 }
 
