@@ -28,3 +28,4 @@ export { SeededRandom } from "./random/seeded-random.js";
 export { ContractError, ValidationError, assert, unreachable } from "./assertion/assert.js";
 export type { Disposable } from "./lifecycle/disposable.js";
 export type { NumericTypedArray, TypedArrayConstructor, Mutable } from "./types/typed-array.js";
+export type { Entity } from "./types/entity.js";
