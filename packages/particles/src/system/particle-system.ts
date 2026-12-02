@@ -1,4 +1,4 @@
-import { ComputeDispatch, computeParameters } from "@ningy/physics-compute";
+import { BackendRegistry, ComputeDispatch, computeParameters } from "@ningy/physics-compute";
 import {
   HandleTable,
   SparseIndex,
@@ -15,6 +15,7 @@ import { Configuration, numberParameter, vectorParameter, type Patch } from "@ni
 
 export const particleParameters = {
   computeBackend: computeParameters.computeBackend,
+  simdMode: computeParameters.simdMode,
   gravity: vectorParameter<Vector3>([0, -9.81, 0], {
     description: "Particle gravity",
     unit: "m/s²",
@@ -82,7 +83,10 @@ export class ParticleSystem3D {
   };
   readonly index = new SparseIndex();
   readonly configuration = new Configuration(particleParameters, "system");
-  private readonly compute = new ComputeDispatch();
+  private readonly compute: ComputeDispatch;
+  get backends(): BackendRegistry {
+    return this.compute.registry;
+  }
   private readonly ids = new HandleTable<"particle">();
   private readonly removalListeners = new Set<(value: ParticleId | string) => void>();
   onRemoved(fn: (value: ParticleId | string) => void): () => void {
@@ -93,7 +97,12 @@ export class ParticleSystem3D {
   }
   private stages: readonly ParticleStage[] = [];
   private phase: "idle" | "emitting" | "stepping" | "faulted" = "idle";
-  constructor(options: Patch<typeof particleParameters> = {}, storage: RealColumnOptions = {}) {
+  constructor(
+    options: Patch<typeof particleParameters> = {},
+    storage: RealColumnOptions = {},
+    backends?: BackendRegistry,
+  ) {
+    this.compute = new ComputeDispatch(backends);
     this.data = new RealColumns(columns, storage, [
       "x",
       "y",
@@ -164,6 +173,7 @@ export class ParticleSystem3D {
       format: "ningy-particles",
       version: 1,
       layout: copyStateValue(this.layout),
+      backend: this.compute.capture(),
       handles: copyStateValue(this.ids.snapshot()),
       keys: this.index.keys(),
       columns: this.data.captureState(),
@@ -174,7 +184,11 @@ export class ParticleSystem3D {
       }),
     };
   }
-  static fromSnapshot(input: unknown, loadStage?: ParticleStageLoader): ParticleSystem3D {
+  static fromSnapshot(
+    input: unknown,
+    loadStage?: ParticleStageLoader,
+    backends?: BackendRegistry,
+  ): ParticleSystem3D {
     const s = stateRecord(input);
     if (s.format !== "ningy-particles" || s.version !== 1)
       throw new TypeError("Incompatible particle snapshot");
@@ -183,7 +197,8 @@ export class ParticleSystem3D {
         layout.budgetBytes === undefined
           ? undefined
           : new BufferBudget(typeof layout.budgetBytes === "number" ? layout.budgetBytes : NaN);
-    const p = new ParticleSystem3D({}, { ...layout, ...(budget ? { budget } : {}) });
+    const p = new ParticleSystem3D({}, { ...layout, ...(budget ? { budget } : {}) }, backends);
+    p.compute.load(s.backend);
     p.configuration.restore(s.configuration);
     p.ids.restore(s.handles);
     p.data.loadState(
@@ -282,7 +297,7 @@ export class ParticleSystem3D {
     this.requireIdle();
     positive(dt, "particle step");
     const config = this.configuration.resolve(),
-      backend = this.compute.resolve(config.computeBackend);
+      backend = this.compute.resolve(config.computeBackend, config.simdMode);
     this.phase = "emitting";
     try {
       for (const stage of this.stages) stage.emit?.(this, dt);

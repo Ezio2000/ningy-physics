@@ -1,7 +1,9 @@
+import { computeParameters } from "@ningy/physics-compute";
 import { ccdParameters, collisionParameters } from "@ningy/physics-collision";
 import { advancedSolverParameters } from "@ningy/physics-solver";
 import { stateRecord, copyStateValue, type StateValue } from "@ningy/physics-core";
 import {
+  environmentParameters,
   storageParameters,
   PhysicsWorld2D,
   PhysicsWorld3D,
@@ -50,7 +52,7 @@ export function saveWorld(world: RigidWorld, format: "binary" | "json" = "binary
 }
 export function openWorld(archive: Archive, options: RestoreOptions = {}): RigidWorld {
   let data = typeof archive === "string" ? decodeJson(archive) : decodeBinary(archive);
-  if (options.migrations) data = options.migrations.upgrade(data, 9);
+  if (options.migrations) data = options.migrations.upgrade(data, 10);
   else if (stateRecord(data).version === 1) {
     const s = stateRecord(data);
     if (s.format !== "ningy-physics" || !Array.isArray(s.extensions))
@@ -192,6 +194,27 @@ export function openWorld(archive: Archive, options: RestoreOptions = {}): Rigid
           : {
               ...Object.fromEntries(
                 Object.entries(storageParameters).map(([k, p]) => [k, p.defaultValue]),
+              ),
+              ...stateRecord(s.previousSettings),
+            },
+    });
+  }
+  if (!options.migrations && stateRecord(data).version === 9) {
+    const s = stateRecord(data);
+    if (s.format !== "ningy-physics") throw new TypeError("Invalid v9 world archive");
+    data = copyStateValue({
+      ...s,
+      version: 10,
+      previousSettings:
+        s.previousSettings === null
+          ? null
+          : {
+              worldBounds: null,
+              ...Object.fromEntries(
+                Object.entries({ ...environmentParameters, ...computeParameters }).map(([k, p]) => [
+                  k,
+                  p.defaultValue,
+                ]),
               ),
               ...stateRecord(s.previousSettings),
             },

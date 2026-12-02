@@ -11,6 +11,7 @@ export type WorldContactSolver<Bodies> = (
 
 /** Per-world executable strategies. Both ordinary contacts and CCD impacts use the selected solver. */
 export interface WorldAlgorithms<Bodies> {
+  readonly backends?: import("@ningy/physics-compute").BackendRegistry;
   readonly constraintRegistry?: import("@ningy/physics-constraints").ConstraintRegistry;
   readonly dispatch?: import("@ningy/physics-collision").CollisionDispatch;
   readonly collisionHooks?: import("@ningy/physics-collision").CollisionHooks;

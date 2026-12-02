@@ -79,6 +79,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
       algorithms.fieldRegistry,
       algorithms.integrator,
       algorithms.constraintRegistry,
+      algorithms.backends,
     );
     this.bodies = context.bodies;
     const columns = context.memory.columns(context.memory.settings.initialConstraintCapacity);

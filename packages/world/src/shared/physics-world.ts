@@ -1,3 +1,4 @@
+import { UnitSystem } from "@ningy/physics-config";
 import type { RealArray } from "@ningy/physics-core";
 import {
   ForceFields,
@@ -14,7 +15,9 @@ import { Vector3, rotateVector, Transform3D, checkVector } from "@ningy/physics-
 import {
   ComputeDispatch,
   type PositionBackend,
-  type WorkerPool,
+  WorkerPool,
+  type WorkerFactory,
+  BackendRegistry,
   type ConstraintSchedule,
 } from "@ningy/physics-compute";
 import {
@@ -247,7 +250,72 @@ export abstract class PhysicsWorld<
   private elapsed = 0;
   private ticks = 0;
   private previousDt = 0;
-  private readonly compute = new ComputeDispatch();
+  private readonly compute: ComputeDispatch;
+  private readonly ownedPools = new WeakSet<WorkerPool>();
+  get backends(): BackendRegistry {
+    return this.compute.registry;
+  }
+  private unitCache: UnitSystem | undefined;
+  get units(): UnitSystem {
+    const s = this.effectiveSettings,
+      u = this.unitCache;
+    if (!u || s.lengthScale !== u.length || s.massScale !== u.mass || s.timeUnitScale !== u.time)
+      this.unitCache = new UnitSystem(s.lengthScale, s.massScale, s.timeUnitScale);
+    return this.unitCache!;
+  }
+  advanceHostTime(hostTime: number): AdvanceResult {
+    return this.advance(hostTime * this.units.time);
+  }
+  getOutsideBounds(): BodyId[] {
+    const bounds = this.effectiveSettings.worldBounds;
+    if (!bounds) return [];
+    const f = this.bodies.data.fields,
+      ids: BodyId[] = [];
+    for (let i = 0; i < this.bodyCount; i++)
+      if (
+        f.x[i]! < bounds.min[0]! ||
+        f.x[i]! > bounds.max[0]! ||
+        f.y[i]! < bounds.min[1]! ||
+        f.y[i]! > bounds.max[1]! ||
+        (f.z && (f.z[i]! < bounds.min[2]! || f.z[i]! > bounds.max[2]!))
+      )
+        ids.push(this.bodyAt(this.bodies.index.keyAt(i)));
+    return ids;
+  }
+  private confineCenters(bounds: import("./environment.js").WorldBounds<V>): void {
+    const f = this.bodies.data.fields,
+      positions = [f.x, f.y, f.z],
+      velocities = [f.vx, f.vy, f.vz];
+    for (let k = 0; k < this.dimension; k++) {
+      const p = positions[k]!,
+        v = velocities[k]!,
+        lo = bounds.min[k]!,
+        hi = bounds.max[k]!;
+      for (let i = 0; i < this.bodyCount; i++) {
+        if (!f.invMass[i]) continue;
+        if (p[i]! < lo) {
+          p[i] = lo;
+          v[i] = Math.max(0, v[i]!);
+        } else if (p[i]! > hi) {
+          p[i] = hi;
+          v[i] = Math.min(0, v[i]!);
+        }
+      }
+    }
+  }
+  get frequency(): number {
+    return 1 / this.effectiveSettings.timeStep;
+  }
+  createWorkerPool(factory: WorkerFactory): WorkerPool {
+    const s = this.effectiveSettings,
+      pool = new WorkerPool(factory, {
+        workerCount: s.workerCount,
+        batchSize: s.batchSize,
+        parallelThreshold: s.parallelThreshold,
+      });
+    this.ownedPools.add(pool);
+    return pool;
+  }
   private readonly islands = new IslandGraph();
   private topologyDirty = true;
   private previousSettings: WorldSettings<V> | undefined;
@@ -343,7 +411,9 @@ export abstract class PhysicsWorld<
     fieldRegistry?: ForceFieldRegistry,
     integrator?: MotionIntegrator,
     constraintRegistry?: ConstraintRegistry,
+    backends?: BackendRegistry,
   ) {
+    this.compute = new ComputeDispatch(backends);
     this.bodyGroups = new BodyGroups(
       (key, settings) => {
         this.bodies.configure(this.bodies.row(key), settings);
@@ -1051,13 +1121,14 @@ export abstract class PhysicsWorld<
     this.sync();
     return {
       format: "ningy-physics",
-      version: 9,
+      version: 10,
       storage: this.memory.settings,
       bodyGroups: this.bodyGroups.capture(),
       ...(this.materialMass.size ? { materialMass: [...this.materialMass] } : {}),
       motionQualities: this.motionQualities.capture(),
       predictions: this.predictionCount,
       ...(this.eventQueue ? { events: this.eventQueue.capture() } : {}),
+      backend: this.compute.capture(),
       trajectory: this.trajectory.capture(),
       dimension: this.dimension,
       ecs: this.entities.snapshot(),
@@ -1100,6 +1171,7 @@ export abstract class PhysicsWorld<
       saved.previousSettings === null
         ? undefined
         : this.configuration.decodeSettings(saved.previousSettings);
+    this.compute.load(saved.backend);
     this.elapsed = s.elapsed;
     this.ticks = s.ticks;
     this.accumulator = s.remainder;
@@ -1205,7 +1277,7 @@ export abstract class PhysicsWorld<
     let backend: PositionBackend;
     try {
       this.trajectory.check(settings.integrator);
-      backend = this.compute.resolve(settings.computeBackend);
+      backend = this.compute.resolve(settings.computeBackend, settings.simdMode);
     } catch (error) {
       this.configuration.endStep();
       throw error;
@@ -1231,7 +1303,7 @@ export abstract class PhysicsWorld<
     }
   }
   /** The fixed-step pipeline is shared with step(). Only independent motion and distance rows cross worker barriers. */
-  async stepAsync(pool: WorkerPool, schedule: ConstraintSchedule = "islands"): Promise<void> {
+  async stepAsync(pool: WorkerPool, schedule?: ConstraintSchedule): Promise<void> {
     this.requireIdle();
     this.schedule.validate();
     this.timer?.begin();
@@ -1244,6 +1316,19 @@ export abstract class PhysicsWorld<
       throw error;
     }
     try {
+      if (this.ownedPools.has(pool)) {
+        const p = pool.configuration.resolve();
+        if (
+          p.workerCount !== settings.workerCount ||
+          p.batchSize !== settings.batchSize ||
+          p.parallelThreshold !== settings.parallelThreshold
+        )
+          pool.configuration.update({
+            workerCount: settings.workerCount,
+            batchSize: settings.batchSize,
+            parallelThreshold: settings.parallelThreshold,
+          });
+      }
       for (const job of this.tick(settings)) {
         this.phase = "worker";
         const f = this.bodies.data.fields,
@@ -1260,7 +1345,7 @@ export abstract class PhysicsWorld<
             job.dt,
             job.iterations,
             pool,
-            schedule,
+            schedule ?? settings.islandSchedulingStrategy,
           );
         this.phase = "stepping";
       }
@@ -1354,7 +1439,7 @@ export abstract class PhysicsWorld<
         if (i % temporal === 0 || (i + 1) % temporal === 0) {
           if (!settings.contactPersistence) this.contacts.invalidate();
           this.contacts.begin();
-          this.colliders.detect(this.collect);
+          this.colliders.detect(this.collect, settings.determinismMode === "ordered");
           this.contacts.end();
           this.measurements.manifoldBuilds++;
         } else {
@@ -1382,6 +1467,8 @@ export abstract class PhysicsWorld<
           this.solve(this.contacts, solverSettings, this.previousDt ? dt / this.previousDt : 1, dt),
         );
         this.bodies.enforceMotion();
+        if (settings.boundsPolicy === "clamp" && settings.worldBounds)
+          this.confineCenters(settings.worldBounds);
         this.previousDt = dt;
         if (this.jointCount !== jointCount) this.rebuildIslands();
         this.dispatch("after-substep", dt);
@@ -1404,6 +1491,7 @@ export abstract class PhysicsWorld<
             this.eventBody,
             this.getBodyIds().filter((id) => this.isBodySleeping(id)),
             trackedJoints?.filter((id) => !this.jointHandles.has(id)) ?? [],
+            this.getOutsideBounds(),
           );
       }
       this.dispatch("synchronization", settings.timeStep);
@@ -1429,6 +1517,12 @@ export abstract class PhysicsWorld<
     nonnegative(seconds, "frame delta");
     const settings = this.configuration.resolve(),
       accepted = Math.min(seconds, settings.maxFrameDelta);
+    if (settings.simulationMode === "manual")
+      return {
+        steps: 0,
+        alpha: Math.max(0, Math.min(1, this.accumulator / settings.timeStep)),
+        droppedTime: 0,
+      };
     this.accumulator += accepted * settings.timeScale;
     let droppedTime = (seconds - accepted) * settings.timeScale,
       steps = 0;

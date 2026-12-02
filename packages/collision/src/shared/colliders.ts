@@ -653,7 +653,14 @@ export abstract class ColliderStore {
     }
   }
   /** Finite intervals are sorted by their left endpoint. Half-spaces stay outside the sort. */
-  detect(visit: ContactVisitor): void {
+  private readonly orderedPairs: {
+    a: number;
+    b: number;
+    lo: number;
+    hi: number;
+    plane: boolean;
+  }[] = [];
+  detect(visit: ContactVisitor, ordered = false): void {
     const f = this.data.fields;
     if (this.isDirty) {
       this.finite.length = 0;
@@ -663,15 +670,37 @@ export abstract class ColliderStore {
       this.isDirty = false;
     }
     this.candidateCount = 0;
+    const order = this.orderedPairs;
+    let count = 0;
+    const pair = (a: number, b: number, plane: boolean) => {
+      if (!ordered) {
+        this.test(a, b, plane, visit);
+        return;
+      }
+      const ka = this.index.keyAt(a),
+        kb = this.index.keyAt(b),
+        p = order[count] ?? (order[count] = { a, b, lo: 0, hi: 0, plane });
+      p.a = a;
+      p.b = b;
+      p.lo = Math.min(ka, kb);
+      p.hi = Math.max(ka, kb);
+      p.plane = plane;
+      count++;
+    };
     this.policy.active.pairs(
       this.policy.bounds({ ...f, motion: this.motions }, this.index.size),
       this.finite,
       (a, b) => {
-        if (this.index.keyAt(a) < this.index.keyAt(b)) this.test(a, b, false, visit);
-        else this.test(b, a, false, visit);
+        if (this.index.keyAt(a) < this.index.keyAt(b)) pair(a, b, false);
+        else pair(b, a, false);
       },
     );
-    for (const a of this.finite) for (const b of this.planes) this.test(a, b, true, visit);
+    for (const a of this.finite) for (const b of this.planes) pair(a, b, true);
+    if (ordered) {
+      order.length = count;
+      order.sort((a, b) => a.lo - b.lo || a.hi - b.hi);
+      for (const p of order) this.test(p.a, p.b, p.plane, visit);
+    }
   }
   protected abstract roundPair(f: ProxyFields, a: number, b: number, out: ContactGeometry): boolean;
   private test(a: number, b: number, plane: boolean, visit: ContactVisitor): void {

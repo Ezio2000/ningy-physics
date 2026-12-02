@@ -30,7 +30,10 @@ export type PhysicsEvent = (
       readonly b: EventIdentity;
       readonly normalImpulse: number;
     }
-  | { readonly kind: "body-sleep" | "body-wake"; readonly body: EventIdentity }
+  | {
+      readonly kind: "body-sleep" | "body-wake" | "bounds-enter" | "bounds-exit";
+      readonly body: EventIdentity;
+    }
   | { readonly kind: "joint-break"; readonly joint: EventIdentity }
 ) & { readonly tick: number; readonly substep: number };
 const idKey = (id: EventIdentity) => id.index + "/" + id.generation;
@@ -51,6 +54,7 @@ export interface WorldEventStream {
 }
 export class WorldEvents implements WorldEventStream {
   private pairs = new Map<string, Pair>();
+  private outside = new Map<string, EventIdentity>();
   private slept = new Map<string, EventIdentity>();
   private seen = new Set<string>();
   private pending: PhysicsEvent[] = [];
@@ -81,6 +85,7 @@ export class WorldEvents implements WorldEventStream {
     resolve: (key: number) => EventIdentity,
     sleeping: readonly EventIdentity[],
     broken: readonly EventIdentity[],
+    outside: readonly EventIdentity[] = [],
   ): void {
     this.substep = substep;
     const next = new Map<string, Pair>(),
@@ -117,11 +122,20 @@ export class WorldEvents implements WorldEventStream {
     for (const [k, body] of this.slept)
       if (!sleep.has(k)) this.pending.push({ kind: "body-wake", body, tick: this.tick, substep });
     this.slept = sleep;
+    const beyond = new Map(outside.map((id) => [idKey(id), id]));
+    for (const [k, body] of beyond)
+      if (!this.outside.has(k))
+        this.pending.push({ kind: "bounds-exit", body, tick: this.tick, substep });
+    for (const [k, body] of this.outside)
+      if (!beyond.has(k))
+        this.pending.push({ kind: "bounds-enter", body, tick: this.tick, substep });
+    this.outside = beyond;
     for (const joint of broken)
       this.pending.push({ kind: "joint-break", joint, tick: this.tick, substep });
   }
   forgetBody(body: EventIdentity): void {
     this.slept.delete(idKey(body));
+    this.outside.delete(idKey(body));
   }
   private emit(kind: ContactKind, p: Pair): void {
     this.pending.push({
@@ -138,7 +152,11 @@ export class WorldEvents implements WorldEventStream {
     if (this.latest.length) for (const fn of [...this.listeners]) fn(this.latest);
   }
   capture(): StateValue {
-    return copyStateValue({ pairs: [...this.pairs.values()], sleeping: [...this.slept.values()] });
+    return copyStateValue({
+      pairs: [...this.pairs.values()],
+      sleeping: [...this.slept.values()],
+      outside: [...this.outside.values()],
+    });
   }
   restore(value: unknown): void {
     const s = stateRecord(value);
@@ -158,6 +176,10 @@ export class WorldEvents implements WorldEventStream {
         key = pairKey(pair);
       if (this.pairs.has(key)) throw new RangeError("Duplicate event pair");
       this.pairs.set(key, pair);
+    }
+    for (const raw of stateArray(s.outside ?? [])) {
+      const id = identity(raw);
+      this.outside.set(idKey(id), id);
     }
     for (const raw of stateArray(s.sleeping)) {
       const id = identity(raw);

@@ -25,6 +25,7 @@
     "@ningy/physics-world": "workspace:*",
     "@ningy/physics-config": "workspace:*",
     "@ningy/physics-solver": "workspace:*",
-    "@ningy/physics-collision": "workspace:*"
+    "@ningy/physics-collision": "workspace:*",
+    "@ningy/physics-compute": "workspace:*"
   }
 }

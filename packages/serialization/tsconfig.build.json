@@ -21,6 +21,9 @@
     },
     {
       "path": "../collision/tsconfig.build.json"
+    },
+    {
+      "path": "../compute/tsconfig.build.json"
     }
   ]
 }

@@ -47,6 +47,18 @@ const groups: Record<string, readonly Key[]> = {
   世界: [
     "integrator",
     "computeBackend",
+    "simdMode",
+    "workerCount",
+    "batchSize",
+    "parallelThreshold",
+    "islandSchedulingStrategy",
+    "simulationMode",
+    "determinismMode",
+    "worldBounds",
+    "boundsPolicy",
+    "lengthScale",
+    "massScale",
+    "timeUnitScale",
     "gravity",
     "timeStep",
     "substeps",
@@ -176,7 +188,19 @@ const names: Record<Key, string> = {
   shockFactor: "支撑逆质量比例",
   frictionModel: "摩擦模型",
   restitutionModel: "恢复模型",
+  simdMode: "SIMD 选择",
+  workerCount: "工作线程数",
+  batchSize: "批大小",
+  parallelThreshold: "并行启动阈值",
+  islandSchedulingStrategy: "并行调度",
   computeBackend: "计算后端",
+  simulationMode: "时钟模式",
+  determinismMode: "确定性顺序",
+  worldBounds: "世界边界",
+  boundsPolicy: "越界处理",
+  lengthScale: "宿主长度单位",
+  massScale: "宿主质量单位",
+  timeUnitScale: "宿主时间单位",
   gravity: "重力",
   timeStep: "固定步长",
   substeps: "子步数",
@@ -357,6 +381,13 @@ function renderControls() {
         select.value = String(value);
         select.onchange = () => submit(select.value);
         inputs.append(select);
+      } else if (key === "worldBounds") {
+        const input = document.createElement("input");
+        input.id = label.htmlFor;
+        input.value = JSON.stringify(value);
+        input.setAttribute("aria-label", "世界边界 JSON");
+        input.onchange = () => action(() => update(key, JSON.parse(input.value)));
+        inputs.append(input);
       } else if (Array.isArray(value)) {
         value.forEach((v, index) => {
           const input = document.createElement("input");

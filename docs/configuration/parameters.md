@@ -19,3 +19,9 @@ World 的 memory 配置控制实体、刚体、碰撞代理、接触和约束的
 ## 刚体分组与运动限制
 
 createBodyGroup 创建具名组，刚体定义的 group 选择所属组。configureBodyGroup 会更新继承该值的现有刚体，configureBody 设置对象覆盖，resetBodyParameters 清除覆盖。逐轴线性及角锁使用 AxisLock 的 X、Y、Z 位；速度上限、休眠阈值与延迟、接触和关节速度行的迭代预算均可按组或对象设置。锁定轴在有效质量计算中提供约束反力。尺度和速度属于世界坐标。
+
+## 世界时钟与执行策略
+
+构造时可用 frequency 指定每秒物理步数。manual 模式只接受显式 step；realtime 模式由 advance 累积时间。物理状态采用 SI 单位，world.units 根据 lengthScale、massScale、timeUnitScale 换算宿主数值，advanceHostTime 直接接受宿主时间。worldBounds 约束质心范围，report 可读取出界实体与进出事件，clamp 会将动态质心限制在边界并去除朝外的速度。ordered 模式按实体对的稳定顺序将接触交给求解器。
+
+可在 compute 作用域选择自动、标量或必需 SIMD、线程数、批大小、并行阈值及岛或着色调度。createWorkerPool 创建的池跟随该世界的设置。BackendRegistry 可注册独立命名并版本化的位置内核；可变算法状态随世界或粒子存档恢复。

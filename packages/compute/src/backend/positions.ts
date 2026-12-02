@@ -1,14 +1,30 @@
 import type { RealArray } from "@ningy/physics-core";
-import { integer, finite } from "@ningy/physics-core";
+import { integer, finite, type StateValue } from "@ningy/physics-core";
 import { alignUp } from "@ningy/physics-memory";
 import { enumParameter, numberParameter } from "@ningy/physics-config";
 import { scalarModule, simdModule } from "./wasm/modules.js";
+import { BackendRegistry, type RegisteredBackend, type RegisteredBackendName } from "./registry.js";
+const builtinSelection = enumParameter(
+  ["javascript", "wasm", "wasm-simd", "auto"] as const,
+  "javascript",
+  { description: "Linear position backend", updatePolicy: "next-step" },
+);
+export type SimdMode = "auto" | "scalar" | "required";
 export const computeParameters = {
-  computeBackend: enumParameter(
-    ["javascript", "wasm", "wasm-simd", "auto"] as const,
-    "javascript",
-    { description: "Linear position backend", updatePolicy: "next-step" },
-  ),
+  computeBackend: {
+    ...builtinSelection,
+    parse(raw: unknown): BackendSelection {
+      if (typeof raw === "string" && /^custom\/[a-z][\w.-]*$/i.test(raw))
+        return raw as RegisteredBackendName;
+      return builtinSelection.parse(raw);
+    },
+  },
+  simdMode: enumParameter(["auto", "scalar", "required"] as const, "auto", {
+    description: "SIMD selection for automatically chosen backends",
+  }),
+  islandSchedulingStrategy: enumParameter(["islands", "colors"] as const, "islands", {
+    description: "Parallel constraint scheduling",
+  }),
   workerCount: numberParameter(2, 1, 64, { description: "Parallel worker count" }, "integer"),
   batchSize: numberParameter(
     1024,
@@ -26,7 +42,7 @@ export const computeParameters = {
   ),
 };
 export type BackendKind = "javascript" | "wasm" | "wasm-simd";
-export type BackendSelection = BackendKind | "auto";
+export type BackendSelection = BackendKind | "auto" | RegisteredBackendName;
 export interface PositionColumns {
   readonly x: RealArray;
   readonly y: RealArray;
@@ -36,7 +52,7 @@ export interface PositionColumns {
   readonly vz?: RealArray;
 }
 export interface PositionBackend {
-  readonly kind: BackendKind;
+  readonly kind: BackendKind | RegisteredBackendName;
   /** Advance validated dense rows. Mobility is zero for immovable rows and sleep is nonzero for sleeping rows. */
   advance(
     p: PositionColumns,
@@ -161,12 +177,21 @@ class WasmPositions implements PositionBackend {
     packed.store(buffer, p);
   }
 }
-export function createPositionBackend(selection: BackendSelection = "javascript"): PositionBackend {
+export function createPositionBackend(
+  selection: BackendSelection = "javascript",
+  registry?: BackendRegistry,
+  simd: SimdMode = "auto",
+): PositionBackend {
+  if (selection.startsWith("custom/")) {
+    if (!registry) throw new Error("Missing registered compute backend " + selection);
+    return registry.create(selection as RegisteredBackendName);
+  }
+  if (selection === "auto" && simd === "required") selection = "wasm-simd";
   if (selection === "javascript") return javascriptBackend;
   const capabilities = computeCapabilities(),
     kind =
       selection === "auto"
-        ? capabilities.simd
+        ? capabilities.simd && simd !== "scalar"
           ? "wasm-simd"
           : capabilities.wasm
             ? "wasm"
@@ -179,11 +204,25 @@ export function createPositionBackend(selection: BackendSelection = "javascript"
 }
 /** Preserve backend instances and their staging memory across fixed ticks. */
 export class ComputeDispatch {
+  private simd: SimdMode = "auto";
+  constructor(readonly registry = new BackendRegistry()) {}
+  capture(): StateValue {
+    return this.current.kind.startsWith("custom/")
+      ? this.registry.capture(this.current as RegisteredBackend)
+      : null;
+  }
+  load(raw: unknown): void {
+    if (raw === null || raw === undefined) return;
+    const b = this.registry.restore(raw);
+    this.current = b;
+    this.selection = b.kind;
+  }
   private selection: BackendSelection = "javascript";
   private current: PositionBackend = javascriptBackend;
-  resolve(next: BackendSelection): PositionBackend {
-    if (next !== this.selection) {
-      const backend = createPositionBackend(next);
+  resolve(next: BackendSelection, simd: SimdMode = "auto"): PositionBackend {
+    if (next !== this.selection || (next === "auto" && this.simd !== simd)) {
+      const backend = createPositionBackend(next, this.registry, simd);
+      this.simd = simd;
       this.current = backend;
       this.selection = next;
     }

@@ -70,13 +70,14 @@ function solverMetrics(input: unknown): SolverMetrics {
 }
 export interface RigidWorldSnapshot {
   readonly format: "ningy-physics";
-  readonly version: 9;
+  readonly version: 10;
   readonly bodyGroups?: StateValue;
   readonly materialMass?: readonly (readonly [number, number])[];
   readonly storage?: import("./storage.js").WorldStorageSettings;
   readonly motionQualities: StateValue;
   readonly predictions: number;
   readonly events?: StateValue;
+  readonly backend?: StateValue;
   readonly trajectory: StateValue;
   readonly dimension: 2 | 3;
   readonly ecs: WorldSnapshot;
@@ -116,7 +117,7 @@ export function rigidContext<
   restart = false,
 ) {
   const raw = input === undefined ? undefined : stateRecord(input);
-  if (raw && (raw.format !== "ningy-physics" || raw.version !== 9 || raw.dimension !== dimension))
+  if (raw && (raw.format !== "ningy-physics" || raw.version !== 10 || raw.dimension !== dimension))
     throw new TypeError("Incompatible rigid-world snapshot");
   const configuration = new WorldConfiguration(gravity, options);
   if (raw) configuration.loadRuntime(raw.configuration);

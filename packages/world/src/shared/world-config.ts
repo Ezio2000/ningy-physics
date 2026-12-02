@@ -1,3 +1,6 @@
+import { environmentParameters, boundsParameter, type WorldBounds } from "./environment.js";
+import { bodyParameters } from "@ningy/physics-dynamics";
+import { materialParameters, motionParameters } from "@ningy/physics-collision";
 import { storageParameters, type WorldStorageSettings } from "./storage.js";
 import { integratorParameters } from "@ningy/physics-dynamics";
 import { standardScopes } from "./configuration-layers.js";
@@ -28,9 +31,10 @@ import { collisionParameters, ccdParameters } from "@ningy/physics-collision";
 
 const stepParameters = {
   ...integratorParameters,
+  ...environmentParameters,
   ...storageParameters,
   ...ccdParameters,
-  computeBackend: computeParameters.computeBackend,
+  ...computeParameters,
   ...sleepParameters,
   jointIterations: numberParameter(
     8,
@@ -62,12 +66,19 @@ const stepParameters = {
 const collisionSchema = { ...collisionParameters, ...ccdParameters };
 export type SystemParameters = {
   solver: SolverSettings;
+  compute: Values<typeof computeParameters>;
   collision: Values<typeof collisionSchema>;
 };
 type WorldSchema<V extends readonly number[]> = typeof stepParameters &
   typeof collisionParameters &
-  typeof solverParameters & { gravity: Parameter<V> };
+  typeof solverParameters & {
+    gravity: Parameter<V>;
+    worldBounds: Parameter<WorldBounds<V> | null>;
+  };
 export type WorldOptions<V extends readonly number[]> = Partial<Values<typeof stepParameters>> & {
+  readonly worldBounds?: WorldBounds<V> | null;
+  readonly frequency?: number;
+  readonly compute?: Partial<Values<typeof computeParameters>>;
   readonly memory?: Partial<WorldStorageSettings>;
   readonly gravity?: V;
   readonly solver?: Partial<SolverSettings>;
@@ -102,9 +113,21 @@ export class WorldConfiguration<V extends readonly number[]> {
   }
   private chosen: string = "default";
   private requestedCache:
-    { solver: WorldSettings<V>; collision: WorldSettings<V>; value: WorldSettings<V> } | undefined;
+    | {
+        solver: WorldSettings<V>;
+        collision: WorldSettings<V>;
+        compute: WorldSettings<V>;
+        value: WorldSettings<V>;
+      }
+    | undefined;
   private appliedCache:
-    { solver: WorldSettings<V>; collision: WorldSettings<V>; value: WorldSettings<V> } | undefined;
+    | {
+        solver: WorldSettings<V>;
+        collision: WorldSettings<V>;
+        compute: WorldSettings<V>;
+        value: WorldSettings<V>;
+      }
+    | undefined;
   constructor(
     private readonly defaultGravity: V,
     options: WorldOptions<V> = {},
@@ -113,9 +136,18 @@ export class WorldConfiguration<V extends readonly number[]> {
       ...stepParameters,
       ...solverParameters,
       ...collisionParameters,
+      worldBounds: boundsParameter<V>(defaultGravity.length),
       gravity: vectorParameter(defaultGravity, { description: "World gravity", unit: "m/s²" }),
     };
-    this.registry.register("world", { ...stepParameters, gravity: this.schema.gravity }, ["world"]);
+    this.registry.register(
+      "world",
+      { ...stepParameters, gravity: this.schema.gravity, worldBounds: this.schema.worldBounds },
+      ["world"],
+    );
+    this.registry.register("body", bodyParameters, ["body"]);
+    this.registry.register("motion", motionParameters, ["body"]);
+    this.registry.register("material", materialParameters, ["material", "collider"]);
+    this.registry.register("compute", computeParameters, ["world", "compute-backend"]);
     this.registry.register("solver", solverParameters, ["world", "system", "island"]);
     this.registry.register("collision", collisionParameters, ["world", "system", "collider"]);
     this.parameters = new ConfigurationStore(this.schema);
@@ -153,6 +185,7 @@ export class WorldConfiguration<V extends readonly number[]> {
     preset("soft-body", { substeps: 4, jointIterations: 12 });
     preset("fluid", { timeStep: 1 / 120, substeps: 2 });
     preset("deterministic", {
+      determinismMode: "ordered",
       computeBackend: "javascript",
       solverStrategy: "pgs",
       broadPhaseStrategy: "sweep-and-prune",
@@ -176,16 +209,24 @@ export class WorldConfiguration<V extends readonly number[]> {
       collision = applied
         ? this.parameters.applied("collision")
         : this.parameters.requested("collision"),
+      compute = applied ? this.parameters.applied("compute") : this.parameters.requested("compute"),
       cache = applied ? this.appliedCache : this.requestedCache;
-    if (cache?.solver === solver && cache.collision === collision) return cache.value;
+    if (cache?.solver === solver && cache.collision === collision && cache.compute === compute)
+      return cache.value;
     const value = Object.freeze({
       ...solver,
       ...(applied ? this.physicalStorage : {}),
       ...Object.fromEntries(
+        (Object.keys(computeParameters) as (keyof typeof computeParameters)[]).map((k) => [
+          k,
+          compute[k],
+        ]),
+      ),
+      ...Object.fromEntries(
         Object.keys(collisionSchema).map((k) => [k, collision[k as keyof WorldSettings<V>]]),
       ),
     }) as WorldSettings<V>;
-    const entry = { solver, collision, value };
+    const entry = { solver, collision, compute, value };
     if (applied) this.appliedCache = entry;
     else this.requestedCache = entry;
     return value;
@@ -204,19 +245,33 @@ export class WorldConfiguration<V extends readonly number[]> {
     this.parameters.endStep();
   }
   update(options: WorldOptions<V>): void {
-    const { solver, collision, memory, ...world } = options;
+    const { solver, collision, memory, compute, frequency, ...world } = options;
+    if (frequency !== undefined) {
+      if (world.timeStep !== undefined) throw new RangeError("Specify frequency or timeStep");
+      if (!Number.isFinite(frequency) || frequency <= 0)
+        throw new RangeError("Invalid simulation frequency");
+      world.timeStep = 1 / frequency;
+    }
+    if (compute)
+      for (const k of Object.keys(compute))
+        if (!hasOwnKey(computeParameters, k))
+          throw new RangeError("Unknown compute parameter " + k);
     if (memory)
       for (const k of Object.keys(memory))
         if (!hasOwnKey(storageParameters, k)) throw new RangeError("Unknown memory parameter " + k);
     for (const key of Object.keys(world))
-      if (key !== "gravity" && !hasOwnKey(stepParameters, key))
+      if (key !== "gravity" && key !== "worldBounds" && !hasOwnKey(stepParameters, key))
         throw new Error("Unknown world parameter " + key);
     if (solver !== undefined) this.checkSystem("solver", solver);
     if (collision !== undefined) this.checkSystem("collision", collision);
-    if (Object.keys(world).length || solver || collision || memory)
-      this.parameters.update("world", { ...world, ...memory, ...solver, ...collision } as Patch<
-        WorldSchema<V>
-      >);
+    if (Object.keys(world).length || solver || collision || memory || compute)
+      this.parameters.update("world", {
+        ...world,
+        ...memory,
+        ...compute,
+        ...solver,
+        ...collision,
+      } as Patch<WorldSchema<V>>);
   }
   configureSystem<K extends keyof SystemParameters>(
     system: K,
@@ -232,7 +287,9 @@ export class WorldConfiguration<V extends readonly number[]> {
           ? solverParameters
           : system === "collision"
             ? collisionSchema
-            : undefined;
+            : system === "compute"
+              ? computeParameters
+              : undefined;
     if (!schema) throw new RangeError("Unknown configurable system");
     for (const k of Object.keys(s))
       if (!hasOwnKey(schema, k)) throw new RangeError("Unknown " + system + " parameter " + k);
@@ -289,6 +346,7 @@ export class WorldConfiguration<V extends readonly number[]> {
       world: layer("world", "world"),
       solver: layer("solver", "system"),
       collision: layer("collision", "system"),
+      compute: layer("compute", "system"),
       presetName: this.chosen,
       presets: this.presets.snapshot(),
       scopes: stateArray(stateRecord(this.parameters.snapshot()).scopes)
@@ -306,7 +364,7 @@ export class WorldConfiguration<V extends readonly number[]> {
       if (l.version !== 1 || l.scope !== scope)
         throw new RangeError("Invalid configuration layer " + id);
       const raw = stateRecord(l.overrides);
-      if (id === "solver" || id === "collision") this.checkSystem(id, raw);
+      if (id === "solver" || id === "collision" || id === "compute") this.checkSystem(id, raw);
       return raw;
     };
     const edits: Record<string, Record<string, unknown>> = {
@@ -315,6 +373,7 @@ export class WorldConfiguration<V extends readonly number[]> {
       world: layer("world", "world"),
       solver: layer("solver", "system"),
       collision: s.version === 2 ? layer("collision", "system") : {},
+      compute: s.compute === undefined ? {} : layer("compute", "system"),
     };
     const library = this.library(s.presets),
       chosen = this.label(library, s.presetName, edits.preset!);
@@ -351,6 +410,15 @@ export class WorldConfiguration<V extends readonly number[]> {
       throw new TypeError("Incompatible parameter runtime");
     const saved = stateRecord(s.store),
       scopes = stateArray(saved.scopes).map((x) => stateRecord(x));
+    if (!scopes.some((n) => n.id === "compute"))
+      scopes.push({
+        id: "compute",
+        level: "system",
+        domain: "compute-backend",
+        parent: "world",
+        requested: {},
+        applied: {},
+      });
     for (const d of standardScopes) {
       const n = scopes.find((n) => n.id === d.id);
       if (
@@ -360,7 +428,7 @@ export class WorldConfiguration<V extends readonly number[]> {
         n.parent !== ("parent" in d ? d.parent : undefined)
       )
         throw new RangeError("Invalid built-in parameter scope " + d.id);
-      if (d.id === "solver" || d.id === "collision") {
+      if (d.id === "solver" || d.id === "collision" || d.id === "compute") {
         this.checkSystem(d.id, n.requested);
         this.checkSystem(d.id, n.applied);
       }
@@ -371,7 +439,7 @@ export class WorldConfiguration<V extends readonly number[]> {
         s.presetName,
         stateRecord(scopes.find((n) => n.id === "preset")!.requested),
       );
-    this.parameters.restore(saved);
+    this.parameters.restore({ ...saved, scopes });
     this.presets = library;
     this.chosen = chosen;
   }
