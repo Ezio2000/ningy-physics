@@ -33,3 +33,5 @@ createBodyGroup 创建具名组，刚体定义的 group 选择所属组。config
 质量参数目录按维度给出质量、密度、质心和惯量。二维密度单位为 kg/m²，三维为 kg/m³。线性与角向关节驱动分别公开位移、速度、最大力或力矩、刚度与阻尼。调参实验室的刚体和组质量页面可切换质量源、修改质心并恢复继承。
 
 `world.configureIsland(anchor, { sleepDelay: 0.2, wakeImpulseThreshold: 0.1 })` 为动态锚点所在的整个物理岛设置休眠和唤醒规则。拆岛后覆盖随锚点移动。合岛时同一字段按锚点索引从小到大优先，其他字段独立继承。可以用 `getIslandParameters(body)` 查看有效规则，用 `resetIslandParameters(anchor, ...fields)` 取消覆盖。存档保留锚点，删除物体会清除其覆盖。
+
+粒子组的 `lifetime` 为后续创建的粒子指定寿命，单位为秒。默认值 `"unlimited"` 会持续模拟直至主动删除。单个粒子和发射器可覆盖组值。

@@ -12,6 +12,7 @@ import { RealColumns, BufferBudget, type RealColumnOptions } from "@ningy/physic
 import { checkVector, type Vector2 } from "@ningy/physics-math";
 import { Configuration, vectorParameter, type Patch } from "@ningy/physics-config";
 import { ComputeDispatch, type BackendRegistry } from "@ningy/physics-compute";
+import { lifetimeSeconds, type ParticleLifetime } from "./lifetime.js";
 import { particleParameters } from "./particle-system.js";
 export const planarParticleParameters = {
   ...particleParameters,
@@ -39,7 +40,7 @@ export interface PlanarParticleOptions {
   readonly velocity?: Vector2;
   readonly mass?: number;
   readonly radius?: number;
-  readonly lifetime?: number;
+  readonly lifetime?: ParticleLifetime;
   readonly fixed?: boolean;
 }
 export interface PlanarStage {
@@ -96,7 +97,7 @@ export class ParticleSystem2D {
       m = positive(o.mass ?? settings.mass, "mass"),
       r = positive(o.radius ?? settings.radius, "radius"),
       im = o.fixed ? 0 : positive(1 / m, "inverse mass"),
-      life = o.lifetime === undefined ? Infinity : positive(o.lifetime, "lifetime");
+      life = lifetimeSeconds(o.lifetime, settings.lifetime);
     if (
       (o.fixed !== undefined && typeof o.fixed !== "boolean") ||
       (o.fixed && v.some((x) => x !== 0))

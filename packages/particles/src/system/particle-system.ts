@@ -13,7 +13,9 @@ import { RealColumns, BufferBudget, type RealColumnOptions } from "@ningy/physic
 import { checkVector, type Vector3 } from "@ningy/physics-math";
 import { Configuration, numberParameter, vectorParameter, type Patch } from "@ningy/physics-config";
 
+import { particleLifetime, lifetimeSeconds, type ParticleLifetime } from "./lifetime.js";
 export const particleParameters = {
+  lifetime: particleLifetime,
   computeBackend: computeParameters.computeBackend,
   simdMode: computeParameters.simdMode,
   gravity: vectorParameter<Vector3>([0, -9.81, 0], {
@@ -36,7 +38,7 @@ export interface ParticleOptions {
   readonly velocity?: Vector3;
   readonly mass?: number;
   readonly radius?: number;
-  readonly lifetime?: number;
+  readonly lifetime?: ParticleLifetime;
   readonly fixed?: boolean;
 }
 const columns = [
@@ -133,8 +135,7 @@ export class ParticleSystem3D {
     const defaults = this.configuration.resolve(),
       mass = positive(o.mass ?? defaults.mass, "particle mass"),
       radius = positive(o.radius ?? defaults.radius, "particle radius");
-    const lifetime =
-      o.lifetime === undefined ? Infinity : positive(o.lifetime, "particle lifetime");
+    const lifetime = lifetimeSeconds(o.lifetime, defaults.lifetime);
     if (o.fixed !== undefined && typeof o.fixed !== "boolean")
       throw new TypeError("Expected a boolean fixed flag");
     if (o.fixed && v.some((n) => n !== 0)) throw new RangeError("Pinned particles must be at rest");

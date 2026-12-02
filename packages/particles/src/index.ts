@@ -7,3 +7,5 @@ export * from "./system/planar.js";
 export * from "./neighborhood/spatial-hash-2d.js";
 
 export * from "./emitter/planar-emitter.js";
+
+export type { ParticleLifetime } from "./system/lifetime.js";
