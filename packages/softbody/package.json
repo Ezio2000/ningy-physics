@@ -25,6 +25,8 @@
     "@ningy/physics-constraints": "workspace:*",
     "@ningy/physics-solver": "workspace:*",
     "@ningy/physics-math": "workspace:*",
-    "@ningy/physics-core": "workspace:*"
+    "@ningy/physics-core": "workspace:*",
+    "@ningy/physics-config": "workspace:*",
+    "@ningy/physics-geometry": "workspace:*"
   }
 }

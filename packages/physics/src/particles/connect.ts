@@ -6,7 +6,7 @@ import {
   type ParticleStageLoader,
 } from "@ningy/physics-particles";
 import { Fluid3D } from "@ningy/physics-fluid";
-import { SoftMesh } from "@ningy/physics-softbody";
+import { TetrahedralBody, SoftMesh } from "@ningy/physics-softbody";
 import type { PhysicsWorld3D, PhysicsExtension, SavedExtension } from "@ningy/physics-world";
 import { ParticleSurface, type ParticleSurfaceOptions } from "@ningy/physics-solver";
 
@@ -17,6 +17,9 @@ export const restoreParticleStage: ParticleStageLoader = (group, kind, state) =>
       return;
     case "fluid":
       Fluid3D.fromSnapshot(group, state);
+      return;
+    case "tetrahedral":
+      TetrahedralBody.fromSnapshot(group, state);
       return;
     case "soft-mesh":
       SoftMesh.fromSnapshot(group, state);

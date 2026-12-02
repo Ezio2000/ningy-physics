@@ -360,12 +360,18 @@ importers:
 
   packages/softbody:
     dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
       '@ningy/physics-constraints':
         specifier: workspace:*
         version: link:../constraints
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
       '@ningy/physics-math':
         specifier: workspace:*
         version: link:../math
