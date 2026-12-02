@@ -1,3 +1,11 @@
+import {
+  TOI_FAILED,
+  TOI_HIT,
+  TOI_OVERLAPPED,
+  TOI_SEPARATED,
+  type TimeOfImpactOutput,
+} from "../../shared/time-of-impact.js";
+
 /**
  * Distance, penetration and time of impact between convex shapes given as
  * proxies: a set of core points (their convex hull) swept by a radius, as in
@@ -733,20 +741,6 @@ export interface Sweep3 {
   readonly q1: Float64Array;
 }
 
-export const TOI_SEPARATED = 0;
-export const TOI_HIT = 1;
-export const TOI_OVERLAPPED = 2;
-export const TOI_FAILED = 3;
-
-/** Result of {@link timeOfImpact3}. */
-export class TimeOfImpactOutput3 {
-  /** One of TOI_SEPARATED, TOI_HIT, TOI_OVERLAPPED, TOI_FAILED. */
-  state = TOI_SEPARATED;
-  /** Fraction of the step in [0, 1] at which the shapes reach the target separation. */
-  t = 1;
-  iterations = 0;
-}
-
 /** Proxy transform of a sweep at time t into out (7 values). */
 export function sweepTransform3(sweep: Sweep3, t: number, out: Float64Array): void {
   slerp(sweep.q0, sweep.q1, t, out, 3);
@@ -833,7 +827,7 @@ export function timeOfImpact3(
   sweepB: Sweep3,
   target: number,
   tolerance: number,
-  out: TimeOfImpactOutput3,
+  out: TimeOfImpactOutput,
 ): void {
   const radii = proxyA.radius + proxyB.radius;
   const angularA = rotationAngle(sweepA.q0, sweepA.q1) * sweepRadius(proxyA, sweepA);

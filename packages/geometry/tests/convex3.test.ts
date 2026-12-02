@@ -3,6 +3,7 @@ import { Vector3 } from "@ningy/physics-math";
 import {
   ConvexHull3,
   type ConvexProxy3,
+  DistanceOutput2,
   DistanceOutput3,
   MassProperties3,
   NO_HIT,
@@ -10,10 +11,12 @@ import {
   TOI_HIT,
   TOI_OVERLAPPED,
   TOI_SEPARATED,
-  TimeOfImpactOutput3,
+  TimeOfImpactOutput,
   boxMassProperties,
   epaPenetration3,
+  gjkDistance2,
   gjkDistance3,
+  timeOfImpact2,
   timeOfImpact3,
 } from "@ningy/physics-geometry";
 
@@ -212,7 +215,7 @@ describe("time of impact", () => {
       q0: new Float64Array([0, 0, 0, 1]),
       q1: new Float64Array([0, 0, 0, 1]),
     };
-    const out = new TimeOfImpactOutput3();
+    const out = new TimeOfImpactOutput();
     timeOfImpact3(ball, moving, wall, still, 0.005, 1e-4, out);
     expect(out.state).toBe(TOI_HIT);
     // Surface gap 0.005 at x = −0.155: t = (5 − 0.155) / 10.
@@ -247,12 +250,110 @@ describe("time of impact", () => {
       q0: new Float64Array([0, 0, 0, 1]),
       q1: new Float64Array([0, 0, 0, 1]),
     };
-    const out = new TimeOfImpactOutput3();
+    const out = new TimeOfImpactOutput();
     timeOfImpact3(bar, sweep, wall, fixed, 0.005, 1e-4, out);
     expect(out.state).toBe(TOI_HIT);
     // At θ = t·π/2 the corner is at x = 0.05·cos θ + sin θ = 0.85 − 0.005.
     const theta = out.t * (Math.PI / 2);
     const x = 0.05 * Math.cos(theta) + Math.sin(theta);
     expect(x).toBeCloseTo(0.845, 3);
+  });
+});
+
+describe("2D GJK and time of impact", () => {
+  const square = (h: number) => ({
+    points: new Float64Array([-h, -h, h, -h, h, h, -h, h]),
+    count: 4,
+    radius: 0,
+  });
+  const at = (x: number, y: number, angle = 0) =>
+    new Float64Array([x, y, Math.cos(angle), Math.sin(angle)]);
+
+  it("finds distances, corner distances and overlap", () => {
+    const out = new DistanceOutput2();
+    gjkDistance2(square(1), at(0, 0), square(1), at(3, 0.5), out);
+    expect(out.distance).toBeCloseTo(1, 12);
+    gjkDistance2(square(1), at(0, 0), square(1), at(3, 3), out);
+    expect(out.distance).toBeCloseTo(Math.SQRT2, 12);
+    gjkDistance2(square(1), at(0, 0, Math.PI / 4), square(1), at(3, 0), out);
+    expect(out.distance).toBeCloseTo(2 - Math.SQRT2, 12);
+    gjkDistance2(square(1), at(0, 0), square(1), at(1.5, 0.2), out);
+    expect(out.distance).toBe(0);
+  });
+
+  it("matches separating-plane certificates on random polygons", () => {
+    const next = random(5);
+    const out = new DistanceOutput2();
+    for (let trial = 0; trial < 100; trial++) {
+      const make = (cx: number) => {
+        const points = new Float64Array(2 * 7);
+        for (let i = 0; i < points.length; i++) points[i] = next() * 2 - 1 + (i % 2 === 0 ? cx : 0);
+        return { points, count: 7, radius: 0 };
+      };
+      const a = make(0);
+      const b = make(2.2 + next());
+      gjkDistance2(a, at(0, 0), b, at(0, 0), out);
+      const dx = out.pointB[0]! - out.pointA[0]!;
+      const dy = out.pointB[1]! - out.pointA[1]!;
+      const n = Math.hypot(dx, dy);
+      let maxA = -Infinity;
+      let minB = Infinity;
+      for (let i = 0; i < 7; i++) {
+        maxA = Math.max(maxA, (a.points[i * 2]! * dx + a.points[i * 2 + 1]! * dy) / n);
+        minB = Math.min(minB, (b.points[i * 2]! * dx + b.points[i * 2 + 1]! * dy) / n);
+      }
+      expect(out.distance).toBeCloseTo(n, 12);
+      expect(minB - maxA).toBeCloseTo(out.distance, 9);
+    }
+  });
+
+  it("stops a fast disc at a thin wall and handles rotation", () => {
+    const disc = { points: new Float64Array(2), count: 1, radius: 0.1 };
+    const wall = {
+      points: new Float64Array([-0.05, -2, 0.05, -2, 0.05, 2, -0.05, 2]),
+      count: 4,
+      radius: 0,
+    };
+    const still = {
+      localCenter: new Float64Array(2),
+      c0: new Float64Array(2),
+      c1: new Float64Array(2),
+      a0: 0,
+      a1: 0,
+    };
+    const moving = {
+      localCenter: new Float64Array(2),
+      c0: new Float64Array([-5, 0.3]),
+      c1: new Float64Array([5, 0.3]),
+      a0: 0,
+      a1: 0,
+    };
+    const out = new TimeOfImpactOutput();
+    timeOfImpact2(disc, moving, wall, still, 0.005, 1e-4, out);
+    expect(out.state).toBe(TOI_HIT);
+    expect(out.t).toBeCloseTo(0.4845, 4);
+    const bar = {
+      points: new Float64Array([-0.05, -1, 0.05, -1, 0.05, 1, -0.05, 1]),
+      count: 4,
+      radius: 0,
+    };
+    const spin = {
+      localCenter: new Float64Array(2),
+      c0: new Float64Array(2),
+      c1: new Float64Array(2),
+      a0: 0,
+      a1: Math.PI / 2,
+    };
+    const wallAt = {
+      localCenter: new Float64Array(2),
+      c0: new Float64Array([0.9, 0]),
+      c1: new Float64Array([0.9, 0]),
+      a0: 0,
+      a1: 0,
+    };
+    timeOfImpact2(bar, spin, wall, wallAt, 0.005, 1e-4, out);
+    expect(out.state).toBe(TOI_HIT);
+    const theta = out.t * (Math.PI / 2);
+    expect(0.05 * Math.cos(theta) + Math.sin(theta)).toBeCloseTo(0.845, 3);
   });
 });
