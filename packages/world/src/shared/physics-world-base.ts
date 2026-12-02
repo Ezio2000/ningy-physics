@@ -649,7 +649,6 @@ export abstract class PhysicsWorldBase<
   protected finishCollider(entity: Entity, body: Entity): void {
     this.bodyColliders.get(body)!.push(entity);
     const row = this.colliders.rowOf(entity);
-    this.syncColliderBodyRows();
     const c = this.colliders.columns;
     c.bodyRow[row] = this.bodies.rowOf(body);
     this.colliders.updatePose(row, this.bodies.columns);
@@ -666,7 +665,8 @@ export abstract class PhysicsWorldBase<
     const j = this.joints.columns;
     const bodyA = j.bodyA[row]! as Entity;
     const bodyB = j.bodyB[row]! as Entity;
-    this.syncJointBodyRows();
+    // Only this row; other rows are refreshed at the next step (a full sync
+    // here would make creating n joints O(n²)).
     j.rowA[row] = this.bodies.rowOf(bodyA);
     j.rowB[row] = this.bodies.rowOf(bodyB);
     this.bodyJoints.get(bodyA)!.push(entity);
