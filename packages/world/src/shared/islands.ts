@@ -31,6 +31,9 @@ const ANCHORED = 1,
   HAS_AWAKE = 8,
   DEFORMING = 16;
 export interface IslandMotion {
+  readonly linearSleepThreshold?: RealArray;
+  readonly angularSleepThreshold?: RealArray;
+  readonly sleepDelay?: RealArray;
   readonly invMass: RealArray;
   readonly gravityFactor: RealArray;
   readonly sleeping: RealArray;
@@ -202,15 +205,22 @@ export class IslandGraph {
         if (
           flags & (MOVING_ANCHOR | DEFORMING) ||
           (!(flags & ANCHORED) && gravity && f.gravityFactor[i] !== 0) ||
-          linearSpeed2(f, i) > linear ||
-          angularSpeed2(f, i) > angular
+          linearSpeed2(f, i) >
+            ((f.linearSleepThreshold?.[i] ?? -1) >= 0
+              ? f.linearSleepThreshold![i]! ** 2
+              : linear) ||
+          angularSpeed2(f, i) >
+            ((f.angularSleepThreshold?.[i] ?? -1) >= 0
+              ? f.angularSleepThreshold![i]! ** 2
+              : angular)
         ) {
           quiet = false;
           break;
         }
         if (!f.sleeping[i]) {
           f.quietTime[i] = f.quietTime[i]! + h;
-          if (f.quietTime[i]! < s.sleepDelay) ready = false;
+          if (f.quietTime[i]! < ((f.sleepDelay?.[i] ?? -1) >= 0 ? f.sleepDelay![i]! : s.sleepDelay))
+            ready = false;
         }
       }
       if (!quiet) {

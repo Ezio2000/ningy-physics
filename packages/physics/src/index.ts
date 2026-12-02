@@ -78,3 +78,5 @@ export {
   type BodyMotionQuality,
   type CcdMode,
 } from "@ningy/physics-collision";
+
+export { AxisLock, motionLimitParameters, type BodyParameters } from "@ningy/physics-dynamics";

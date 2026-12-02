@@ -95,6 +95,7 @@ export class WorkerPool {
     };
   }
   private positionMemory: SharedArrayBuffer | undefined;
+  private lockMemory: SharedArrayBuffer | undefined;
   private rowMemory: SharedArrayBuffer | undefined;
   private queueMemory: SharedArrayBuffer | undefined;
   constructor(
@@ -204,7 +205,16 @@ export class WorkerPool {
         offsets = new SharedArrayBuffer(plan.offsets.byteLength);
       new Uint32Array(order).set(plan.order);
       new Uint32Array(offsets).set(plan.offsets);
+      let locks: SharedArrayBuffer | undefined;
+      if (p.linearLock) {
+        locks = this.lockMemory = shared(this.lockMemory, count);
+        const dest = new Uint8Array(locks);
+        for (let i = 0; i < count; i++) dest[i] = p.linearLock[i]!;
+      }
       const task = {
+        ...(locks ? { locks } : {}),
+        roundPositions: p.x instanceof Float32Array,
+        roundVelocities: p.vx instanceof Float32Array,
         points,
         count,
         dimension: packed.dimension,

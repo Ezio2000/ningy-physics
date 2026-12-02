@@ -3,6 +3,7 @@ import { integer, BitSet } from "@ningy/physics-core";
 import type { PositionColumns } from "../backend/positions.js";
 export interface PointMotion extends PositionColumns {
   readonly invMass: RealArray;
+  readonly linearLock?: ArrayLike<number>;
   readonly sleeping?: RealArray;
 }
 export const distanceFields = [
@@ -16,6 +17,16 @@ export const distanceFields = [
   "nz",
 ] as const;
 export type DistanceRows = Readonly<Record<(typeof distanceFields)[number], Float64Array>>;
+/** Translational inverse mass projected onto a unit constraint direction under world-axis locks. */
+export function directionalWeight(
+  w: number,
+  mask: number,
+  x: number,
+  y: number,
+  z: number,
+): number {
+  return mask ? w * ((mask & 1 ? 0 : x * x) + (mask & 2 ? 0 : y * y) + (mask & 4 ? 0 : z * z)) : w;
+}
 /** One XPBD row. Immovable endpoints are strictly read-only, allowing shared static anchors across workers. */
 export function projectDistanceRow(c: DistanceRows, p: PointMotion, i: number, invH: number): void {
   const a = c.a[i]!,
@@ -35,29 +46,33 @@ export function projectDistanceRow(c: DistanceRows, p: PointMotion, i: number, i
   const nx = c.nx[i]!,
     ny = c.ny[i]!,
     nz = c.nz[i]!,
-    alpha = c.compliance[i]! * (invH * invH),
-    dl = -(length - c.length[i]! + alpha * c.lambda[i]!) / (wa + wb + alpha);
+    ma = p.linearLock?.[a] ?? 0,
+    mb = p.linearLock?.[b] ?? 0,
+    weight = directionalWeight(wa, ma, nx, ny, nz) + directionalWeight(wb, mb, nx, ny, nz),
+    alpha = c.compliance[i]! * (invH * invH);
+  if (!weight) return;
+  const dl = -(length - c.length[i]! + alpha * c.lambda[i]!) / (weight + alpha);
   c.lambda[i] = c.lambda[i]! + dl;
   if (wa) {
     const da = wa * dl;
-    p.x[a] = p.x[a]! - da * nx;
-    p.y[a] = p.y[a]! - da * ny;
-    p.vx[a] = p.vx[a]! - da * nx * invH;
-    p.vy[a] = p.vy[a]! - da * ny * invH;
+    if (!(ma & 1)) p.x[a] = p.x[a]! - da * nx;
+    if (!(ma & 2)) p.y[a] = p.y[a]! - da * ny;
+    if (!(ma & 1)) p.vx[a] = p.vx[a]! - da * nx * invH;
+    if (!(ma & 2)) p.vy[a] = p.vy[a]! - da * ny * invH;
     if (p.z && p.vz) {
-      p.z[a] = p.z[a]! - da * nz;
-      p.vz[a] = p.vz[a]! - da * nz * invH;
+      if (!(ma & 4)) p.z[a] = p.z[a]! - da * nz;
+      if (!(ma & 4)) p.vz[a] = p.vz[a]! - da * nz * invH;
     }
   }
   if (wb) {
     const db = wb * dl;
-    p.x[b] = p.x[b]! + db * nx;
-    p.y[b] = p.y[b]! + db * ny;
-    p.vx[b] = p.vx[b]! + db * nx * invH;
-    p.vy[b] = p.vy[b]! + db * ny * invH;
+    if (!(mb & 1)) p.x[b] = p.x[b]! + db * nx;
+    if (!(mb & 2)) p.y[b] = p.y[b]! + db * ny;
+    if (!(mb & 1)) p.vx[b] = p.vx[b]! + db * nx * invH;
+    if (!(mb & 2)) p.vy[b] = p.vy[b]! + db * ny * invH;
     if (p.z && p.vz) {
-      p.z[b] = p.z[b]! + db * nz;
-      p.vz[b] = p.vz[b]! + db * nz * invH;
+      if (!(mb & 4)) p.z[b] = p.z[b]! + db * nz;
+      if (!(mb & 4)) p.vz[b] = p.vz[b]! + db * nz * invH;
     }
   }
 }

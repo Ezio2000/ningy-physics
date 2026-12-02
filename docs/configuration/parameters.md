@@ -15,3 +15,7 @@ configuration.snapshot() 用于手动导入导出。物理世界存档还记录�
 World 的 memory 配置控制实体、刚体、碰撞代理、接触和约束的初始容量、扩容倍率、行数粒度及刚体模拟数值缓冲总预算。`storagePrecision` 选择 float64、mixed 或 float32。混合模式保留双精度位置、旋转和惯性，速度与力写入单精度列。JS、WASM、SIMD 及 Worker 共用这些输入输出列。碰撞流形和求解冲量在三个模式中均按双精度计算。
 
 调用 world.configure({ memory: ... }) 登记待重启设置。world.restart() 创建时间、刚体、关节和接触状态相同的新世界，其布局使用待重启值。手柄在新世界用索引和代数重新取得。粒子组构造函数的第二个参数独立选择精度、容量及预算。
+
+## 刚体分组与运动限制
+
+createBodyGroup 创建具名组，刚体定义的 group 选择所属组。configureBodyGroup 会更新继承该值的现有刚体，configureBody 设置对象覆盖，resetBodyParameters 清除覆盖。逐轴线性及角锁使用 AxisLock 的 X、Y、Z 位；速度上限、休眠阈值与延迟、接触和关节速度行的迭代预算均可按组或对象设置。锁定轴在有效质量计算中提供约束反力。尺度和速度属于世界坐标。

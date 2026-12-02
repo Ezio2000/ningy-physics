@@ -20,6 +20,7 @@ import { PhysicsWorld, type BodyId } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
 
 export interface BodyDefinition2D extends BodyOptions2D {
+  readonly group?: string;
   readonly motionQuality?: import("@ningy/physics-collision").BodyMotionQuality;
   readonly density?: number;
   readonly shape?: Shape2D;
@@ -126,7 +127,7 @@ export class PhysicsWorld2D extends PhysicsWorld<
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number, dt: number) {
     if (
       this.contactSolver === solveContacts2D &&
-      (batch.materialCount > 0 || usesRowContactSolver(settings))
+      (batch.materialCount > 0 || this.bodies.hasConstrainedRows || usesRowContactSolver(settings))
     )
       return this.rowContacts.solve(this.bodies, batch, this.rowSolver, settings, dtRatio, dt);
     return this.contactSolver(this.bodies, batch, settings, dtRatio, dt);

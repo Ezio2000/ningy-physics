@@ -70,10 +70,18 @@ export class RigidRowSolver {
       c.mbx[i] = wb * c.lbx[i]!;
       c.mby[i] = wb * c.lby[i]!;
       c.mbz[i] = wb * c.lbz[i]!;
+      const ma = f.linearLock[a]!,
+        mb = f.linearLock[b]!;
+      if (ma & 1) c.max[i] = 0;
+      if (ma & 2) c.may[i] = 0;
+      if (ma & 4) c.maz[i] = 0;
+      if (mb & 1) c.mbx[i] = 0;
+      if (mb & 2) c.mby[i] = 0;
+      if (mb & 4) c.mbz[i] = 0;
       if (p) {
         c.wax[i] = c.way[i] = c.wbx[i] = c.wby[i] = 0;
-        c.waz[i] = p.invInertia[a]! * c.aaz[i]!;
-        c.wbz[i] = p.invInertia[b]! * c.abz[i]!;
+        c.waz[i] = (p.angularLock[a]! & 4 ? 0 : p.invInertia[a]!) * c.aaz[i]!;
+        c.wbz[i] = (p.angularLock[b]! & 4 ? 0 : p.invInertia[b]!) * c.abz[i]!;
       } else if (g) {
         const ax = c.aax[i]!,
           ay = c.aay[i]!,
@@ -87,6 +95,18 @@ export class RigidRowSolver {
         c.wbx[i] = g.inverseXX[b]! * bx + g.inverseXY[b]! * by + g.inverseXZ[b]! * bz;
         c.wby[i] = g.inverseXY[b]! * bx + g.inverseYY[b]! * by + g.inverseYZ[b]! * bz;
         c.wbz[i] = g.inverseXZ[b]! * bx + g.inverseYZ[b]! * by + g.inverseZZ[b]! * bz;
+        if (g.angularLock[a]) {
+          const m = this.spatial!.inverseInertia(a);
+          c.wax[i] = m[0] * ax + m[3] * ay + m[4] * az;
+          c.way[i] = m[3] * ax + m[1] * ay + m[5] * az;
+          c.waz[i] = m[4] * ax + m[5] * ay + m[2] * az;
+        }
+        if (g.angularLock[b]) {
+          const m = this.spatial!.inverseInertia(b);
+          c.wbx[i] = m[0] * bx + m[3] * by + m[4] * bz;
+          c.wby[i] = m[3] * bx + m[1] * by + m[5] * bz;
+          c.wbz[i] = m[4] * bx + m[5] * by + m[2] * bz;
+        }
       }
       c.wax[i] = c.wax[i]! * c.scaleA[i]!;
       c.way[i] = c.way[i]! * c.scaleA[i]!;
@@ -252,11 +272,27 @@ export class RigidRowSolver {
     if (o.cones) for (const g of o.cones) this.projectCone(f, g, true);
     let residual = 0,
       iterations = 0;
+    const budgets = this.bodies.hasConstrainedRows ? new Uint16Array(rows.size) : undefined;
+    let passes = o.iterations;
+    if (budgets)
+      for (let i = 0; i < rows.size; i++) {
+        const n = Math.max(
+          o.iterations,
+          body.solverIterationOverride[f.a[i]!]!,
+          body.solverIterationOverride[f.b[i]!]!,
+        );
+        passes = Math.max(passes, n);
+        budgets[i] = n;
+      }
     const iterate = (sliding?: ReadonlySet<FrictionCone>) => {
-      for (let pass = 0; pass < o.iterations; pass++) {
+      for (let pass = 0; pass < passes; pass++) {
         residual = 0;
         let coneIndex = 0;
         for (let i = 0; i < rows.size; i++) {
+          if (budgets && pass >= budgets[i]!) {
+            f.delta[i] = 0;
+            continue;
+          }
           const m = f.mass[i]!;
           if (!m) continue;
           const old = f.impulse[i]!,

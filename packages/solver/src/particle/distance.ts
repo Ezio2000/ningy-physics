@@ -1,5 +1,6 @@
 import type { DistanceConstraints } from "@ningy/physics-constraints";
 import {
+  directionalWeight,
   projectDistanceRow,
   type PointMotion,
   type WorkerPool,
@@ -78,14 +79,18 @@ function finishRows<K extends string>(
         (p.vx[b]! - p.vx[a]!) * nx +
         (p.vy[b]! - p.vy[a]!) * ny +
         (p.vz ? (p.vz[b]! - p.vz[a]!) * nz : 0);
-    const impulse = (-speed * -Math.expm1(-c.damping[i]! * h)) / (wa + wb);
-    p.vx[a] = p.vx[a]! - wa * impulse * nx;
-    p.vy[a] = p.vy[a]! - wa * impulse * ny;
-    p.vx[b] = p.vx[b]! + wb * impulse * nx;
-    p.vy[b] = p.vy[b]! + wb * impulse * ny;
+    const ma = p.linearLock?.[a] ?? 0,
+      mb = p.linearLock?.[b] ?? 0,
+      weight = directionalWeight(wa, ma, nx, ny, nz) + directionalWeight(wb, mb, nx, ny, nz);
+    if (!weight) continue;
+    const impulse = (-speed * -Math.expm1(-c.damping[i]! * h)) / weight;
+    if (!(ma & 1)) p.vx[a] = p.vx[a]! - wa * impulse * nx;
+    if (!(ma & 2)) p.vy[a] = p.vy[a]! - wa * impulse * ny;
+    if (!(mb & 1)) p.vx[b] = p.vx[b]! + wb * impulse * nx;
+    if (!(mb & 2)) p.vy[b] = p.vy[b]! + wb * impulse * ny;
     if (p.vz) {
-      p.vz[a] = p.vz[a]! - wa * impulse * nz;
-      p.vz[b] = p.vz[b]! + wb * impulse * nz;
+      if (!(ma & 4)) p.vz[a] = p.vz[a]! - wa * impulse * nz;
+      if (!(mb & 4)) p.vz[b] = p.vz[b]! + wb * impulse * nz;
     }
   }
 }

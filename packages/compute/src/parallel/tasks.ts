@@ -17,6 +17,9 @@ export interface PositionTask extends SharedBase {
 }
 export interface DistanceTask extends SharedBase {
   readonly kind: "islands" | "colors";
+  readonly locks?: SharedArrayBuffer;
+  readonly roundPositions?: boolean;
+  readonly roundVelocities?: boolean;
   readonly constraints: SharedArrayBuffer;
   readonly rows: number;
   readonly order: SharedArrayBuffer;
@@ -55,6 +58,7 @@ function pointViews(task: SharedTask): PointMotion {
     vy: at(d + 1),
     invMass: at(2 * d),
     sleeping: at(2 * d + 1),
+    ...(task.kind !== "positions" && task.locks ? { linearLock: new Uint8Array(task.locks) } : {}),
   };
   return d === 2 ? planar : { ...planar, z: at(2), vz: at(5) };
 }
@@ -96,7 +100,25 @@ export function runSharedTask(message: WorkerRequest): WorkerReply {
             ? offsets[chunk + 1]!
             : Math.min(first + task.batchSize, task.end);
       for (let pass = 0; pass < task.iterations; pass++)
-        for (let j = first; j < end; j++) projectDistanceRow(c, p, order[j]!, invH);
+        for (let j = first; j < end; j++) {
+          const row = order[j]!;
+          projectDistanceRow(c, p, row, invH);
+          if (task.roundPositions || task.roundVelocities) {
+            for (const i of [c.a[row]!, c.b[row]!])
+              if (p.invMass[i]) {
+                if (task.roundPositions) {
+                  p.x[i] = Math.fround(p.x[i]!);
+                  p.y[i] = Math.fround(p.y[i]!);
+                  if (p.z) p.z[i] = Math.fround(p.z[i]!);
+                }
+                if (task.roundVelocities) {
+                  p.vx[i] = Math.fround(p.vx[i]!);
+                  p.vy[i] = Math.fround(p.vy[i]!);
+                  if (p.vz) p.vz[i] = Math.fround(p.vz[i]!);
+                }
+              }
+          }
+        }
     };
   }
   let chunks = 0,

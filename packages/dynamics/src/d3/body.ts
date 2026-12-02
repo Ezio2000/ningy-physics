@@ -1,3 +1,4 @@
+import { enforceVelocity } from "../shared/motion-limits.js";
 import { javascriptBackend, type PositionBackend } from "@ningy/physics-compute";
 import { copyStateValue, stateRecord, stateArray, type StateValue } from "@ningy/physics-core";
 import {
@@ -12,6 +13,7 @@ import { BodyStore, DYNAMIC, STATIC, type BodyOptions } from "../shared/body.js"
 
 import {
   tensorFields,
+  constrainedInverse,
   principalInertia,
   predictPrincipalOrientation,
   principalSweepBound,
@@ -205,10 +207,14 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
       f.inertiaXX[i] = f.inertiaYY[i] = f.inertiaZZ[i] = inertia;
       f.inverseXX[i] = f.inverseYY[i] = f.inverseZZ[i] = 1 / inertia;
     }
+    this.enforceIfLimited(i);
     return i;
   }
+  protected enforceRow(i: number): void {
+    enforceVelocity(this.data.fields, i);
+  }
   hasConstantSpin(i: number): boolean {
-    if (!this.principal[i]) return true;
+    if (!this.principal[i] || this.data.fields.angularLock[i]) return true;
     const f = this.data.fields,
       w: Vector3 = [f.wx[i]!, f.wy[i]!, f.wz[i]!],
       l = this.angularMomentum(i);
@@ -220,7 +226,7 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
   angularSweepBound(i: number, h: number): number {
     const f = this.data.fields,
       frame = this.principal[i];
-    if (!frame) return Math.hypot(f.wx[i]!, f.wy[i]!, f.wz[i]!);
+    if (!frame || f.angularLock[i]) return Math.hypot(f.wx[i]!, f.wy[i]!, f.wz[i]!);
     const x = f.wx[i]!,
       y = f.wy[i]!,
       z = f.wz[i]!;
@@ -240,7 +246,7 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
       x = f.wx[i]!,
       y = f.wy[i]!,
       z = f.wz[i]!;
-    if (frame) {
+    if (frame && !f.angularLock[i]) {
       predictPrincipalOrientation(
         f,
         i,
@@ -268,6 +274,7 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
   }
   inverseInertia(i: number): Symmetric3 {
     const f = this.data.fields;
+    if (f.angularLock[i]) return constrainedInverse(f, i, f.angularLock[i]!);
     return [
       f.inverseXX[i]!,
       f.inverseYY[i]!,
@@ -299,6 +306,7 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
   applyAngularImpulse(i: number, impulse: Vector3): void {
     checkVector(impulse, 3, "angular impulse");
     applyAngularImpulse3D(this.data.fields, i, ...impulse);
+    this.enforceIfLimited(i);
   }
   /** World-axis position correction. Angular velocity is held fixed during split projection. */
   rotateBy(i: number, x: number, y: number, z: number): void {
@@ -341,10 +349,23 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
     f.vy[i] = f.vy[i]! + im * y;
     f.vz[i] = f.vz[i]! + im * z;
     applyAngularImpulse3D(f, i, b * z - c * y, c * x - a * z, a * y - b * x);
+    this.enforceIfLimited(i);
   }
   private kickSpin(i: number, dt: number, angular: number): void {
     const f = this.data.fields;
-    applyAngularImpulse3D(f, i, dt * f.tx[i]!, dt * f.ty[i]!, dt * f.tz[i]!);
+    let x = f.tx[i]!,
+      y = f.ty[i]!,
+      z = f.tz[i]!;
+    if (f.angularLock[i] && this.principal[i]) {
+      const l = this.angularMomentum(i),
+        wx = f.wx[i]!,
+        wy = f.wy[i]!,
+        wz = f.wz[i]!;
+      x -= wy * l[2] - wz * l[1];
+      y -= wz * l[0] - wx * l[2];
+      z -= wx * l[1] - wy * l[0];
+    }
+    applyAngularImpulse3D(f, i, dt * x, dt * y, dt * z);
     f.wx[i] = f.wx[i]! * angular;
     f.wy[i] = f.wy[i]! * angular;
     f.wz[i] = f.wz[i]! * angular;
@@ -371,6 +392,7 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
   }
   integratePositions(dt: number, backend: PositionBackend = javascriptBackend): void {
     const f = this.data.fields;
+    this.enforceMotion();
     backend.advance(f, this.size, dt, f.motion, f.sleeping);
     this.integrateOrientations(dt);
   }
@@ -379,8 +401,11 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
     for (let i = 0; i < this.size; i++) {
       if (f.motion[i] === STATIC || f.sleeping[i]) continue;
       const frame = this.principal[i];
-      if (frame) driftPrincipalFrame(f, i, frame, dt, this.axisScratch);
-      else integrateRotation(f.qx, f.qy, f.qz, f.qw, i, f.wx[i]!, f.wy[i]!, f.wz[i]!, dt);
+      if (frame && !f.angularLock[i]) driftPrincipalFrame(f, i, frame, dt, this.axisScratch);
+      else {
+        integrateRotation(f.qx, f.qy, f.qz, f.qw, i, f.wx[i]!, f.wy[i]!, f.wz[i]!, dt);
+        if (frame) updateWorldInertia(f, i, frame, this.axisScratch);
+      }
     }
   }
   clearForces(): void {

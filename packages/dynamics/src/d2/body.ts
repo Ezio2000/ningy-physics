@@ -1,3 +1,4 @@
+import { enforceVelocity } from "../shared/motion-limits.js";
 import { javascriptBackend, type PositionBackend } from "@ningy/physics-compute";
 import { finite, positive, type StateValue } from "@ningy/physics-core";
 import { checkVector, type Vector2 } from "@ningy/physics-math";
@@ -69,7 +70,11 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
     f.vy[i] = v[1];
     f.angle[i] = angle;
     f.omega[i] = omega;
+    this.enforceIfLimited(i);
     return i;
+  }
+  protected enforceRow(i: number): void {
+    enforceVelocity(this.data.fields, i);
   }
   hasConstantSpin(): boolean {
     return true;
@@ -85,7 +90,7 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
     out[3] = Math.cos(half);
   }
   inverseInertia(i: number): number {
-    return this.data.fields.invInertia[i]!;
+    return this.data.fields.angularLock[i]! & 4 ? 0 : this.data.fields.invInertia[i]!;
   }
   angularMomentum(i: number): number {
     const f = this.data.fields;
@@ -99,7 +104,8 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
   applyAngularImpulse(i: number, impulse: number): void {
     finite(impulse, "angular impulse");
     const f = this.data.fields;
-    f.omega[i] = f.omega[i]! + impulse * f.invInertia[i]!;
+    f.omega[i] = f.omega[i]! + impulse * this.inverseInertia(i);
+    this.enforceIfLimited(i);
   }
   state(i: number): BodyState2D {
     const f = this.data.fields;
@@ -125,11 +131,13 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
     const f = this.data.fields;
     f.vx[i] = f.vx[i]! + f.invMass[i]! * impulse[0];
     f.vy[i] = f.vy[i]! + f.invMass[i]! * impulse[1];
-    f.omega[i] = f.omega[i]! + f.invInertia[i]! * (offset[0] * impulse[1] - offset[1] * impulse[0]);
+    f.omega[i] =
+      f.omega[i]! + this.inverseInertia(i) * (offset[0] * impulse[1] - offset[1] * impulse[0]);
+    this.enforceIfLimited(i);
   }
   private kickSpin(i: number, dt: number, angular: number): void {
     const f = this.data.fields;
-    f.omega[i] = (f.omega[i]! + dt * f.torque[i]! * f.invInertia[i]!) * angular;
+    f.omega[i] = (f.omega[i]! + dt * f.torque[i]! * this.inverseInertia(i)) * angular;
   }
   integrateAngularVelocities(dt: number): void {
     const f = this.data.fields;
@@ -152,6 +160,7 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
   }
   integratePositions(dt: number, backend: PositionBackend = javascriptBackend): void {
     const f = this.data.fields;
+    this.enforceMotion();
     backend.advance(f, this.size, dt, f.motion, f.sleeping);
     this.integrateOrientations(dt);
   }

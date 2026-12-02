@@ -15,7 +15,9 @@ export const tensorFields = [
   "inverseXZ",
   "inverseYZ",
 ] as const;
-type TensorFields = Readonly<Record<(typeof tensorFields)[number], RealArray>>;
+type TensorFields = Readonly<Record<(typeof tensorFields)[number], RealArray>> & {
+  readonly angularLock?: RealArray;
+};
 type Spin = Readonly<Record<"wx" | "wy" | "wz", RealArray>>;
 type Pose = Readonly<Record<"qx" | "qy" | "qz" | "qw", RealArray>>;
 export interface PrincipalInertia {
@@ -83,6 +85,30 @@ export function updateWorldInertia(
   f.inverseXZ[i] = a * h * v + b * j * s + c * k * t;
   f.inverseYZ[i] = d * h * v + e * j * s + g * k * t;
 }
+/** Invert only the free angular inertia submatrix. The locked axes supply the reaction torque. */
+export function constrainedInverse(f: TensorFields, i: number, mask: number): Symmetric3 {
+  const d = [f.inertiaXX[i]!, f.inertiaYY[i]!, f.inertiaZZ[i]!],
+    off = [f.inertiaXY[i]!, f.inertiaXZ[i]!, f.inertiaYZ[i]!],
+    result: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0];
+  const free = [0, 1, 2].filter((k) => !(mask & (1 << k)));
+  if (free.length === 1) {
+    const k = free[0]!;
+    if (d[k]) result[k] = 1 / d[k]!;
+  }
+  if (free.length === 2) {
+    const a = free[0]!,
+      b = free[1]!,
+      j = a === 0 ? b - 1 : 2,
+      v = off[j]!,
+      det = d[a]! * d[b]! - v * v;
+    if (det > 0) {
+      result[a] = d[b]! / det;
+      result[b] = d[a]! / det;
+      result[3 + j] = -v / det;
+    }
+  }
+  return result;
+}
 export function applyAngularImpulse3D(
   f: TensorFields & Spin,
   i: number,
@@ -90,6 +116,13 @@ export function applyAngularImpulse3D(
   y: number,
   z: number,
 ): void {
+  if (f.angularLock?.[i]) {
+    const m = constrainedInverse(f, i, f.angularLock[i]!);
+    f.wx[i] = f.wx[i]! + m[0] * x + m[3] * y + m[4] * z;
+    f.wy[i] = f.wy[i]! + m[3] * x + m[1] * y + m[5] * z;
+    f.wz[i] = f.wz[i]! + m[4] * x + m[5] * y + m[2] * z;
+    return;
+  }
   f.wx[i] = f.wx[i]! + f.inverseXX[i]! * x + f.inverseXY[i]! * y + f.inverseXZ[i]! * z;
   f.wy[i] = f.wy[i]! + f.inverseXY[i]! * x + f.inverseYY[i]! * y + f.inverseYZ[i]! * z;
   f.wz[i] = f.wz[i]! + f.inverseXZ[i]! * x + f.inverseYZ[i]! * y + f.inverseZZ[i]! * z;
@@ -105,6 +138,14 @@ export function inverseInertiaDot(
   by: number,
   bz: number,
 ): number {
+  if (f.angularLock?.[i]) {
+    const m = constrainedInverse(f, i, f.angularLock[i]!);
+    return (
+      ax * (m[0] * bx + m[3] * by + m[4] * bz) +
+      ay * (m[3] * bx + m[1] * by + m[5] * bz) +
+      az * (m[4] * bx + m[5] * by + m[2] * bz)
+    );
+  }
   return (
     ax * (f.inverseXX[i]! * bx + f.inverseXY[i]! * by + f.inverseXZ[i]! * bz) +
     ay * (f.inverseXY[i]! * bx + f.inverseYY[i]! * by + f.inverseYZ[i]! * bz) +

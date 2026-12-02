@@ -9,3 +9,5 @@ export * from "./shared/shape-mass.js";
 export * from "./d3/compound-mass.js";
 export * from "./field/fields.js";
 export * from "./integration/trajectory.js";
+
+export { AxisLock, motionLimitParameters } from "./shared/motion-limits.js";

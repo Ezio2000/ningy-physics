@@ -71,6 +71,7 @@ function solverMetrics(input: unknown): SolverMetrics {
 export interface RigidWorldSnapshot {
   readonly format: "ningy-physics";
   readonly version: 9;
+  readonly bodyGroups?: StateValue;
   readonly storage?: import("./storage.js").WorldStorageSettings;
   readonly motionQualities: StateValue;
   readonly predictions: number;

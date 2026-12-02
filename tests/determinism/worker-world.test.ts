@@ -1,6 +1,8 @@
 import { Worker } from "node:worker_threads";
 import { expect, it } from "vitest";
 import {
+  createWorld2D,
+  PhysicsWorld2D,
   createWorld3D,
   PhysicsWorld3D,
   WorkerPool,
@@ -86,5 +88,39 @@ it("keeps CCD motion segments and color barriers deterministic across runs", asy
     expect(w.getBody(w.bodyAt(1)).velocity[0]).toBeLessThan(0);
   } finally {
     await p.dispose();
+  }
+});
+
+it("preserves axis locks and per-row float32 rounding across real worker barriers", async () => {
+  const workers = pool();
+  try {
+    for (const precision of ["float32", "mixed"] as const) {
+      const w = createWorld2D({
+        gravity: [0, -4],
+        memory: { storagePrecision: precision },
+        timeStep: 0.02,
+        sleepingEnabled: false,
+      });
+      const anchor = w.createBody({ type: "static" }),
+        a = w.createBody({ position: [1, 0.5], linearLock: 1 }),
+        b = w.createBody({ position: [0.25, -1.5] });
+      w.createDistanceJoint({
+        bodyA: anchor,
+        bodyB: a,
+        length: 1.05,
+        compliance: 0.001,
+        damping: 0.4,
+      });
+      w.createDistanceJoint({ bodyA: a, bodyB: b, length: 1.6, compliance: 0.002 });
+      const other = PhysicsWorld2D.fromSnapshot(w.snapshot());
+      for (let i = 0; i < 12; i++) {
+        w.step();
+        await other.stepAsync(workers);
+      }
+      expect(w.getBody(a).position[0]).toBe(1);
+      expect(other.snapshot()).toEqual(w.snapshot());
+    }
+  } finally {
+    await workers.dispose();
   }
 });

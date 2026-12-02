@@ -5,6 +5,8 @@ import {
   RigidTrajectory,
   type MotionIntegrator,
 } from "@ningy/physics-dynamics";
+import { BodyGroups } from "./body-groups.js";
+import { bodyParameters } from "@ningy/physics-dynamics";
 import { WorldStorage } from "./storage.js";
 import { WorldEvents, type WorldEventStream } from "./events.js";
 import { SimulationPipeline, StageTimer, type StageSystem, type Stage } from "./pipeline.js";
@@ -139,6 +141,9 @@ interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
   applyTorque(row: number, torque: Spin): void;
   applyAngularImpulse(row: number, impulse: Spin): void;
   state(row: number): State;
+  enforceMotion(): void;
+  parametersAt(row: number): Record<keyof BodyParameters, number>;
+  validateParameters(patch: BodyParameters): void;
   configure(row: number, patch: BodyParameters): void;
   integrateVelocities(dt: number, gravity: V): void;
   integrateAngularVelocities(dt: number): void;
@@ -155,7 +160,10 @@ interface QueryColliders<V> extends ColliderStore {
 /** Shared clock and lifecycle. Dimensional storage and numerical kernels are supplied by each concrete world. */
 export abstract class PhysicsWorld<
   V extends readonly number[],
-  Definition extends { readonly motionQuality?: BodyMotionQuality },
+  Definition extends BodyParameters & {
+    readonly motionQuality?: BodyMotionQuality;
+    readonly group?: string;
+  },
   State,
   Inertia,
   Spin,
@@ -297,6 +305,7 @@ export abstract class PhysicsWorld<
   }
   private sweep: { broadPhase: LinearSweep; impact: ContactBatch } | undefined;
   private readonly motionQualities: MotionQualities;
+  private readonly bodyGroups: BodyGroups;
   private predictionCount = 0;
   get speculativeContacts(): number {
     return this.predictionCount;
@@ -315,6 +324,13 @@ export abstract class PhysicsWorld<
     fieldRegistry?: ForceFieldRegistry,
     integrator?: MotionIntegrator,
   ) {
+    this.bodyGroups = new BodyGroups(
+      (key, settings) => {
+        this.bodies.configure(this.bodies.row(key), settings);
+        this.wakeKey(key);
+      },
+      (patch) => this.bodies.validateParameters(patch),
+    );
     this.motionQualities = new MotionQualities(dimension);
     this.forceFields = new ForceFields<V>(
       dimension,
@@ -392,7 +408,14 @@ export abstract class PhysicsWorld<
     try {
       this.insert(entity.index, options);
       if (options.motionQuality) this.configureMotion(entity as BodyId, options.motionQuality);
+      const tuning: BodyParameters = {};
+      for (const k of Object.keys(bodyParameters) as (keyof BodyParameters)[])
+        if (options[k] !== undefined) tuning[k] = options[k];
+      if (options.group !== undefined || Object.keys(tuning).length)
+        this.bodyGroups.attach(entity.index, options.group, tuning);
     } catch (error) {
+      this.bodyGroups.forget(entity.index);
+      this.motionQualities.remove(entity.index);
       this.entities.destroy(entity);
       throw error;
     }
@@ -409,6 +432,7 @@ export abstract class PhysicsWorld<
     this.contacts.forget(key);
     this.trajectory.forget(key);
     this.motionQualities.remove(key);
+    this.bodyGroups.forget(key);
     this.joints.forget(key);
     this.frames.forget(key);
     this.entities.destroy(body);
@@ -507,6 +531,7 @@ export abstract class PhysicsWorld<
     f.vx[i] = velocity[0]!;
     f.vy[i] = velocity[1]!;
     if (f.vz) f.vz[i] = velocity[2]!;
+    this.bodies.enforceMotion();
     this.wakeAffected(body.index);
   }
   /** Teleport a body center and discard contact impulses computed at its old location. */
@@ -735,9 +760,29 @@ export abstract class PhysicsWorld<
     this.motionQualities.remove(key);
     this.wakeKey(key);
   }
+  createBodyGroup(name: string, settings: BodyParameters = {}): void {
+    this.requireStructural();
+    this.bodyGroups.create(name, settings);
+  }
+  configureBodyGroup(name: string, patch: BodyParameters): void {
+    this.requireWritable();
+    this.bodyGroups.configure(name, patch);
+  }
+  setBodyGroup(body: BodyId, name?: string): void {
+    this.requireWritable();
+    this.bodyGroups.assign(this.entities.require(body), name);
+  }
+  resetBodyParameters(body: BodyId, ...fields: (keyof BodyParameters)[]): void {
+    this.requireWritable();
+    this.bodyGroups.reset(this.entities.require(body), fields);
+  }
+  getBodyParameters(body: BodyId) {
+    return this.bodyGroups.settings(this.entities.require(body));
+  }
   configureBody(body: BodyId, patch: BodyParameters): void {
     this.requireWritable();
-    this.bodies.configure(this.row(body), patch);
+    const key = this.entities.require(body);
+    this.bodyGroups.edit(key, patch);
     this.wakeKey(body.index);
   }
   configure(options: WorldOptions<V>): void {
@@ -869,6 +914,7 @@ export abstract class PhysicsWorld<
       format: "ningy-physics",
       version: 9,
       storage: this.memory.settings,
+      bodyGroups: this.bodyGroups.capture(),
       motionQualities: this.motionQualities.capture(),
       predictions: this.predictionCount,
       ...(this.eventQueue ? { events: this.eventQueue.capture() } : {}),
@@ -927,6 +973,19 @@ export abstract class PhysicsWorld<
       this.eventQueue = new WorldEvents();
       this.eventQueue.restore(saved.events);
     }
+    if (saved.bodyGroups === undefined) {
+      const members = [];
+      for (let i = 0; i < this.bodyCount; i++) {
+        const actual = this.bodies.parametersAt(i),
+          local = Object.fromEntries(
+            (Object.keys(actual) as (keyof BodyParameters)[])
+              .filter((k) => actual[k] !== bodyParameters[k].defaultValue)
+              .map((k) => [k, actual[k]]),
+          );
+        if (Object.keys(local).length) members.push([this.bodies.index.keyAt(i), null, local]);
+      }
+      this.bodyGroups.restore({ groups: [], members }, check);
+    } else this.bodyGroups.restore(saved.bodyGroups, check);
     this.motionQualities.restore(saved.motionQualities, check);
     this.predictionCount = s.predictions;
     this.contacts.loadState(s.contacts, check);
@@ -1110,10 +1169,12 @@ export abstract class PhysicsWorld<
         )
           this.bodies.integrateAngularVelocities(dt);
         else this.bodies.integrateVelocities(dt, settings.gravity);
+        this.bodies.enforceMotion();
         this.dispatch("motion", dt);
         if (ccd) yield* this.continuousMotion(dt, solverSettings);
         else yield { kind: "motion", dt };
         this.trajectory.finish(this.bodies.data.fields, this.bodies.index, dt);
+        this.bodies.enforceMotion();
         this.dispatch("bounds", dt);
         this.sync();
         this.dispatch("collision", dt);
@@ -1146,6 +1207,7 @@ export abstract class PhysicsWorld<
         this.recordSolve(
           this.solve(this.contacts, solverSettings, this.previousDt ? dt / this.previousDt : 1, dt),
         );
+        this.bodies.enforceMotion();
         this.previousDt = dt;
         if (this.jointCount !== jointCount) this.rebuildIslands();
         this.dispatch("after-substep", dt);
@@ -1309,6 +1371,7 @@ export abstract class PhysicsWorld<
         sweep.impact.touch(point, this.bodies.index, this.bodies.data.fields);
       sweep.impact.end();
       this.recordSolve(this.solve(sweep.impact, settings, 0, dt));
+      this.bodies.enforceMotion();
       events++;
       this.impactCount++;
     }

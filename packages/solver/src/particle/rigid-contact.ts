@@ -1,3 +1,4 @@
+import { directionalWeight } from "@ningy/physics-compute";
 import { integer, type RealArray } from "@ningy/physics-core";
 import { applyAngularImpulse3D, inverseInertiaDot, type Bodies3D } from "@ningy/physics-dynamics";
 import {
@@ -51,7 +52,11 @@ export function coupleParticleContacts(
     if (c.sensor[j] || !(surface.mask & c.layer[j]!) || !(surface.layer & c.mask[j]!)) continue;
     const row = bodies.row(colliders.index.keyAt(j)),
       radius = c.radius[j]!,
-      wr = b.invMass[row]!;
+      wr = b.invMass[row]!,
+      mask = b.linearLock[row]!,
+      wxMass = mask & 1 ? 0 : wr,
+      wyMass = mask & 2 ? 0 : wr,
+      wzMass = mask & 4 ? 0 : wr;
     const box = colliders.boxAt(j),
       advanced = colliders.advancedAt(j);
     if (advanced)
@@ -153,14 +158,15 @@ export function coupleParticleContacts(
         rz = radius * nz;
       }
       contacts++;
-      const cp = (depth * wp) / total,
-        cr = (depth * wr) / total;
+      const normalWeight = wp + directionalWeight(wr, mask, nx, ny, nz);
+      const cp = normalWeight ? (depth * wp) / normalWeight : 0,
+        cr = normalWeight ? depth / normalWeight : 0;
       p.x[i] = p.x[i]! + cp * nx;
       p.y[i] = p.y[i]! + cp * ny;
       p.z[i] = p.z[i]! + cp * nz;
-      b.x[row] = b.x[row]! - cr * nx;
-      b.y[row] = b.y[row]! - cr * ny;
-      b.z[row] = b.z[row]! - cr * nz;
+      b.x[row] = b.x[row]! - cr * wxMass * nx;
+      b.y[row] = b.y[row]! - cr * wyMass * ny;
+      b.z[row] = b.z[row]! - cr * wzMass * nz;
       const wx = b.wx[row]!,
         wy = b.wy[row]!,
         wz = b.wz[row]!;
@@ -172,17 +178,17 @@ export function coupleParticleContacts(
       const ax = ry * nz - rz * ny,
         ay = rz * nx - rx * nz,
         az = rx * ny - ry * nx;
-      const normal =
-        (-(1 + (vn < -impactThreshold ? restitution : 0)) * vn) /
-        (total + inverseInertiaDot(b, row, ax, ay, az, ax, ay, az));
+      const k = normalWeight + inverseInertiaDot(b, row, ax, ay, az, ax, ay, az);
+      if (!k) continue;
+      const normal = (-(1 + (vn < -impactThreshold ? restitution : 0)) * vn) / k;
       applyAngularImpulse3D(b, row, -normal * ax, -normal * ay, -normal * az);
       // The off-center normal impulse can change tangential slip. Use post-normal contact velocity.
       const dwx = b.wx[row]! - wx,
         dwy = b.wy[row]! - wy,
         dwz = b.wz[row]! - wz;
-      vx += normal * total * nx - dwy * rz + dwz * ry;
-      vy += normal * total * ny - dwz * rx + dwx * rz;
-      vz += normal * total * nz - dwx * ry + dwy * rx;
+      vx += normal * (wp + wxMass) * nx - dwy * rz + dwz * ry;
+      vy += normal * (wp + wyMass) * ny - dwz * rx + dwx * rz;
+      vz += normal * (wp + wzMass) * nz - dwx * ry + dwy * rx;
       vx -= drift[0];
       vy -= drift[1];
       vz -= drift[2];
@@ -196,7 +202,10 @@ export function coupleParticleContacts(
         uz = rx * ty - ry * tx;
       const tangent = slip
         ? Math.min(
-            1 / (total + inverseInertiaDot(b, row, ux, uy, uz, ux, uy, uz) / (slip * slip)),
+            1 /
+              (wp +
+                directionalWeight(wr, mask, tx / slip, ty / slip, tz / slip) +
+                inverseInertiaDot(b, row, ux, uy, uz, ux, uy, uz) / (slip * slip)),
             (mu * normal) / slip,
           )
         : 0;
@@ -207,9 +216,9 @@ export function coupleParticleContacts(
       p.vx[i] = p.vx[i]! + wp * jx;
       p.vy[i] = p.vy[i]! + wp * jy;
       p.vz[i] = p.vz[i]! + wp * jz;
-      b.vx[row] = b.vx[row]! - wr * jx;
-      b.vy[row] = b.vy[row]! - wr * jy;
-      b.vz[row] = b.vz[row]! - wr * jz;
+      b.vx[row] = b.vx[row]! - wxMass * jx;
+      b.vy[row] = b.vy[row]! - wyMass * jy;
+      b.vz[row] = b.vz[row]! - wzMass * jz;
       applyAngularImpulse3D(b, row, tangent * ux, tangent * uy, tangent * uz);
     }
   }

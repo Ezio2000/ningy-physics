@@ -27,6 +27,7 @@ import { PhysicsWorld, type BodyId } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
 
 export interface BodyDefinition3D extends BodyOptions3D {
+  readonly group?: string;
   readonly motionQuality?: import("@ningy/physics-collision").BodyMotionQuality;
   readonly density?: number;
   readonly shape?: Shape3D;
@@ -130,9 +131,10 @@ export class PhysicsWorld3D extends PhysicsWorld<
       w = f.invMass[row]!;
     if (!w) return;
     this.wakeKey(id.index);
-    f.x[row] = f.x[row]! + w * impulse[0];
-    f.y[row] = f.y[row]! + w * impulse[1];
-    f.z[row] = f.z[row]! + w * impulse[2];
+    const locks = f.linearLock[row]!;
+    if (!(locks & 1)) f.x[row] = f.x[row]! + w * impulse[0];
+    if (!(locks & 2)) f.y[row] = f.y[row]! + w * impulse[1];
+    if (!(locks & 4)) f.z[row] = f.z[row]! + w * impulse[2];
     const spin = Symmetric3.apply(this.bodies.inverseInertia(row), Vector3.cross(offset, impulse));
     this.bodies.rotateBy(row, ...spin);
   }
@@ -169,7 +171,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number, dt: number) {
     if (
       this.contactSolver === solveContacts3D &&
-      (batch.materialCount > 0 || usesRowContactSolver(settings))
+      (batch.materialCount > 0 || this.bodies.hasConstrainedRows || usesRowContactSolver(settings))
     )
       return this.rowContacts.solve(this.bodies, batch, this.rowSolver, settings, dtRatio, dt);
     return this.contactSolver(this.bodies, batch, settings, dtRatio, dt);
