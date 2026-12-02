@@ -12,6 +12,13 @@ import { ccdParameters } from "@ningy/physics-collision";
 
 const stepParameters = {
   ...ccdParameters,
+  jointIterations: numberParameter(
+    8,
+    1,
+    256,
+    { description: "XPBD distance iterations per substep" },
+    "integer",
+  ),
   timeStep: numberParameter(1 / 60, 1e-6, 1, {
     description: "Fixed tick duration",
     unit: "s",

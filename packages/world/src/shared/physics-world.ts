@@ -1,4 +1,4 @@
-import { nonnegative, type SparseIndex } from "@ningy/physics-core";
+import { nonnegative, type Handle, type SparseIndex } from "@ningy/physics-core";
 import { World, type EntityId, type ComponentStorage } from "@ningy/physics-ecs";
 import {
   LinearSweep,
@@ -8,8 +8,12 @@ import {
   type RayHit,
 } from "@ningy/physics-collision";
 import type { BodyParameters } from "@ningy/physics-dynamics";
-import { ContactBatch } from "@ningy/physics-constraints";
-import type { SolverSettings } from "@ningy/physics-solver";
+import {
+  ContactBatch,
+  DistanceConstraints,
+  type DistanceParameters,
+} from "@ningy/physics-constraints";
+import { solveDistances, type SolverSettings } from "@ningy/physics-solver";
 import {
   WorldConfiguration,
   type WorldOptions,
@@ -19,6 +23,11 @@ import {
 
 declare const bodyKind: unique symbol;
 export type BodyId = EntityId & { readonly [bodyKind]: true };
+export type JointId = Handle<"distance-joint">;
+export interface DistanceJointOptions extends DistanceParameters {
+  readonly bodyA: BodyId;
+  readonly bodyB: BodyId;
+}
 export type Stage = "before-step" | "before-substep" | "after-substep" | "after-step";
 export interface AdvanceResult {
   readonly steps: number;
@@ -65,6 +74,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   readonly configuration: WorldConfiguration<V>;
   protected readonly entities = new World();
   protected readonly contacts = new ContactBatch();
+  private readonly joints = new DistanceConstraints<"distance-joint">();
   protected abstract readonly bodies: RigidStore<V, State>;
   protected abstract readonly colliders: QueryColliders<V>;
   private readonly stages: Record<Stage, readonly ((dt: number) => void)[]> = {
@@ -128,10 +138,35 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.requireStructural();
     const key = this.entities.require(body);
     this.contacts.forget(key);
+    this.joints.forget(key);
     this.entities.destroy(body);
   }
   hasBody(body: BodyId): boolean {
     return this.entities.has(body);
+  }
+  get jointCount(): number {
+    return this.joints.size;
+  }
+  createDistanceJoint(options: DistanceJointOptions): JointId {
+    this.requireStructural();
+    const a = this.row(options.bodyA),
+      b = this.row(options.bodyB),
+      f = this.bodies.data.fields;
+    const rest = Math.hypot(f.x[b]! - f.x[a]!, f.y[b]! - f.y[a]!, f.z ? f.z[b]! - f.z[a]! : 0);
+    return this.joints.create(options.bodyA.index, options.bodyB.index, rest, options);
+  }
+  hasJoint(id: JointId): boolean {
+    return this.joints.has(id);
+  }
+  configureJoint(id: JointId, patch: DistanceParameters): void {
+    this.joints.configure(id, patch);
+  }
+  jointForce(id: JointId): number {
+    return this.joints.reactionForce(id);
+  }
+  destroyJoint(id: JointId): void {
+    this.requireStructural();
+    this.joints.destroy(id);
   }
   getBody(body: BodyId): State {
     return this.bodies.state(this.row(body));
@@ -215,6 +250,14 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         this.colliders.detect(this.collect);
         this.contacts.end();
         this.solve(this.contacts, settings, this.previousDt ? dt / this.previousDt : 1);
+        if (this.joints.size)
+          solveDistances(
+            this.joints,
+            this.bodies.index,
+            this.bodies.data.fields,
+            dt,
+            settings.jointIterations,
+          );
         this.previousDt = dt;
         this.dispatch("after-substep", dt);
       }

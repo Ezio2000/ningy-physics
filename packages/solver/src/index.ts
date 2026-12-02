@@ -1,3 +1,4 @@
 export * from "./shared/settings.js";
 export * from "./d2/pgs.js";
 export * from "./d3/pgs.js";
+export * from "./particle/distance.js";
