@@ -6,6 +6,9 @@
     },
     {
       "path": "./packages/memory/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/math/tsconfig.build.json"
     }
   ]
 }
