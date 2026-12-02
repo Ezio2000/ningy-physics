@@ -15,6 +15,12 @@ export type PairVisitor = (
 function hash(x: number, y: number, z: number): number {
   return Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
 }
+// Beyond this bound neighboring integer offsets can round to the same cell.
+// Saturated outer buckets remain conservative because pairs still use exact distances.
+const MAX_CELL = Number.MAX_SAFE_INTEGER - 1;
+function cell(coordinate: number, radius: number): number {
+  return Math.max(-MAX_CELL, Math.min(MAX_CELL, Math.floor(coordinate / radius)));
+}
 
 /** One intrusive bucket chain per hash. Exact cell coordinates disambiguate hash collisions. */
 export class SpatialHash3D {
@@ -43,9 +49,9 @@ export class SpatialHash3D {
     this.radius = radius;
     const mask = this.heads.length - 1;
     for (let i = 0; i < count; i++) {
-      const x = Math.floor(points.x[i]! / radius),
-        y = Math.floor(points.y[i]! / radius),
-        z = Math.floor(points.z[i]! / radius);
+      const x = cell(points.x[i]!, radius),
+        y = cell(points.y[i]!, radius),
+        z = cell(points.z[i]!, radius);
       this.cx[i] = x;
       this.cy[i] = y;
       this.cz[i] = z;
