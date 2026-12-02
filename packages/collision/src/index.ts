@@ -41,9 +41,14 @@ export {
   MAX_MANIFOLD_CANDIDATES,
 } from "./d3/narrowphase/manifold-builder3.js";
 export {
-  ContactDispatcher3,
-  type ContactGenerator3,
+  ContactDispatcher,
+  type ContactGenerator,
+  type ManifoldOutput,
   type NarrowPhaseSettings,
+} from "./shared/narrowphase/contact-dispatcher.js";
+export type {
+  ContactDispatcher3,
+  ContactGenerator3,
 } from "./d3/narrowphase/dispatch/contact-dispatcher3.js";
 export { createDefaultDispatcher3 } from "./d3/narrowphase/dispatch/default-dispatcher3.js";
 export {
@@ -58,16 +63,23 @@ export {
 } from "./d3/narrowphase/primitive/capsule-contacts.js";
 export { collideBoxBox } from "./d3/narrowphase/primitive/box-box.js";
 export {
-  ContactStore3,
-  CONTACT_SCHEMA3,
   CONTACT_TOUCHING,
   CONTACT_SENSOR,
-  type ContactColumns3,
   type ContactId,
-} from "./d3/contact/contact-store3.js";
+} from "./shared/contact/contact-flags.js";
 export {
-  ContactManager3,
+  ContactManager,
   type ContactEvent,
   type CollideOptions,
-} from "./d3/contact/contact-manager3.js";
+  type ContactColliders,
+  type ContactTable,
+  type ManifoldPoints,
+  type PairNarrowPhase,
+} from "./shared/contact/contact-manager.js";
+export {
+  ContactStore3,
+  CONTACT_SCHEMA3,
+  type ContactColumns3,
+} from "./d3/contact/contact-store3.js";
+export { ContactManager3 } from "./d3/contact/contact-manager3.js";
 export { raycastColliders3, type RaycastHit3, type RaycastOptions } from "./d3/query/raycast3.js";

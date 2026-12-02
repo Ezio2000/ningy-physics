@@ -6,11 +6,14 @@ import {
   collideSphereCapsule,
   collideSphereSphere,
 } from "../primitive/sphere-contacts.js";
-import { ContactDispatcher3 } from "./contact-dispatcher3.js";
+import { ContactDispatcher } from "../../../shared/narrowphase/contact-dispatcher.js";
+import type { Shape3 } from "../../shape/shapes3.js";
+import type { ManifoldBuilder3, Pose3 } from "../manifold-builder3.js";
+import type { ContactDispatcher3 } from "./contact-dispatcher3.js";
 
 /** Dispatcher with generators for every pair of the built-in shapes. */
 export function createDefaultDispatcher3(): ContactDispatcher3 {
-  return new ContactDispatcher3()
+  return new ContactDispatcher<Shape3, Pose3, ManifoldBuilder3>()
     .register(SHAPE_SPHERE, SHAPE_SPHERE, collideSphereSphere)
     .register(SHAPE_SPHERE, SHAPE_CAPSULE, collideSphereCapsule)
     .register(SHAPE_SPHERE, SHAPE_BOX, collideSphereBox)

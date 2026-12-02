@@ -1,11 +1,12 @@
-import { type Entity, type Handle, HandleTable, SparseSet } from "@ningy/physics-core";
+import { type Entity, HandleTable, SparseSet } from "@ningy/physics-core";
 import { type SoaColumns, SoaStore } from "@ningy/physics-memory";
 import { MAX_MANIFOLD_POINTS, type ManifoldBuilder3 } from "../narrowphase/manifold-builder3.js";
 
-export type ContactId = Handle<"contact">;
-
-export const CONTACT_TOUCHING = 1;
-export const CONTACT_SENSOR = 2;
+import {
+  CONTACT_SENSOR,
+  CONTACT_TOUCHING,
+  type ContactId,
+} from "../../shared/contact/contact-flags.js";
 
 /**
  * Persistent contact of one collider pair. Per-point arrays hold
