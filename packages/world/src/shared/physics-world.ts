@@ -328,6 +328,17 @@ export abstract class PhysicsWorld<
   }
   private readonly islands = new IslandGraph();
   private topologyDirty = true;
+  private queryDirty = true;
+  protected invalidateQueries(): void {
+    this.queryDirty = true;
+  }
+  protected syncQueries(): void {
+    if (this.queryDirty) this.sync();
+  }
+  get queryStatistics() {
+    const t = this.colliders.sceneIndex;
+    return { candidates: t.lastCandidates, rebuilds: t.rebuilds, refits: t.refits };
+  }
   private previousSettings: WorldSettings<V> | undefined;
   private rebuildIslands(): void {
     this.islands.rebuild(
@@ -513,6 +524,7 @@ export abstract class PhysicsWorld<
     this.contacts.forget(key);
     this.trajectory.forget(key);
     this.topologyDirty = true;
+    this.invalidateQueries();
   }
   protected abstract solve(
     batch: ContactBatch,
@@ -582,6 +594,7 @@ export abstract class PhysicsWorld<
       throw error;
     }
     this.topologyDirty = true;
+    this.invalidateQueries();
     return entity as BodyId;
   }
   destroyBody(body: BodyId): void {
@@ -601,6 +614,7 @@ export abstract class PhysicsWorld<
     this.customConstraints.forget(key);
     this.entities.destroy(body);
     this.topologyDirty = true;
+    this.invalidateQueries();
   }
   hasBody(body: BodyId): boolean {
     return this.entities.has(body);
@@ -616,6 +630,7 @@ export abstract class PhysicsWorld<
     const rest = Math.hypot(f.x[b]! - f.x[a]!, f.y[b]! - f.y[a]!, f.z ? f.z[b]! - f.z[a]! : 0);
     const joint = this.joints.create(options.bodyA.index, options.bodyB.index, rest, options);
     this.topologyDirty = true;
+    this.invalidateQueries();
     this.wakeKey(options.bodyA.index);
     this.wakeKey(options.bodyB.index);
     return joint;
@@ -634,6 +649,7 @@ export abstract class PhysicsWorld<
     this.wakeKey(options.bodyA.index);
     this.wakeKey(options.bodyB.index);
     this.topologyDirty = true;
+    this.invalidateQueries();
     return id;
   }
   createConstraint(
@@ -646,6 +662,7 @@ export abstract class PhysicsWorld<
     this.wakeKey(a);
     this.wakeKey(b);
     this.topologyDirty = true;
+    this.invalidateQueries();
     return id;
   }
   configureConstraint(id: JointId, parameters: import("@ningy/physics-core").StateValue): void {
@@ -695,6 +712,7 @@ export abstract class PhysicsWorld<
     for (const key of store.endpoints(id)) this.wakeKey(key);
     store.destroy(id);
     this.topologyDirty = true;
+    this.invalidateQueries();
   }
   getBody(body: BodyId): State {
     return this.bodies.state(this.row(body));
@@ -732,6 +750,7 @@ export abstract class PhysicsWorld<
     if (f.z) f.z[i] = position[2]!;
     this.contacts.forget(body.index);
     this.topologyDirty = true;
+    this.invalidateQueries();
   }
   get colliderCount(): number {
     return this.colliders.index.size;
@@ -753,7 +772,7 @@ export abstract class PhysicsWorld<
   inspectColliders(): (import("@ningy/physics-collision").ColliderInspection & {
     readonly body: BodyId;
   })[] {
-    this.sync();
+    this.syncQueries();
     return Array.from({ length: this.colliderCount }, (_, i) => {
       const key = this.colliders.index.keyAt(i);
       return {
@@ -1087,7 +1106,7 @@ export abstract class PhysicsWorld<
     maxDistance = Infinity,
     mask = 0xffffffff,
   ): WorldRayHit | undefined {
-    this.sync();
+    this.syncQueries();
     const hit = this.colliders.raycast(origin, direction, maxDistance, mask);
     return hit
       ? { body: this.entities.entityAt(hit.key) as BodyId, distance: hit.distance }
@@ -1293,6 +1312,7 @@ export abstract class PhysicsWorld<
       dest.restore(entry.state);
     }
     this.topologyDirty = true;
+    this.invalidateQueries();
   }
   /** Execute one configured tick, independent of wall time. */
   step(): void {
@@ -1311,6 +1331,7 @@ export abstract class PhysicsWorld<
     }
     try {
       for (const job of this.tick(settings)) {
+        this.invalidateQueries();
         if (job.kind === "motion") this.bodies.integratePositions(job.dt, backend);
         else
           solveDistances(
@@ -1357,6 +1378,7 @@ export abstract class PhysicsWorld<
           });
       }
       for (const job of this.tick(settings)) {
+        this.invalidateQueries();
         this.phase = "worker";
         const f = this.bodies.data.fields,
           n = this.bodies.index.size;
@@ -1496,6 +1518,7 @@ export abstract class PhysicsWorld<
         this.bodies.enforceMotion();
         if (settings.boundsPolicy === "clamp" && settings.worldBounds)
           this.confineCenters(settings.worldBounds);
+        this.invalidateQueries();
         this.previousDt = dt;
         if (this.jointCount !== jointCount) this.rebuildIslands();
         this.dispatch("after-substep", dt);
@@ -1576,6 +1599,7 @@ export abstract class PhysicsWorld<
     this.colliders.policy.configure(this.effectiveSettings);
     const f = this.bodies.data.fields;
     this.colliders.sync(this.bodies.index, f, this.wakeMaterialContacts);
+    this.queryDirty = false;
   }
   private *continuousMotion(dt: number, settings: WorldSettings<V>): Generator<TickWork, void> {
     const profiles = this.motionQualities;

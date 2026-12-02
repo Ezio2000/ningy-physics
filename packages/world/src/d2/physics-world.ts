@@ -88,7 +88,7 @@ export class PhysicsWorld2D extends PhysicsWorld<
     this.queries = new WorldQueries(
       {
         store: this.colliders,
-        sync: () => this.sync(),
+        sync: () => this.syncQueries(),
         body: (key) => this.entities.entityAt(key) as BodyId,
         bodyType: (id) => this.getBodyType(id),
       },
@@ -120,6 +120,7 @@ export class PhysicsWorld2D extends PhysicsWorld<
   resolveParticleContacts(group: PlanarContactBatch, surface: ParticleSurface): number {
     this.requireWritable();
     this.sync();
+    this.invalidateQueries();
     return couplePlanarContacts(
       group,
       this.bodies,

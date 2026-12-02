@@ -27,3 +27,5 @@ export {
   type PairAlgorithm,
   type PairWitness,
 } from "./narrowphase/dispatch.js";
+
+export type { QueryRegion } from "./query/scene-index.js";

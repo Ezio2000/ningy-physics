@@ -1,3 +1,4 @@
+import { SceneQueryIndex } from "../query/scene-index.js";
 import { CollisionDispatch, discreteRule, type DispatchShape } from "../narrowphase/dispatch.js";
 import type { RealArray } from "@ningy/physics-core";
 import {
@@ -100,6 +101,7 @@ export interface RayHit {
 /** Cached world-space proxies. A radius of zero encodes an infinite static half-space. */
 export abstract class ColliderStore {
   readonly index = new SparseIndex();
+  readonly sceneIndex = new SceneQueryIndex();
   abstract readonly dimension: 2 | 3;
   private aggregates: (CompoundCollider | undefined)[] = [];
   aggregateAt(row: number): CompoundCollider | undefined {
@@ -263,6 +265,7 @@ export abstract class ColliderStore {
       this.data.fields.radius[row] = radius;
       this.updateBounds(row, box, radius);
       this.isDirty = true;
+      this.sceneIndex.invalidate();
     };
   }
   planeAt(row: number): PlaneSurface {
@@ -555,6 +558,7 @@ export abstract class ColliderStore {
     f.mask[i] = mask;
     f.sensor[i] = options.sensor ? 1 : 0;
     this.isDirty = true;
+    this.sceneIndex.invalidate();
   }
   remove(key: number): void {
     this.tags.delete(key);
@@ -573,6 +577,7 @@ export abstract class ColliderStore {
       this.basic.delete(this.advanced.length);
       this.data.remove(row);
       this.isDirty = true;
+      this.sceneIndex.invalidate();
     }
   }
   private updateBounds(i: number, box: OrientedBox | undefined, radius: number): void {
@@ -610,6 +615,7 @@ export abstract class ColliderStore {
   }
   sync(index: SparseIndex, p: ColliderPose, wake?: (key: number) => void): void {
     if (this.motions.length < this.index.size) this.motions = new Float64Array(this.data.capacity);
+    this.sceneIndex.invalidate();
     this.poseIndex = index;
     this.poseFields = p;
     const f = this.data.fields,
@@ -866,68 +872,74 @@ export abstract class ColliderStore {
     const f = this.data.fields;
     let best = limit,
       found = -1;
-    for (let i = 0; i < this.index.size; i++) {
-      if (!(mask & f.layer[i]!)) continue;
-      const x = ox - f.x[i]!,
-        y = oy - f.y[i]!,
-        z = oz - f.z[i]!,
-        r = f.radius[i]!;
-      let distance = 0;
-      const box = this.boxes[i];
-      if (this.aggregates[i]) {
-        const cap = Math.min(
-          best,
-          Math.max(0, -x * dx - y * dy - z * dz + r) + this.convexQuery.tolerance,
-        );
-        const hit = aggregateRay(
-          [ox, oy, oz],
-          [dx, dy, dz],
-          cap,
-          this.aggregates[i]!,
-          this.convexQuery,
-          { mask },
-        );
-        if (!hit) continue;
-        distance = hit.fraction * cap;
-      } else if (this.advanced[i]) {
-        const cap = Math.min(
-          best,
-          Math.max(0, -x * dx - y * dy - z * dz + r) + this.convexQuery.tolerance,
-        );
-        const hit = castConvex(
-          new PointSupport(this.dimension, ox, oy, oz),
-          this.advanced[i]!,
-          [dx * cap, dy * cap, dz * cap],
-          this.convexQuery,
-        );
-        if (!hit) continue;
-        distance = hit.fraction * cap;
-      } else if (box) {
-        distance = box.rayDistance(x, y, z, dx, dy, dz);
-        if (distance === Infinity) continue;
-      } else if (r === 0) {
-        const s = x * f.nx[i]! + y * f.ny[i]! + z * f.nz[i]!;
-        if (s > 0) {
-          const approach = dx * f.nx[i]! + dy * f.ny[i]! + dz * f.nz[i]!;
-          if (approach >= 0) continue;
-          distance = -s / approach;
+    this.sceneIndex.visit(
+      this,
+      { kind: "ray", origin: [ox, oy, oz], direction: [dx, dy, dz], limit },
+      (i) => {
+        if (!(mask & f.layer[i]!)) return true;
+        const x = ox - f.x[i]!,
+          y = oy - f.y[i]!,
+          z = oz - f.z[i]!,
+          r = f.radius[i]!;
+        let distance = 0;
+        const box = this.boxes[i];
+        if (this.aggregates[i]) {
+          const cap = Math.min(
+            best,
+            Math.max(0, -x * dx - y * dy - z * dz + r) + this.convexQuery.tolerance,
+          );
+          const hit = aggregateRay(
+            [ox, oy, oz],
+            [dx, dy, dz],
+            cap,
+            this.aggregates[i]!,
+            this.convexQuery,
+            { mask },
+          );
+          if (!hit) return true;
+          distance = hit.fraction * cap;
+        } else if (this.advanced[i]) {
+          const cap = Math.min(
+            best,
+            Math.max(0, -x * dx - y * dy - z * dz + r) + this.convexQuery.tolerance,
+          );
+          const hit = castConvex(
+            new PointSupport(this.dimension, ox, oy, oz),
+            this.advanced[i]!,
+            [dx * cap, dy * cap, dz * cap],
+            this.convexQuery,
+          );
+          if (!hit) return true;
+          distance = hit.fraction * cap;
+        } else if (box) {
+          distance = box.rayDistance(x, y, z, dx, dy, dz);
+          if (distance === Infinity) return true;
+        } else if (r === 0) {
+          const s = x * f.nx[i]! + y * f.ny[i]! + z * f.nz[i]!;
+          if (s > 0) {
+            const approach = dx * f.nx[i]! + dy * f.ny[i]! + dz * f.nz[i]!;
+            if (approach >= 0) return true;
+            distance = -s / approach;
+          }
+        } else {
+          const c = x * x + y * y + z * z - r * r;
+          if (c > 0) {
+            const b = x * dx + y * dy + z * dz,
+              disc = b * b - c;
+            if (b >= 0 || disc < 0) return true;
+            // Rationalized smaller quadratic root avoids cancellation near the surface.
+            distance = c / (-b + Math.sqrt(disc));
+          }
         }
-      } else {
-        const c = x * x + y * y + z * z - r * r;
-        if (c > 0) {
-          const b = x * dx + y * dy + z * dz,
-            disc = b * b - c;
-          if (b >= 0 || disc < 0) continue;
-          // Rationalized smaller quadratic root avoids cancellation near the surface.
-          distance = c / (-b + Math.sqrt(disc));
+        const key = this.index.keyAt(i);
+        if (distance < best || (distance === best && (found < 0 || key < found))) {
+          found = key;
+          best = distance;
         }
-      }
-      const key = this.index.keyAt(i);
-      if (distance < best || (distance === best && (found < 0 || key < found))) {
-        found = key;
-        best = distance;
-      }
-    }
+        return true;
+      },
+      () => best,
+    );
     return found < 0 ? undefined : { key: found, distance: best };
   }
   protected radius(value: number): number {

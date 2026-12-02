@@ -1,3 +1,5 @@
+import { expandedAabb, sweptAabb } from "@ningy/physics-geometry";
+import type { QueryRegion } from "@ningy/physics-collision";
 import { integer } from "@ningy/physics-core";
 import { Vector3, checkVector } from "@ningy/physics-math";
 import type { BodyType } from "@ningy/physics-dynamics";
@@ -74,6 +76,7 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
     mode: M,
     visit: (row: number, body: BodyId) => T | T[] | undefined,
     rank: (hit: T) => number,
+    region: QueryRegion,
   ): Hits<T, M> {
     if (mode !== "closest" && mode !== "any" && mode !== "all")
       throw new RangeError("Invalid query mode");
@@ -86,36 +89,46 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
       f = store.data.fields,
       found: T[] = [];
     let best: T | undefined;
-    for (let i = 0; i < store.index.size; i++) {
-      if (
-        !(f.layer[i]! & mask) ||
-        (sensor === "exclude" && f.sensor[i]) ||
-        (sensor === "only" && !f.sensor[i])
-      )
-        continue;
-      const id = this.context.body(store.index.keyAt(i));
-      if (filter.exclude === id) continue;
-      if (
-        (filter.bodyTypes && !filter.bodyTypes.includes(this.context.bodyType(id))) ||
-        (filter.accept && !filter.accept(id))
-      )
-        continue;
-      if (!store.aggregateAt(i) && filter.acceptSubshape && !filter.acceptSubshape(id, 0)) continue;
-      const hit = visit(i, id);
-      if (!hit) continue;
-      if (Array.isArray(hit)) {
-        for (const entry of hit) found.push(entry);
-        continue;
-      }
-      if (mode === "any") return hit as Hits<T, M>;
-      if (mode === "all") found.push(hit);
-      else if (
-        !best ||
-        rank(hit) < rank(best) ||
-        (rank(hit) === rank(best) && id.index < best.body.index)
-      )
-        best = hit;
-    }
+    store.sceneIndex.visit(
+      store,
+      region,
+      (i) => {
+        if (
+          !(f.layer[i]! & mask) ||
+          (sensor === "exclude" && f.sensor[i]) ||
+          (sensor === "only" && !f.sensor[i])
+        )
+          return true;
+        const id = this.context.body(store.index.keyAt(i));
+        if (filter.exclude === id) return true;
+        if (
+          (filter.bodyTypes && !filter.bodyTypes.includes(this.context.bodyType(id))) ||
+          (filter.accept && !filter.accept(id))
+        )
+          return true;
+        if (!store.aggregateAt(i) && filter.acceptSubshape && !filter.acceptSubshape(id, 0))
+          return true;
+        const hit = visit(i, id);
+        if (!hit) return true;
+        if (Array.isArray(hit)) {
+          for (const entry of hit) found.push(entry);
+          return true;
+        }
+        if (mode === "any") {
+          best = hit;
+          return false;
+        }
+        if (mode === "all") found.push(hit);
+        else if (
+          !best ||
+          rank(hit) < rank(best) ||
+          (rank(hit) === rank(best) && id.index < best.body.index)
+        )
+          best = hit;
+        return true;
+      },
+      () => (best ? rank(best) : Infinity),
+    );
     return (
       mode === "all" ? found.sort((a, b) => rank(a) - rank(b) || a.body.index - b.body.index) : best
     ) as Hits<T, M>;
@@ -275,6 +288,7 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
         return undefined;
       },
       (h) => h.distance,
+      { kind: "ray", origin: [point.x, point.y, point.z], direction: d, limit },
     );
   }
   shapeCast<M extends HitMode = "closest">(
@@ -319,6 +333,16 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
         return undefined;
       },
       (h) => h.fraction,
+      {
+        kind: "bounds",
+        bounds: sweptAabb(
+          expandedAabb(
+            { minX: p.x, minY: p.y, minZ: p.z, maxX: p.x, maxY: p.y, maxZ: p.z },
+            p.radius + this.context.store.convexQuery.tolerance,
+          ),
+          delta,
+        ),
+      },
     );
   }
   private distances<M extends HitMode>(
@@ -350,6 +374,7 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
         return undefined;
       },
       (h) => h.separation,
+      { kind: "nearest", center: [p.x, p.y, p.z], radius: p.radius, limit },
     );
   }
   shapeDistance<M extends HitMode = "closest">(
@@ -419,6 +444,10 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
         return { body };
       },
       (h) => h.body.index,
+      {
+        kind: "bounds",
+        bounds: { minX: lo[0], minY: lo[1], minZ: lo[2], maxX: hi[0], maxY: hi[1], maxZ: hi[2] },
+      },
     ).map((h) => h.body);
   }
   /** Read a batch against one synchronized pose snapshot. Query predicates must be read-only. */

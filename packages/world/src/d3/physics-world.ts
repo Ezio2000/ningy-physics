@@ -90,7 +90,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
     this.queries = new WorldQueries(
       {
         store: this.colliders,
-        sync: () => this.sync(),
+        sync: () => this.syncQueries(),
         body: (key) => this.entities.entityAt(key) as BodyId,
         bodyType: (id) => this.getBodyType(id),
       },
@@ -122,6 +122,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
   /** Exchange impulses with a dense batch of point-mass particles carrying collision radii. */
   resolveParticleContacts(batch: ParticleContactBatch, surface: ParticleSurface): number {
     this.requireWritable();
+    this.invalidateQueries();
     return coupleParticleContacts(
       batch,
       this.bodies,
@@ -147,6 +148,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
     if (!(locks & 4)) f.z[row] = f.z[row]! + w * impulse[2];
     const spin = Symmetric3.apply(this.bodies.inverseInertia(row), Vector3.cross(offset, impulse));
     this.bodies.rotateBy(row, ...spin);
+    this.invalidateQueries();
   }
   protected insert(key: number, o: BodyDefinition3D): void {
     const tagged = o.shape?.kind === "registered" ? o.shape : undefined,
