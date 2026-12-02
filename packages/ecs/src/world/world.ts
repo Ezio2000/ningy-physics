@@ -1,11 +1,23 @@
+import { SystemScheduler } from "../system/scheduler.js";
+import { WorldResources } from "../resource/resources.js";
+import { EventQueue } from "../event/event-queue.js";
+import { CompiledQuery } from "../query/compiled-query.js";
 import { HandleTable, type Handle } from "@ningy/physics-core";
-import { Component, type ComponentStorage } from "../component/component.js";
+import {
+  Component,
+  TagComponent,
+  SharedComponent,
+  BufferComponent,
+  type ComponentSchema,
+  type ComponentStorage,
+} from "../component/component.js";
 
 export type EntityId = Handle<"entity">;
 export interface Query {
   readonly all?: readonly ComponentStorage[];
   readonly any?: readonly ComponentStorage[];
   readonly none?: readonly ComponentStorage[];
+  readonly optional?: readonly ComponentStorage[];
 }
 
 function matchesAny(stores: readonly ComponentStorage[], key: number): boolean {
@@ -16,7 +28,11 @@ function matchesAny(stores: readonly ComponentStorage[], key: number): boolean {
 /** Entity identity and component lifetime for one world. Structural mutations are deferred during iteration. */
 export class World {
   private readonly entities = new HandleTable<"entity">();
-  private readonly membership = new Component<true>();
+  private readonly membership = new TagComponent("entities");
+  readonly systems = new SystemScheduler<World>();
+  readonly resources = new WorldResources();
+  readonly events = new EventQueue<{ type: "created" | "destroyed"; entity: EntityId }>();
+  private readonly names = new Map<string, ComponentStorage>();
   private readonly stores = new Set<ComponentStorage>([this.membership]);
   private readonly commands: (() => void)[] = [];
   private depth = 0;
@@ -28,7 +44,8 @@ export class World {
   create(): EntityId {
     this.requireIdle();
     const entity = this.entities.allocate();
-    this.membership.set(entity.index, true);
+    this.membership.add(entity.index);
+    if (this.events.observed) this.events.emit({ type: "created", entity });
     return entity;
   }
   has(entity: EntityId): boolean {
@@ -47,6 +64,7 @@ export class World {
     const key = this.require(entity);
     for (const store of this.stores) store.remove(key);
     this.entities.release(entity);
+    if (this.events.observed) this.events.emit({ type: "destroyed", entity });
   }
   register<S extends ComponentStorage, Args extends unknown[]>(
     Store: new (...args: Args) => S,
@@ -57,13 +75,73 @@ export class World {
     this.stores.add(store);
     return store;
   }
-  component<T>(): Component<T> {
-    return this.register(Component<T>);
+  component<T>(schema?: ComponentSchema<T>): Component<T> {
+    return this.named(schema?.name, () => this.register(Component<T>, schema));
+  }
+  tag(name: string): TagComponent {
+    return this.named(name, () => this.register(TagComponent, name));
+  }
+  shared<T>(
+    schema: ComponentSchema<T>,
+    identity: (value: T) => string | number,
+  ): SharedComponent<T> {
+    return this.named(schema.name, () => this.register(SharedComponent<T>, schema, identity));
+  }
+  buffer<T>(name: string, parse?: (value: unknown) => T): BufferComponent<T> {
+    return this.named(name, () => this.register(BufferComponent<T>, name, parse));
+  }
+  addTag(entity: EntityId, tag: TagComponent): void {
+    this.requireIdle();
+    this.requireStore(tag);
+    tag.add(this.require(entity));
+  }
+  lookup(name: string): ComponentStorage | undefined {
+    return this.names.get(name);
+  }
+  private named<S extends ComponentStorage>(name: string | undefined, create: () => S): S {
+    if (name !== undefined && (!name || this.names.has(name)))
+      throw new Error("Duplicate or empty component name");
+    const store = create();
+    if (name !== undefined) this.names.set(name, store);
+    return store;
+  }
+  compile(query: Query): CompiledQuery {
+    const frozen = {
+      all: [...(query.all ?? [])],
+      any: [...(query.any ?? [])],
+      none: [...(query.none ?? [])],
+      optional: [...(query.optional ?? [])],
+    };
+    for (const store of [...frozen.all, ...frozen.any, ...frozen.none, ...frozen.optional])
+      this.requireStore(store);
+    const sources = [
+      ...new Set([this.membership, ...frozen.all, ...frozen.any, ...frozen.none]),
+    ].map((s) => s.index);
+    return new CompiledQuery(
+      sources,
+      (visit) => this.forEach(frozen, visit),
+      (key) => this.entityAt(key),
+      (run) => {
+        this.depth++;
+        try {
+          run();
+        } finally {
+          this.depth--;
+        }
+      },
+    );
+  }
+  update(): void {
+    this.flush();
+    this.systems.run(this);
+    this.flush();
+    this.events.dispatch();
   }
   set<T>(entity: EntityId, component: Component<T>, value: T): void {
-    this.requireIdle();
     this.requireStore(component);
-    component.set(this.require(entity), value);
+    const key = this.require(entity);
+    if (component.index.rowOf(key) < 0) this.requireIdle();
+    component.set(key, value);
   }
   get<T>(entity: EntityId, component: Component<T>): T | undefined {
     this.requireStore(component);
@@ -78,7 +156,8 @@ export class World {
     const all = query.all ?? [],
       any = query.any ?? [],
       none = query.none ?? [];
-    for (const store of [...all, ...any, ...none]) this.requireStore(store);
+    for (const store of [...all, ...any, ...none, ...(query.optional ?? [])])
+      this.requireStore(store);
     const base = all.reduce((a, b) => (a.index.size <= b.index.size ? a : b), this.membership);
     this.depth++;
     try {

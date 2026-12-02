@@ -3,6 +3,10 @@ export class SparseIndex {
   private sparse = new Uint32Array(0);
   private dense = new Uint32Array(0);
   private count = 0;
+  private revision = 0;
+  get version(): number {
+    return this.revision;
+  }
 
   get size(): number {
     return this.count;
@@ -24,6 +28,7 @@ export class SparseIndex {
     if (this.rowOf(key) !== -1) throw new Error("Duplicate sparse key");
     this.sparse = this.grow(this.sparse, key + 1);
     this.dense = this.grow(this.dense, this.count + 1);
+    this.revision++;
     const row = this.count++;
     this.dense[row] = key;
     this.sparse[key] = row + 1;
@@ -33,6 +38,7 @@ export class SparseIndex {
   remove(key: number): number {
     const row = this.rowOf(key);
     if (row === -1) return -1;
+    this.revision++;
     const moved = this.dense[--this.count]!;
     this.dense[row] = moved;
     this.sparse[moved] = row + 1;
