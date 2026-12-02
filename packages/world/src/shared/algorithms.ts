@@ -1,0 +1,15 @@
+import type { BroadPhase } from "@ningy/physics-collision";
+import type { ContactBatch } from "@ningy/physics-constraints";
+import type { SolverSettings } from "@ningy/physics-solver";
+export type WorldContactSolver<Bodies> = (
+  bodies: Bodies,
+  contacts: ContactBatch,
+  settings: SolverSettings,
+  dtRatio: number,
+) => void;
+
+/** Per-world executable strategies. Both ordinary contacts and CCD impacts use the selected solver. */
+export interface WorldAlgorithms<Bodies> {
+  readonly broadPhase?: BroadPhase;
+  readonly solveContacts?: WorldContactSolver<Bodies>;
+}

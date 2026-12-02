@@ -14,3 +14,4 @@ export * from "./particles/index.js";
 export * from "./softbody/index.js";
 export * from "./fluid/index.js";
 export * from "./diagnostics/index.js";
+export { AllPairs, SweepAndPrune, type BroadPhase } from "@ningy/physics-collision";

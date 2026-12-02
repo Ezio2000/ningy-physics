@@ -1,3 +1,4 @@
+import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
 import type { Vector2 } from "@ningy/physics-math";
 import type { Shape2D } from "@ningy/physics-geometry";
 import { Bodies2D, type BodyOptions2D, type BodyState2D } from "@ningy/physics-dynamics";
@@ -13,9 +14,12 @@ export interface BodyDefinition2D extends BodyOptions2D {
 }
 export class PhysicsWorld2D extends PhysicsWorld<Vector2, BodyDefinition2D, BodyState2D> {
   protected readonly bodies = this.entities.register(Bodies2D);
-  protected readonly colliders = this.entities.register(Colliders2D);
-  constructor(options: WorldOptions<Vector2> = {}) {
+  protected readonly colliders: Colliders2D;
+  private readonly contactSolver: WorldContactSolver<Bodies2D>;
+  constructor(options: WorldOptions<Vector2> = {}, algorithms: WorldAlgorithms<Bodies2D> = {}) {
     super([0, -9.81], options);
+    this.colliders = this.entities.register(Colliders2D, algorithms.broadPhase);
+    this.contactSolver = algorithms.solveContacts ?? solveContacts2D;
   }
   protected insert(key: number, o: BodyDefinition2D): void {
     if (o.shape?.kind === "half-space" && o.type !== "static")
@@ -25,12 +29,15 @@ export class PhysicsWorld2D extends PhysicsWorld<Vector2, BodyDefinition2D, Body
     if (o.shape) this.colliders.add(key, o.shape, o.angle, o.collider);
   }
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void {
-    solveContacts2D(this.bodies, batch, settings, dtRatio);
+    this.contactSolver(this.bodies, batch, settings, dtRatio);
   }
   protected normal(x: number, y: number): Vector2 {
     return [x, y];
   }
 }
-export function createWorld2D(options: WorldOptions<Vector2> = {}): PhysicsWorld2D {
-  return new PhysicsWorld2D(options);
+export function createWorld2D(
+  options: WorldOptions<Vector2> = {},
+  algorithms: WorldAlgorithms<Bodies2D> = {},
+): PhysicsWorld2D {
+  return new PhysicsWorld2D(options, algorithms);
 }

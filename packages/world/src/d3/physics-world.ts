@@ -1,3 +1,4 @@
+import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
 import type { Vector3 } from "@ningy/physics-math";
 import type { Shape3D } from "@ningy/physics-geometry";
 import { Bodies3D, type BodyOptions3D, type BodyState3D } from "@ningy/physics-dynamics";
@@ -19,9 +20,12 @@ export interface BodyDefinition3D extends BodyOptions3D {
 }
 export class PhysicsWorld3D extends PhysicsWorld<Vector3, BodyDefinition3D, BodyState3D> {
   protected readonly bodies = this.entities.register(Bodies3D);
-  protected readonly colliders = this.entities.register(Colliders3D);
-  constructor(options: WorldOptions<Vector3> = {}) {
+  protected readonly colliders: Colliders3D;
+  private readonly contactSolver: WorldContactSolver<Bodies3D>;
+  constructor(options: WorldOptions<Vector3> = {}, algorithms: WorldAlgorithms<Bodies3D> = {}) {
     super([0, -9.81, 0], options);
+    this.colliders = this.entities.register(Colliders3D, algorithms.broadPhase);
+    this.contactSolver = algorithms.solveContacts ?? solveContacts3D;
   }
   /** Exchange impulses with a dense batch of point-mass particles carrying collision radii. */
   resolveParticleContacts(batch: ParticleContactBatch, surface: ParticleSurface): number {
@@ -41,12 +45,15 @@ export class PhysicsWorld3D extends PhysicsWorld<Vector3, BodyDefinition3D, Body
     if (o.shape) this.colliders.add(key, o.shape, o.orientation, o.collider);
   }
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void {
-    solveContacts3D(this.bodies, batch, settings, dtRatio);
+    this.contactSolver(this.bodies, batch, settings, dtRatio);
   }
   protected normal(x: number, y: number, z: number): Vector3 {
     return [x, y, z];
   }
 }
-export function createWorld3D(options: WorldOptions<Vector3> = {}): PhysicsWorld3D {
-  return new PhysicsWorld3D(options);
+export function createWorld3D(
+  options: WorldOptions<Vector3> = {},
+  algorithms: WorldAlgorithms<Bodies3D> = {},
+): PhysicsWorld3D {
+  return new PhysicsWorld3D(options, algorithms);
 }

@@ -1,3 +1,4 @@
+import { SweepAndPrune, type BroadPhase } from "../broadphase/strategies.js";
 import { SparseIndex, integer, positive } from "@ningy/physics-core";
 import { numberParameter } from "@ningy/physics-config";
 import { Float64Columns } from "@ningy/physics-memory";
@@ -70,6 +71,7 @@ export abstract class ColliderStore {
     sensor: false,
   };
   candidateCount = 0;
+  constructor(private readonly broadPhase: BroadPhase = new SweepAndPrune()) {}
 
   protected insert(
     key: number,
@@ -130,20 +132,11 @@ export abstract class ColliderStore {
       this.isDirty = false;
     }
     this.candidateCount = 0;
-    this.finite.sort((a, b) => f.x[a]! - f.radius[a]! - (f.x[b]! - f.radius[b]!) || a - b);
-    for (let i = 0; i < this.finite.length; i++) {
-      const a = this.finite[i]!,
-        right = f.x[a]! + f.radius[a]!;
-      for (let j = i + 1; j < this.finite.length; j++) {
-        const b = this.finite[j]!;
-        if (f.x[b]! - f.radius[b]! > right) break;
-        const radius = f.radius[a]! + f.radius[b]!;
-        if (Math.abs(f.y[b]! - f.y[a]!) > radius || Math.abs(f.z[b]! - f.z[a]!) > radius) continue;
-        if (this.index.keyAt(a) < this.index.keyAt(b)) this.test(a, b, false, visit);
-        else this.test(b, a, false, visit);
-      }
-      for (const b of this.planes) this.test(a, b, true, visit);
-    }
+    this.broadPhase.pairs(f, this.finite, (a, b) => {
+      if (this.index.keyAt(a) < this.index.keyAt(b)) this.test(a, b, false, visit);
+      else this.test(b, a, false, visit);
+    });
+    for (const a of this.finite) for (const b of this.planes) this.test(a, b, true, visit);
   }
   protected abstract roundPair(f: ProxyFields, a: number, b: number, out: ContactGeometry): boolean;
   private test(a: number, b: number, plane: boolean, visit: ContactVisitor): void {
