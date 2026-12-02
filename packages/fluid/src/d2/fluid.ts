@@ -22,15 +22,20 @@ export const planarFluidParameters = {
 export function planarKernel(r: number, h: number): readonly [number, number] {
   positive(h, "kernel support");
   nonnegative(r, "kernel radius");
-  return spline(r, h);
+  const scale = normalization(h),
+    q = r / h;
+  return [weight(q, scale), gradient(q, h, scale)];
 }
-function spline(r: number, h: number): readonly [number, number] {
-  const q = r / h,
-    k = 40 / (7 * Math.PI * h * h);
-  if (q >= 1) return [0, 0];
-  return q < 0.5
-    ? [k * (1 - 6 * q * q + 6 * q * q * q), (k * (-12 * q + 18 * q * q)) / h]
-    : [2 * k * (1 - q) ** 3, (-6 * k * (1 - q) ** 2) / h];
+function normalization(h: number): number {
+  return 40 / (7 * Math.PI * h * h);
+}
+function weight(q: number, scale: number): number {
+  if (q >= 1) return 0;
+  return q < 0.5 ? scale * (1 - 6 * q * q + 6 * q * q * q) : 2 * scale * (1 - q) ** 3;
+}
+function gradient(q: number, h: number, scale: number): number {
+  if (q >= 1) return 0;
+  return q < 0.5 ? (scale * (-12 * q + 18 * q * q)) / h : (-6 * scale * (1 - q) ** 2) / h;
 }
 export class Fluid2D implements PlanarStage {
   readonly kind = "planar-fluid";
@@ -60,10 +65,10 @@ export class Fluid2D implements PlanarStage {
       this.denom = new Float64Array(cap);
     }
     this.grid.rebuild(f, n, h);
-    const w = spline(0, h)[0];
+    const w = normalization(h);
     for (let i = 0; i < n; i++) this.density[i] = w * f.mass[i]!;
     this.grid.forEachPair((a, b, _x, _y, d2) => {
-      const k = spline(Math.sqrt(d2), h)[0];
+      const k = weight(Math.sqrt(d2) / h, w);
       this.density[a] = this.density[a]! + f.mass[b]! * k;
       this.density[b] = this.density[b]! + f.mass[a]! * k;
     });
@@ -75,12 +80,13 @@ export class Fluid2D implements PlanarStage {
   forces(): void {
     const s = this.configuration.resolve(),
       h = s.smoothingRadius,
+      scale = normalization(h),
       f = this.particles.data.fields;
     this.prepare(h);
     this.grid.forEachPair((a, b, x, y, d2) => {
       const r = Math.sqrt(d2);
       if (!r) return;
-      const [, derivative] = spline(r, h),
+      const derivative = gradient(r / h, h, scale),
         rhoA = this.density[a]!,
         rhoB = this.density[b]!,
         mass = f.mass[a]! * f.mass[b]!,
@@ -106,6 +112,7 @@ export class Fluid2D implements PlanarStage {
     const f = this.particles.data.fields,
       n = this.particles.size,
       h = s.smoothingRadius,
+      scale = normalization(h),
       rho = s.restDensity,
       alpha = s.densityCompliance / (dt * dt);
     this.prepare(h);
@@ -118,7 +125,7 @@ export class Fluid2D implements PlanarStage {
       this.grid.forEachPair((a, b, x, y, d2) => {
         const r = Math.sqrt(d2);
         if (!r) return;
-        const g = -spline(r, h)[1] / (rho * r),
+        const g = -gradient(r / h, h, scale) / (rho * r),
           gx = x * g,
           gy = y * g,
           ma = f.mass[a]!,
@@ -144,7 +151,7 @@ export class Fluid2D implements PlanarStage {
         const r = Math.sqrt(d2);
         if (!r) return;
         const g =
-            (-spline(r, h)[1] / (rho * r)) *
+            (-gradient(r / h, h, scale) / (rho * r)) *
             (this.denom[a]! * f.mass[b]! + this.denom[b]! * f.mass[a]!),
           gx = x * g,
           gy = y * g;

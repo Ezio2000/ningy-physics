@@ -46,6 +46,9 @@ export class SoftMesh2D implements PlanarStage {
   readonly kind = "planar-mesh";
   private readonly links = new DistanceConstraints<"planar-edge">();
   private faces: Face[] = [];
+  private readonly areaRows = new Int32Array(3);
+  private readonly areaGx = new Float64Array(3);
+  private readonly areaGy = new Float64Array(3);
   readonly configuration = new Configuration(planarElasticParameters, "object");
   private previousStretch = 0;
   private constructor(
@@ -166,20 +169,29 @@ export class SoftMesh2D implements PlanarStage {
     }
     solveDistances(this.links, p.index, f, h, settings.iterations);
     const alpha = settings.areaCompliance / (h * h);
+    const idx = this.areaRows,
+      gx = this.areaGx,
+      gy = this.areaGy;
     for (const face of this.faces) face.lambda = 0;
     for (let k = 0; k < settings.iterations; k++)
       for (const face of this.faces) {
-        const [a, b, c] = face.keys.map((key) => p.index.rowOf(key)) as [number, number, number],
+        const a = (idx[0] = p.index.rowOf(face.keys[0])),
+          b = (idx[1] = p.index.rowOf(face.keys[1])),
+          c = (idx[2] = p.index.rowOf(face.keys[2])),
           ax = f.x[a]!,
           ay = f.y[a]!,
           bx = f.x[b]!,
           by = f.y[b]!,
           cx = f.x[c]!,
           cy = f.y[c]!;
-        const gx = [0.5 * (by - cy), 0.5 * (cy - ay), 0.5 * (ay - by)],
-          gy = [0.5 * (cx - bx), 0.5 * (ax - cx), 0.5 * (bx - ax)],
-          idx = [a, b, c],
-          weight = idx.reduce((sum, i, j) => sum + f.invMass[i]! * (gx[j]! ** 2 + gy[j]! ** 2), 0);
+        gx[0] = 0.5 * (by - cy);
+        gx[1] = 0.5 * (cy - ay);
+        gx[2] = 0.5 * (ay - by);
+        gy[0] = 0.5 * (cx - bx);
+        gy[1] = 0.5 * (ax - cx);
+        gy[2] = 0.5 * (bx - ax);
+        let weight = 0;
+        for (let j = 0; j < 3; j++) weight += f.invMass[idx[j]!]! * (gx[j]! ** 2 + gy[j]! ** 2);
         if (!weight) continue;
         const error = 0.5 * ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) - face.rest,
           dl = -(error + alpha * face.lambda) / (weight + alpha);
