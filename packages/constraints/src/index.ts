@@ -19,3 +19,38 @@ export {
   prepareContactConstraints2,
   storeContactImpulses2,
 } from "./d2/contact/contact-constraints2.js";
+export {
+  JOINT_LIMIT,
+  JOINT_MOTOR,
+  JOINT_SPRING,
+  JOINT_COLLIDE_CONNECTED,
+  writeSoftness,
+} from "./shared/joint/joint-common.js";
+export {
+  JointStore2,
+  JOINT_SCHEMA2,
+  JOINT2_DISTANCE,
+  JOINT2_REVOLUTE,
+  JOINT2_PRISMATIC,
+  JOINT2_WELD,
+  JOINT2_MOUSE,
+  type JointColumns2,
+  type JointInit2,
+  type JointBodyColumns2,
+  prepareJoints2,
+  relativeAngle2,
+  wrapAngle,
+  writeInverse2,
+} from "./d2/joint/joint-store2.js";
+export {
+  JointStore3,
+  JOINT_SCHEMA3,
+  JOINT3_SPHERICAL,
+  JOINT3_REVOLUTE,
+  JOINT3_PRISMATIC,
+  JOINT3_FIXED,
+  JOINT3_DISTANCE,
+  JOINT3_MOUSE,
+  type JointColumns3,
+  type JointInit3,
+} from "./d3/joint/joint-store3.js";
