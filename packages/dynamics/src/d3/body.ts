@@ -310,6 +310,19 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
     f.vz[i] = f.vz[i]! + im * z;
     applyAngularImpulse3D(f, i, b * z - c * y, c * x - a * z, a * y - b * x);
   }
+  private kickSpin(i: number, dt: number, angular: number): void {
+    const f = this.data.fields;
+    applyAngularImpulse3D(f, i, dt * f.tx[i]!, dt * f.ty[i]!, dt * f.tz[i]!);
+    f.wx[i] = f.wx[i]! * angular;
+    f.wy[i] = f.wy[i]! * angular;
+    f.wz[i] = f.wz[i]! * angular;
+  }
+  integrateAngularVelocities(dt: number): void {
+    const f = this.data.fields;
+    for (let i = 0; i < this.size; i++)
+      if (f.motion[i] === DYNAMIC && !f.sleeping[i])
+        this.kickSpin(i, dt, Math.exp(-f.angularDamping[i]! * dt));
+  }
   integrateVelocities(dt: number, gravity: Vector3): void {
     const f = this.data.fields;
     for (let i = 0; i < this.size; i++) {
@@ -321,10 +334,7 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
       f.vx[i] = (f.vx[i]! + dt * (gravity[0] * g + f.fx[i]! * im)) * linear;
       f.vy[i] = (f.vy[i]! + dt * (gravity[1] * g + f.fy[i]! * im)) * linear;
       f.vz[i] = (f.vz[i]! + dt * (gravity[2] * g + f.fz[i]! * im)) * linear;
-      applyAngularImpulse3D(f, i, dt * f.tx[i]!, dt * f.ty[i]!, dt * f.tz[i]!);
-      f.wx[i] = f.wx[i]! * angular;
-      f.wy[i] = f.wy[i]! * angular;
-      f.wz[i] = f.wz[i]! * angular;
+      this.kickSpin(i, dt, angular);
     }
   }
   integratePositions(dt: number, backend: PositionBackend = javascriptBackend): void {

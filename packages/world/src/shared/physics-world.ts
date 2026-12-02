@@ -1,3 +1,9 @@
+import {
+  ForceFields,
+  ForceFieldRegistry,
+  RigidTrajectory,
+  type MotionIntegrator,
+} from "@ningy/physics-dynamics";
 import { checkVector } from "@ningy/physics-math";
 import {
   ComputeDispatch,
@@ -100,6 +106,10 @@ interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
         readonly y: Float64Array;
         readonly z?: Float64Array;
         readonly gravityFactor: Float64Array;
+        readonly linearDamping: Float64Array;
+        readonly fx: Float64Array;
+        readonly fy: Float64Array;
+        readonly fz?: Float64Array;
         readonly motion: Float64Array;
       };
   };
@@ -114,6 +124,7 @@ interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
   state(row: number): State;
   configure(row: number, patch: BodyParameters): void;
   integrateVelocities(dt: number, gravity: V): void;
+  integrateAngularVelocities(dt: number): void;
   integratePositions(dt: number, backend: PositionBackend): void;
   integrateOrientations(dt: number): void;
   clearForces(): void;
@@ -127,6 +138,9 @@ interface QueryColliders<V> extends ColliderStore {
 /** Shared clock and lifecycle. Dimensional storage and numerical kernels are supplied by each concrete world. */
 export abstract class PhysicsWorld<V extends readonly number[], Definition, State, Inertia, Spin> {
   readonly configuration: WorldConfiguration<V>;
+  readonly forceFields: ForceFields<V>;
+  private readonly trajectory: RigidTrajectory<V>;
+  private restoringFields = false;
   private readonly retirements = new Set<PhysicsExtension>();
   private readonly extensions = new Map<string, PhysicsExtension>();
   private readonly disconnect = new Map<string, () => void>();
@@ -232,7 +246,21 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     protected readonly entities: World,
     private readonly dimension: 2 | 3,
     private readonly algorithmState: StateParticipant | undefined,
+    fieldRegistry?: ForceFieldRegistry,
+    integrator?: MotionIntegrator,
   ) {
+    this.forceFields = new ForceFields<V>(
+      dimension,
+      () => {
+        if (this.restoringFields) return;
+        this.requireStructural();
+        const f = this.bodies.data.fields;
+        f.sleeping.fill(0, 0, this.bodies.index.size);
+        f.quietTime.fill(0, 0, this.bodies.index.size);
+      },
+      fieldRegistry,
+    );
+    this.trajectory = new RigidTrajectory(this.forceFields, integrator);
     this.frames = new FrameConstraints(this.jointHandles, dimension);
     this.configuration = new WorldConfiguration(gravity, options);
   }
@@ -305,6 +333,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       if (e.bodies?.includes(body)) this.disconnect.get(e.name)!();
     this.wakeAffected(key);
     this.contacts.forget(key);
+    this.trajectory.forget(key);
     this.joints.forget(key);
     this.frames.forget(key);
     this.entities.destroy(body);
@@ -494,6 +523,28 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.bodies.applyImpulse(this.row(body), impulse, offset);
     this.wakeKey(body.index);
   }
+  /** Apply an instantaneous radial impulse with linear distance falloff. Return the number of affected dynamic bodies. */
+  applyRadialImpulse(center: V, radius: number, impulse: number): number {
+    this.requireWritable();
+    checkVector(center, this.dimension, "radial origin");
+    if (!(radius > 0) || !Number.isFinite(radius) || !Number.isFinite(impulse))
+      throw new RangeError("Invalid radial impulse");
+    const f = this.bodies.data.fields;
+    let count = 0;
+    for (let i = 0; i < this.bodies.index.size; i++) {
+      if (!f.invMass[i]) continue;
+      const x = f.x[i]! - center[0]!,
+        y = f.y[i]! - center[1]!,
+        z = (f.z?.[i] ?? 0) - (center[2] ?? 0),
+        r = Math.hypot(x, y, z);
+      if (r <= 0 || r >= radius) continue;
+      const j = (impulse * (1 - r / radius)) / r;
+      this.bodies.applyImpulse(i, this.vector(j * x, j * y, j * z));
+      this.wakeKey(this.bodies.index.keyAt(i));
+      count++;
+    }
+    return count;
+  }
   configureBody(body: BodyId, patch: BodyParameters): void {
     this.requireWritable();
     this.bodies.configure(this.row(body), patch);
@@ -634,7 +685,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.sync();
     return {
       format: "ningy-physics",
-      version: 6,
+      version: 7,
+      trajectory: this.trajectory.capture(),
       dimension: this.dimension,
       ecs: this.entities.snapshot(),
       configuration: this.configuration.saveRuntime(),
@@ -684,6 +736,12 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.entities.entityAt(key);
     };
     this.contacts.loadState(s.contacts, check);
+    this.restoringFields = true;
+    try {
+      this.trajectory.load(saved.trajectory, check);
+    } finally {
+      this.restoringFields = false;
+    }
     this.joints.loadRows(s.joints, check);
     this.frames.load(stateRecord(s.joints).frames ?? [], check);
     if (this.frames.size + this.joints.size !== this.jointHandles.size)
@@ -716,6 +774,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     const settings = this.configuration.beginStep();
     let backend: PositionBackend;
     try {
+      this.trajectory.check(settings.integrator);
       backend = this.compute.resolve(settings.computeBackend);
     } catch (error) {
       this.configuration.endStep();
@@ -744,6 +803,12 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   async stepAsync(pool: WorkerPool, schedule: ConstraintSchedule = "islands"): Promise<void> {
     this.requireIdle();
     const settings = this.configuration.beginStep();
+    try {
+      this.trajectory.check(settings.integrator);
+    } catch (error) {
+      this.configuration.endStep();
+      throw error;
+    }
     try {
       for (const job of this.tick(settings)) {
         this.phase = "worker";
@@ -817,9 +882,21 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.dispatch("before-step", settings.timeStep);
       for (let i = 0; i < slices; i++) {
         this.dispatch("before-substep", dt);
-        this.bodies.integrateVelocities(dt, settings.gravity);
+        if (
+          this.trajectory.begin(
+            settings.integrator,
+            this.bodies.data.fields,
+            this.bodies.index,
+            this.elapsed + i * dt,
+            dt,
+            settings.gravity,
+          )
+        )
+          this.bodies.integrateAngularVelocities(dt);
+        else this.bodies.integrateVelocities(dt, settings.gravity);
         if (settings.ccdMode === "sweep") yield* this.sweptMotion(dt, solverSettings);
         else yield { kind: "motion", dt };
+        this.trajectory.finish(this.bodies.data.fields, this.bodies.index, dt);
         this.sync();
         if (i % temporal === 0 || (i + 1) % temporal === 0) {
           if (!settings.contactPersistence) this.contacts.invalidate();
@@ -850,15 +927,16 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         this.previousDt = dt;
         if (this.jointCount !== jointCount) this.rebuildIslands();
         this.dispatch("after-substep", dt);
-        this.islands.evaluate(
-          this.joints,
-          this.bodies.index,
-          this.bodies.data.fields,
-          settings,
-          settings.gravity.some((v) => v !== 0),
-          dt,
-          this.frames,
-        );
+        if (!this.forceFields.timeDependent)
+          this.islands.evaluate(
+            this.joints,
+            this.bodies.index,
+            this.bodies.data.fields,
+            settings,
+            !!this.forceFields.size || settings.gravity.some((v) => v !== 0),
+            dt,
+            this.frames,
+          );
       }
       this.bodies.clearForces();
       this.elapsed += settings.timeStep;

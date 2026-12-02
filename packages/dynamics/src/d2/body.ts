@@ -115,6 +115,16 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
     f.vy[i] = f.vy[i]! + f.invMass[i]! * impulse[1];
     f.omega[i] = f.omega[i]! + f.invInertia[i]! * (offset[0] * impulse[1] - offset[1] * impulse[0]);
   }
+  private kickSpin(i: number, dt: number, angular: number): void {
+    const f = this.data.fields;
+    f.omega[i] = (f.omega[i]! + dt * f.torque[i]! * f.invInertia[i]!) * angular;
+  }
+  integrateAngularVelocities(dt: number): void {
+    const f = this.data.fields;
+    for (let i = 0; i < this.size; i++)
+      if (f.motion[i] === DYNAMIC && !f.sleeping[i])
+        this.kickSpin(i, dt, Math.exp(-f.angularDamping[i]! * dt));
+  }
   integrateVelocities(dt: number, gravity: Vector2): void {
     const f = this.data.fields;
     for (let i = 0; i < this.size; i++) {
@@ -125,7 +135,7 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
         (f.vx[i]! + dt * (gravity[0] * f.gravityFactor[i]! + f.fx[i]! * f.invMass[i]!)) * linear;
       f.vy[i] =
         (f.vy[i]! + dt * (gravity[1] * f.gravityFactor[i]! + f.fy[i]! * f.invMass[i]!)) * linear;
-      f.omega[i] = (f.omega[i]! + dt * f.torque[i]! * f.invInertia[i]!) * angular;
+      this.kickSpin(i, dt, angular);
     }
   }
   integratePositions(dt: number, backend: PositionBackend = javascriptBackend): void {

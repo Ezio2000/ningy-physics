@@ -52,3 +52,10 @@ export type {
   FrameJointTuning,
 } from "@ningy/physics-constraints";
 export { collisionParameters, type CollisionSettings } from "@ningy/physics-collision";
+export {
+  ForceFieldRegistry,
+  integratorParameters,
+  type FieldDefinition,
+  type ForceField,
+  type MotionIntegrator,
+} from "@ningy/physics-dynamics";

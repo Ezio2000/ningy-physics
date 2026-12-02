@@ -45,7 +45,7 @@ export function saveWorld(world: RigidWorld, format: "binary" | "json" = "binary
 }
 export function openWorld(archive: Archive, options: RestoreOptions = {}): RigidWorld {
   let data = typeof archive === "string" ? decodeJson(archive) : decodeBinary(archive);
-  if (options.migrations) data = options.migrations.upgrade(data, 6);
+  if (options.migrations) data = options.migrations.upgrade(data, 7);
   else if (stateRecord(data).version === 1) {
     const s = stateRecord(data);
     if (s.format !== "ningy-physics" || !Array.isArray(s.extensions))
@@ -136,6 +136,24 @@ export function openWorld(archive: Archive, options: RestoreOptions = {}): Rigid
               ),
               ...stateRecord(s.previousSettings),
             },
+    });
+  }
+  if (!options.migrations && stateRecord(data).version === 6) {
+    const s = stateRecord(data);
+    if (s.format !== "ningy-physics") throw new TypeError("Invalid v6 world archive");
+    data = copyStateValue({
+      ...s,
+      version: 7,
+      trajectory: s.trajectory ?? {
+        method: "semi-implicit-euler",
+        custom: null,
+        fields: [],
+        history: [],
+      },
+      previousSettings:
+        s.previousSettings === null
+          ? null
+          : { integrator: "semi-implicit-euler", ...stateRecord(s.previousSettings) },
     });
   }
   const header = stateRecord(data);

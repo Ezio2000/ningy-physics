@@ -45,6 +45,7 @@ type Settings = ReturnType<PhysicsWorld2D["configuration"]["resolve"]>;
 type Key = keyof Settings;
 const groups: Record<string, readonly Key[]> = {
   世界: [
+    "integrator",
     "computeBackend",
     "gravity",
     "timeStep",
@@ -107,6 +108,7 @@ const groups: Record<string, readonly Key[]> = {
   连续碰撞: ["ccdMode", "toiTolerance", "toiIterations", "maxToiEvents"],
 };
 const names: Record<Key, string> = {
+  integrator: "平移积分器",
   broadPhaseStrategy: "宽相策略",
   fatAabbMargin: "动态树外扩",
   aabbExtension: "代理外扩",

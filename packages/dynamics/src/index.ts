@@ -7,3 +7,5 @@ export * from "./d3/mass.js";
 export * from "./d3/polyhedral-mass.js";
 export * from "./shared/shape-mass.js";
 export * from "./d3/compound-mass.js";
+export * from "./field/fields.js";
+export * from "./integration/trajectory.js";

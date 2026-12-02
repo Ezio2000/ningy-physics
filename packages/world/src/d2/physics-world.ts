@@ -48,7 +48,15 @@ export class PhysicsWorld2D extends PhysicsWorld<
       solveContacts2D,
       restore?.snapshot,
     );
-    super([0, -9.81], options, context.ecs, 2, context.algorithmState);
+    super(
+      [0, -9.81],
+      options,
+      context.ecs,
+      2,
+      context.algorithmState,
+      algorithms.fieldRegistry,
+      algorithms.integrator,
+    );
     this.bodies = context.bodies;
     this.rowSolver = new RigidRowSolver(this.bodies);
     this.colliders = context.colliders;

@@ -1,3 +1,4 @@
+import { integratorParameters } from "@ningy/physics-dynamics";
 import { standardScopes } from "./configuration-layers.js";
 import { computeParameters } from "@ningy/physics-compute";
 import { sleepParameters } from "./islands.js";
@@ -25,6 +26,7 @@ import { solverParameters, type SolverSettings } from "@ningy/physics-solver";
 import { collisionParameters, ccdParameters } from "@ningy/physics-collision";
 
 const stepParameters = {
+  ...integratorParameters,
   ...ccdParameters,
   computeBackend: computeParameters.computeBackend,
   ...sleepParameters,
