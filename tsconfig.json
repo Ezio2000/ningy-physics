@@ -27,6 +27,9 @@
     },
     {
       "path": "./packages/constraints/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/solver/tsconfig.build.json"
     }
   ]
 }

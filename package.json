@@ -27,6 +27,7 @@
     "@ningy/physics-geometry": "workspace:*",
     "@ningy/physics-math": "workspace:*",
     "@ningy/physics-memory": "workspace:*",
+    "@ningy/physics-solver": "workspace:*",
     "@types/node": "24.19.4",
     "eslint": "10.13.0",
     "globals": "16.5.0",

@@ -41,6 +41,9 @@ importers:
       '@ningy/physics-memory':
         specifier: workspace:*
         version: link:packages/memory
+      '@ningy/physics-solver':
+        specifier: workspace:*
+        version: link:packages/solver
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
