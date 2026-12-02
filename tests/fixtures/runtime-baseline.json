@@ -1,0 +1,89 @@
+{
+  "steps": {
+    "axisAligned": 128,
+    "rotatingSolids": 64,
+    "coupledPlanar": 64
+  },
+  "results": [
+    {
+      "runtime": "Node v25.3.0",
+      "scenes": {
+        "axisAligned": {
+          "hash": "3604-287f2bfb-a9050d17",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "428f-3403fda6-2bfc3e9a",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "coupledPlanar": {
+          "hash": "4adf-43888cd1-886b73b5",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        }
+      }
+    },
+    {
+      "runtime": "Node v24.23.0",
+      "scenes": {
+        "axisAligned": {
+          "hash": "3604-287f2bfb-a9050d17",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "428f-3403fda6-2bfc3e9a",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "coupledPlanar": {
+          "hash": "4adf-43888cd1-886b73b5",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        }
+      }
+    },
+    {
+      "runtime": "Chromium 158.0.8127.91",
+      "scenes": {
+        "axisAligned": {
+          "hash": "3604-287f2bfb-a9050d17",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "428f-3403fda6-2bfc3e9a",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "coupledPlanar": {
+          "hash": "4adf-43888cd1-886b73b5",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        }
+      }
+    },
+    {
+      "runtime": "WebKit 27.2",
+      "scenes": {
+        "axisAligned": {
+          "hash": "3604-287f2bfb-a9050d17",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "428f-3b1b00e1-54ec8d6d",
+          "sameAsNode": false,
+          "maxAbsoluteError": 4.879722927814134e-16
+        },
+        "coupledPlanar": {
+          "hash": "4adf-64512cce-65c7cb3a",
+          "sameAsNode": false,
+          "maxAbsoluteError": 2.220446049250313e-15
+        }
+      }
+    }
+  ]
+}

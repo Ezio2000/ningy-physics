@@ -16,3 +16,6 @@ jobs:
       - run: pnpm test:browser
       - run: pnpm test:lab
       - run: pnpm test:profiler
+      - run: pnpm test:playground
+      - run: pnpm exec playwright-core install --with-deps webkit
+      - run: pnpm test:runtimes --require-webkit

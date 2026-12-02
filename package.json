@@ -36,7 +36,8 @@
     "build:playground": "pnpm build && vite build apps/playground",
     "test:playground": "pnpm build:playground && node tools/build/verify-playground.mjs",
     "sandbox": "node apps/sandbox/src/main.mjs",
-    "test:sandbox": "pnpm build && node tools/build/verify-sandbox.mjs"
+    "test:sandbox": "pnpm build && node tools/build/verify-sandbox.mjs",
+    "test:runtimes": "pnpm build && node tools/build/verify-runtimes.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",
