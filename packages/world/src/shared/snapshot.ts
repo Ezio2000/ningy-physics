@@ -72,6 +72,7 @@ export interface RigidWorldSnapshot {
   readonly format: "ningy-physics";
   readonly version: 11;
   readonly bodyGroups?: StateValue;
+  readonly massLayers?: StateValue;
   readonly materialMass?: readonly (readonly [number, number])[];
   readonly storage?: import("./storage.js").WorldStorageSettings;
   readonly motionQualities: StateValue;

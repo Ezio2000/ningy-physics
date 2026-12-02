@@ -26,6 +26,9 @@ export interface PrincipalInertia {
   readonly inverse: Vector3;
 }
 /** Diagonalization is done only when installing a mass distribution. */
+export function validateInertia3D(value: Symmetric3): void {
+  principalInertia(value);
+}
 export function principalInertia(input: number | Symmetric3): number | PrincipalInertia {
   if (typeof input === "number") {
     positive(1 / positive(input, "inertia"), "inverse inertia");

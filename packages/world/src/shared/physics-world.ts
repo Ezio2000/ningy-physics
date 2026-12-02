@@ -1,3 +1,5 @@
+import { MassLayers, massKeys, extractMass, type MassTuning } from "./mass-layers.js";
+export type { MassTuning } from "./mass-layers.js";
 import { UnitSystem } from "@ningy/physics-config";
 import type { RealArray } from "@ningy/physics-core";
 import {
@@ -80,12 +82,6 @@ import {
 declare const bodyKind: unique symbol;
 export type BodyId = EntityId & { readonly [bodyKind]: true };
 export type JointId = JointHandle;
-export interface MassTuning<V, I> {
-  readonly mass?: number;
-  readonly density?: number;
-  readonly centerOfMass?: V;
-  readonly inertia?: I | number;
-}
 export type JointOptions<V extends readonly number[]> = FrameJointOptions<V> & {
   readonly bodyA: BodyId;
   readonly bodyB: BodyId;
@@ -174,10 +170,11 @@ interface QueryColliders<V> extends ColliderStore {
 /** Shared clock and lifecycle. Dimensional storage and numerical kernels are supplied by each concrete world. */
 export abstract class PhysicsWorld<
   V extends readonly number[],
-  Definition extends BodyParameters & {
-    readonly motionQuality?: BodyMotionQuality;
-    readonly group?: string;
-  },
+  Definition extends BodyParameters &
+    MassTuning<V, Inertia> & {
+      readonly motionQuality?: BodyMotionQuality;
+      readonly group?: string;
+    },
   State,
   Inertia,
   Spin,
@@ -419,6 +416,7 @@ export abstract class PhysicsWorld<
   private readonly motionQualities: MotionQualities;
   private readonly bodyGroups: BodyGroups;
   private readonly materialMass = new Map<number, number>();
+  private readonly massLayers: MassLayers<V, Inertia>;
   private predictionCount = 0;
   get speculativeContacts(): number {
     return this.predictionCount;
@@ -439,6 +437,7 @@ export abstract class PhysicsWorld<
     constraintRegistry?: ConstraintRegistry,
     backends?: BackendRegistry,
   ) {
+    this.massLayers = new MassLayers(dimension);
     this.compute = new ComputeDispatch(backends);
     this.bodyGroups = new BodyGroups(
       (key, settings) => {
@@ -475,6 +474,31 @@ export abstract class PhysicsWorld<
     );
   }
   protected abstract insert(key: number, options: Definition): void;
+  protected abstract massDefaults(
+    key: number,
+    settings: MassTuning<V, Inertia>,
+  ): MassTuning<V, Inertia>;
+  private applyMassLayer(key: number, p: MassTuning<V, Inertia>): () => void {
+    if (!this.bodies.data.fields.invMass[this.bodies.row(key)]) return () => {};
+    const row = this.colliders.index.rowOf(key),
+      useMaterial =
+        p.mass === undefined &&
+        p.density === undefined &&
+        row >= 0 &&
+        (this.materialMass.has(key) || this.colliders.materials.shared(row) !== undefined),
+      density = useMaterial
+        ? this.colliders.materials.resolved(row, this.colliders.data.fields).density
+        : undefined;
+    const commit = this.prepareMassEdit(
+      key,
+      this.massDefaults(key, density === undefined ? p : { ...p, density }),
+    );
+    return () => {
+      commit();
+      if (density === undefined) this.materialMass.delete(key);
+      else this.materialMass.set(key, density);
+    };
+  }
   protected abstract prepareMassEdit(key: number, patch: MassTuning<V, Inertia>): () => void;
   protected trackMaterialDensity(key: number, density: number): void {
     this.materialMass.set(key, density);
@@ -482,7 +506,14 @@ export abstract class PhysicsWorld<
   private prepareMaterialMass(key: number, density: number | undefined): (() => void) | undefined {
     const previous = this.materialMass.get(key);
     if (previous === undefined || density === undefined || previous === density) return;
-    const commit = this.prepareMassEdit(key, { density });
+    const layer = this.massLayers.inherit(
+      key,
+      this.massLayers.inGroup(this.bodyGroups.groupOf(key)),
+    );
+    const commit = this.prepareMassEdit(key, {
+      density,
+      ...(layer.inertia === undefined ? {} : { inertia: layer.inertia }),
+    });
     return () => {
       commit();
       this.materialMass.set(key, density);
@@ -501,6 +532,11 @@ export abstract class PhysicsWorld<
       density = this.colliders.materials.resolved(row, this.colliders.data.fields).density;
     this.prepareMassEdit(body.index, { density })();
     this.materialMass.set(body.index, density);
+    this.massLayers.materialSource(body.index, true);
+    this.massLayers.setBody(
+      body.index,
+      this.massLayers.without(this.massLayers.forBody(body.index), ["mass", "density"]),
+    );
     this.wakeAffected(body.index);
   }
   protected shiftMassCenter(key: number, delta: Vector3): void {
@@ -579,7 +615,19 @@ export abstract class PhysicsWorld<
     this.requireStructural();
     const entity = this.entities.create();
     try {
-      this.insert(entity.index, options);
+      const hasAuthored = massKeys.some((k) => options[k] !== undefined),
+        local = hasAuthored ? this.massLayers.checked(options) : {};
+      if (this.massLayers.hasGroup(options.group)) {
+        const settings = this.massLayers.inherit(
+            entity.index,
+            this.massLayers.inGroup(options.group),
+            local,
+          ),
+          input = { ...options };
+        for (const k of massKeys) delete input[k];
+        this.insert(entity.index, { ...input, ...settings });
+      } else this.insert(entity.index, options);
+      if (hasAuthored) this.massLayers.setBody(entity.index, local);
       if (options.motionQuality) this.configureMotion(entity as BodyId, options.motionQuality);
       const tuning: BodyParameters = {};
       for (const k of Object.keys(bodyParameters) as (keyof BodyParameters)[])
@@ -587,6 +635,7 @@ export abstract class PhysicsWorld<
       if (options.group !== undefined || Object.keys(tuning).length)
         this.bodyGroups.attach(entity.index, options.group, tuning);
     } catch (error) {
+      this.massLayers.forget(entity.index);
       this.materialMass.delete(entity.index);
       this.bodyGroups.forget(entity.index);
       this.motionQualities.remove(entity.index);
@@ -608,6 +657,7 @@ export abstract class PhysicsWorld<
     this.trajectory.forget(key);
     this.motionQualities.remove(key);
     this.bodyGroups.forget(key);
+    this.massLayers.forget(key);
     this.materialMass.delete(key);
     this.joints.forget(key);
     this.frames.forget(key);
@@ -1003,6 +1053,13 @@ export abstract class PhysicsWorld<
     this.motionQualities.remove(key);
     this.wakeKey(key);
   }
+  getBodyGroupMassParameters(name: string) {
+    this.bodyGroups.groupSettings(name);
+    return this.massLayers.inGroup(name);
+  }
+  getBodyMassOverrides(body: BodyId) {
+    return this.massLayers.forBody(this.entities.require(body));
+  }
   getBodyGroupParameters(name: string) {
     return this.bodyGroups.groupSettings(name);
   }
@@ -1021,23 +1078,76 @@ export abstract class PhysicsWorld<
     this.bodyGroups.replaceGroup(name, patch);
   }
   distanceJointSettings(id: JointId) {
+    if (!this.joints.has(id)) throw new RangeError("Not a distance joint");
     return this.joints.settings(id);
   }
-  createBodyGroup(name: string, settings: BodyParameters = {}): void {
+  createBodyGroup(name: string, settings: BodyParameters & MassTuning<V, Inertia> = {}): void {
     this.requireStructural();
-    this.bodyGroups.create(name, settings);
+    const { mass, density, inertia, centerOfMass, ...motion } = settings;
+    const physical = this.massLayers.checked(
+      extractMass({ mass, density, inertia, centerOfMass } as MassTuning<V, Inertia>),
+    );
+    this.bodyGroups.create(name, motion);
+    this.massLayers.setGroup(name, physical);
   }
-  configureBodyGroup(name: string, patch: BodyParameters): void {
+  configureBodyGroup(name: string, patch: BodyParameters & MassTuning<V, Inertia>): void {
     this.requireWritable();
-    this.bodyGroups.configure(name, patch);
+    const { mass, density, inertia, centerOfMass, ...motion } = patch;
+    this.bodies.validateParameters(motion);
+    const physical = extractMass({ mass, density, inertia, centerOfMass } as MassTuning<
+      V,
+      Inertia
+    >);
+    if (Object.keys(physical).length) {
+      const next = this.massLayers.update(this.massLayers.inGroup(name), physical),
+        commits = this.bodyGroups
+          .membersOf(name)
+          .map((k) => this.applyMassLayer(k, this.massLayers.inherit(k, next)));
+      this.massLayers.setGroup(name, next);
+      for (const commit of commits) commit();
+    }
+    if (Object.keys(motion).length) this.bodyGroups.configure(name, motion);
+    else this.bodyGroups.groupSettings(name);
   }
   setBodyGroup(body: BodyId, name?: string): void {
     this.requireWritable();
-    this.bodyGroups.assign(this.entities.require(body), name);
+    const k = this.entities.require(body);
+    if (name !== undefined) this.bodyGroups.groupSettings(name);
+    const change =
+        this.massLayers.hasGroup(name) || this.massLayers.hasGroup(this.bodyGroups.groupOf(k)),
+      commit = change
+        ? this.applyMassLayer(k, this.massLayers.inherit(k, this.massLayers.inGroup(name)))
+        : undefined;
+    this.bodyGroups.assign(k, name);
+    commit?.();
   }
-  resetBodyParameters(body: BodyId, ...fields: (keyof BodyParameters)[]): void {
+  resetBodyParameters(
+    body: BodyId,
+    ...fields: (keyof BodyParameters | keyof MassTuning<V, Inertia>)[]
+  ): void {
     this.requireWritable();
-    this.bodyGroups.reset(this.entities.require(body), fields);
+    const k = this.entities.require(body),
+      physical = fields.length ? massKeys.filter((v) => fields.includes(v)) : massKeys,
+      rest = fields.filter(
+        (v) => !massKeys.includes(v as (typeof massKeys)[number]),
+      ) as (keyof BodyParameters)[];
+    if (physical.length) {
+      const resetSource = physical.includes("mass") || physical.includes("density");
+      const local = this.massLayers.without(this.massLayers.forBody(k), physical),
+        commit = this.applyMassLayer(
+          k,
+          this.massLayers.inherit(
+            k,
+            this.massLayers.inGroup(this.bodyGroups.groupOf(k)),
+            local,
+            resetSource ? false : undefined,
+          ),
+        );
+      commit();
+      this.massLayers.setBody(k, local);
+      if (resetSource) this.massLayers.materialSource(k, false);
+    }
+    if (!fields.length || rest.length) this.bodyGroups.reset(k, rest);
   }
   getBodyParameters(body: BodyId) {
     return this.bodyGroups.settings(this.entities.require(body));
@@ -1056,7 +1166,12 @@ export abstract class PhysicsWorld<
     if (Object.keys(tuning).length) this.bodyGroups.edit(key, tuning);
     if (commit) {
       commit();
-      if (mass !== undefined || density !== undefined) this.materialMass.delete(key);
+      const next = this.massLayers.update(this.massLayers.forBody(key), patch);
+      this.massLayers.setBody(key, next);
+      if (mass !== undefined || density !== undefined) {
+        this.materialMass.delete(key);
+        this.massLayers.materialSource(key, false);
+      }
     }
     this.wakeKey(key);
   }
@@ -1190,6 +1305,7 @@ export abstract class PhysicsWorld<
       version: 11,
       storage: this.memory.settings,
       bodyGroups: this.bodyGroups.capture(),
+      massLayers: this.massLayers.capture(),
       ...(this.materialMass.size ? { materialMass: [...this.materialMass] } : {}),
       motionQualities: this.motionQualities.capture(),
       predictions: this.predictionCount,
@@ -1265,6 +1381,16 @@ export abstract class PhysicsWorld<
       }
       this.bodyGroups.restore({ groups: [], members }, check);
     } else this.bodyGroups.restore(saved.bodyGroups, check);
+    if (saved.massLayers !== undefined)
+      this.massLayers.restore(saved.massLayers, check, (n) => {
+        this.bodyGroups.groupSettings(n);
+      });
+    else
+      for (const id of this.getBodyIds()) {
+        const m = this.getMassDistribution(id);
+        if (Number.isFinite(m.mass) && m.mass !== 1)
+          this.massLayers.setBody(id.index, { mass: m.mass });
+      }
     if (saved.materialMass !== undefined) {
       for (const item of stateArray(saved.materialMass)) {
         const [key, value] = stateArray(item);

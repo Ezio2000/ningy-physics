@@ -164,6 +164,27 @@ export class PhysicsWorld2D extends PhysicsWorld<
     if (tagged) this.colliders.tagShape(key, tagged.type, tagged.parameters);
     if (derived !== undefined && o.density === undefined) this.trackMaterialDensity(key, density!);
   }
+  protected massDefaults(key: number, s: MassTuning<Vector2, number>): MassTuning<Vector2, number> {
+    const shape = this.colliders.massGeometry(key)?.shape as ConvexShape2D | undefined;
+    if (!shape && (s.density !== undefined || s.centerOfMass))
+      throw new RangeError("Density and center require finite geometry");
+    const mass =
+        s.mass ??
+        (s.density !== undefined
+          ? materialParameters.density.parse(s.density) * massAtUnitDensity2D(shape!)
+          : 1),
+      unit = shape ? unitShapeMass2D(shape) : undefined,
+      c = s.centerOfMass ?? unit?.center;
+    return {
+      mass,
+      ...(c ? { centerOfMass: c } : {}),
+      inertia:
+        s.inertia ??
+        mass *
+          ((unit?.inertia ?? 1) +
+            (c && unit ? (c[0] - unit.center[0]) ** 2 + (c[1] - unit.center[1]) ** 2 : 0)),
+    };
+  }
   protected prepareMassEdit(key: number, p: MassTuning<Vector2, number>): () => void {
     const i = this.bodies.row(key),
       im = this.bodies.data.fields.invMass[i]!,

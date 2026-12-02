@@ -27,6 +27,13 @@ export class BodyGroups {
     this.parent(name).update(patch);
     for (const [key, m] of this.members) if (m.group === name) this.write(key, m.layer.resolve());
   }
+  groupOf(key: number): string | undefined {
+    return this.members.get(key)?.group;
+  }
+  membersOf(name: string): number[] {
+    this.parent(name);
+    return [...this.members].filter(([, m]) => m.group === name).map(([key]) => key);
+  }
   groupSettings(name: string) {
     return this.parent(name).resolve();
   }

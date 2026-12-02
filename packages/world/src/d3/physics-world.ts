@@ -191,6 +191,39 @@ export class PhysicsWorld3D extends PhysicsWorld<
     if (tagged) this.colliders.tagShape(key, tagged.type, tagged.parameters);
     if (derived !== undefined && o.density === undefined) this.trackMaterialDensity(key, density!);
   }
+  protected massDefaults(
+    key: number,
+    s: MassTuning<Vector3, Symmetric3>,
+  ): MassTuning<Vector3, Symmetric3> {
+    const shape = this.colliders.massGeometry(key)?.shape as
+      Exclude<Shape3D, { kind: "half-space" }> | undefined;
+    if (!shape && (s.density !== undefined || s.centerOfMass))
+      throw new RangeError("Density and center require finite geometry");
+    const mass =
+        s.mass ??
+        (s.density !== undefined
+          ? materialParameters.density.parse(s.density) * massAtUnitDensity3D(shape!)
+          : 1),
+      unit = shape
+        ? shape.kind === "compound" || shape.kind === "mesh" || shape.kind === "heightfield"
+          ? unitAggregateMass(shape)
+          : unitShapeMass3D(shape)
+        : undefined,
+      c = s.centerOfMass ?? unit?.center;
+    return {
+      mass,
+      ...(c ? { centerOfMass: c } : {}),
+      inertia:
+        s.inertia ??
+        (unit && c
+          ? parallelAxis3D(
+              unit.inertia.map((x) => x * mass) as unknown as Symmetric3,
+              mass,
+              Vector3.subtract(c, unit.center),
+            )
+          : mass),
+    };
+  }
   protected prepareMassEdit(key: number, p: MassTuning<Vector3, Symmetric3>): () => void {
     const i = this.bodies.row(key),
       im = this.bodies.data.fields.invMass[i]!,

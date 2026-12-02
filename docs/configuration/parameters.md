@@ -27,3 +27,5 @@ createBodyGroup 创建具名组，刚体定义的 group 选择所属组。config
 可在 compute 作用域选择自动、标量或必需 SIMD、线程数、批大小、并行阈值及岛或着色调度。createWorkerPool 创建的池跟随该世界的设置。BackendRegistry 可注册独立命名并版本化的位置内核；可变算法状态随世界或粒子存档恢复。
 
 休眠可按整岛或按刚体判断。sleepEnergyThreshold 对平动和转动动能之和设限，wakeImpulseThreshold 过滤轻微外部线冲量，wakePropagationMode 决定显式唤醒的范围。satTolerance 用米控制旋转盒的近接触距离，degenerateGeometryTolerance 控制 SAT 忽略近共线叉积轴的阈值。关节与伺服可用 frequency 和 dampingRatio 指定质量归一化弹性。
+
+刚体组也可声明 mass 或 density，以及局部质心与惯性。质量和密度控制同一属性，显式指定其中一个即可。单体覆盖优先于组值，清除后重新继承；切换分组会保存几何位置。批量更新先检查全部成员，有成员无法按密度计算质量时，整组维持原设置。

@@ -11,3 +11,5 @@ export * from "./field/fields.js";
 export * from "./integration/trajectory.js";
 
 export { AxisLock, motionLimitParameters } from "./shared/motion-limits.js";
+
+export { validateInertia3D } from "./d3/inertia.js";
