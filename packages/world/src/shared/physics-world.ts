@@ -1,3 +1,4 @@
+import { ComputeDispatch, type PositionBackend } from "@ningy/physics-compute";
 import {
   decodeRuntime,
   type RigidWorldSnapshot,
@@ -88,7 +89,7 @@ interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
   state(row: number): State;
   configure(row: number, patch: BodyParameters): void;
   integrateVelocities(dt: number, gravity: V): void;
-  integratePositions(dt: number): void;
+  integratePositions(dt: number, backend: PositionBackend): void;
   clearForces(): void;
   applyForce(row: number, force: V, offset?: V): void;
   applyImpulse(row: number, impulse: V, offset?: V): void;
@@ -118,6 +119,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   private elapsed = 0;
   private ticks = 0;
   private previousDt = 0;
+  private readonly compute = new ComputeDispatch();
   private readonly islands = new IslandGraph();
   private topologyDirty = true;
   private previousSettings: WorldSettings<V> | undefined;
@@ -451,7 +453,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       throw new Error("Custom algorithms require a state participant for snapshots");
     return {
       format: "ningy-physics",
-      version: 2,
+      version: 3,
       dimension: this.dimension,
       ecs: this.entities.snapshot(),
       configuration: copyStateValue(this.configuration.snapshot()),
@@ -519,7 +521,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   step(): void {
     this.requireIdle();
     const settings = this.configuration.resolve(),
-      dt = settings.timeStep / settings.substeps;
+      dt = settings.timeStep / settings.substeps,
+      backend = this.compute.resolve(settings.computeBackend);
     try {
       this.tickSettings = settings;
       this.phase = "commands";
@@ -546,8 +549,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       for (let i = 0; i < settings.substeps; i++) {
         this.dispatch("before-substep", dt);
         this.bodies.integrateVelocities(dt, settings.gravity);
-        if (settings.ccdMode === "sweep") this.integrateSwept(dt, settings);
-        else this.bodies.integratePositions(dt);
+        if (settings.ccdMode === "sweep") this.integrateSwept(dt, settings, backend);
+        else this.bodies.integratePositions(dt, backend);
         this.sync();
         this.contacts.begin();
         this.colliders.detect(this.collect);
@@ -615,7 +618,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     const f = this.bodies.data.fields;
     this.colliders.sync(this.bodies.index, f);
   }
-  private integrateSwept(dt: number, settings: WorldSettings<V>): void {
+  private integrateSwept(dt: number, settings: WorldSettings<V>, backend: PositionBackend): void {
     const sweep = (this.sweep ??= { broadPhase: new LinearSweep(), impact: new ContactBatch() });
     let remaining = dt,
       events = 0;
@@ -630,10 +633,10 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         settings,
       );
       if (!hit) {
-        this.bodies.integratePositions(remaining);
+        this.bodies.integratePositions(remaining, backend);
         return;
       }
-      if (hit.time > 0) this.bodies.integratePositions(hit.time);
+      if (hit.time > 0) this.bodies.integratePositions(hit.time, backend);
       remaining -= hit.time;
       if (hit.clamped || events === settings.maxToiEvents) {
         this.clampedTime += remaining;

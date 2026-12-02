@@ -1,3 +1,4 @@
+import { javascriptBackend, type PositionBackend } from "@ningy/physics-compute";
 import { copyStateValue, stateRecord, stateArray, type StateValue } from "@ningy/physics-core";
 import {
   checkVector,
@@ -326,13 +327,11 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
       f.wz[i] = f.wz[i]! * angular;
     }
   }
-  integratePositions(dt: number): void {
+  integratePositions(dt: number, backend: PositionBackend = javascriptBackend): void {
     const f = this.data.fields;
+    backend.advance(f, this.size, dt, f.motion, f.sleeping);
     for (let i = 0; i < this.size; i++) {
       if (f.motion[i] === STATIC || f.sleeping[i]) continue;
-      f.x[i] = f.x[i]! + dt * f.vx[i]!;
-      f.y[i] = f.y[i]! + dt * f.vy[i]!;
-      f.z[i] = f.z[i]! + dt * f.vz[i]!;
       const frame = this.principal[i];
       if (frame) driftPrincipalFrame(f, i, frame, dt, this.axisScratch);
       else integrateRotation(f.qx, f.qy, f.qz, f.qw, i, f.wx[i]!, f.wy[i]!, f.wz[i]!, dt);

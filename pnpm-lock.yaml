@@ -20,6 +20,9 @@ importers:
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:packages/collision
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:packages/compute
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:packages/config
@@ -92,6 +95,9 @@ importers:
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4))
+      wabt:
+        specifier: 1.0.39
+        version: 1.0.39
 
   apps/parameter-lab:
     dependencies:
@@ -113,6 +119,18 @@ importers:
       '@ningy/physics-math':
         specifier: workspace:*
         version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+
+  packages/compute:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
       '@ningy/physics-memory':
         specifier: workspace:*
         version: link:../memory
@@ -148,6 +166,9 @@ importers:
 
   packages/dynamics:
     dependencies:
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config
@@ -201,6 +222,9 @@ importers:
 
   packages/particles:
     dependencies:
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config
@@ -219,6 +243,9 @@ importers:
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:../collision
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config
@@ -309,6 +336,9 @@ importers:
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:../collision
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config
@@ -1492,6 +1522,10 @@ packages:
       jsdom:
         optional: true
 
+  wabt@1.0.39:
+    resolution: {integrity: sha512-ba+dRL/75VQQY7RkU/CgriGbkoWAfS8TDyUlJfJhJ8KhtXgMl5dhNvoPNUcQ9IWRhW8u41glMSuZeTvsYq2rRg==}
+    hasBin: true
+
   which@2.0.2:
     resolution: {integrity: sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==}
     engines: {node: '>= 8'}
@@ -2619,6 +2653,8 @@ snapshots:
       '@types/node': 24.19.4
     transitivePeerDependencies:
       - msw
+
+  wabt@1.0.39: {}
 
   which@2.0.2:
     dependencies:

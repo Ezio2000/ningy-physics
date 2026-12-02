@@ -1,3 +1,4 @@
+import { computeParameters } from "@ningy/physics-compute";
 import { sleepParameters } from "./islands.js";
 import { hasOwnKey } from "@ningy/physics-core";
 import {
@@ -14,6 +15,7 @@ import { ccdParameters } from "@ningy/physics-collision";
 
 const stepParameters = {
   ...ccdParameters,
+  computeBackend: computeParameters.computeBackend,
   ...sleepParameters,
   jointIterations: numberParameter(
     8,

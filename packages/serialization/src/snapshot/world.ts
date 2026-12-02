@@ -43,7 +43,7 @@ export function saveWorld(world: RigidWorld, format: "binary" | "json" = "binary
 }
 export function openWorld(archive: Archive, options: RestoreOptions = {}): RigidWorld {
   let data = typeof archive === "string" ? decodeJson(archive) : decodeBinary(archive);
-  if (options.migrations) data = options.migrations.upgrade(data, 2);
+  if (options.migrations) data = options.migrations.upgrade(data, 3);
   else if (stateRecord(data).version === 1) {
     const s = stateRecord(data);
     if (s.format !== "ningy-physics" || !Array.isArray(s.extensions))
@@ -55,6 +55,18 @@ export function openWorld(archive: Archive, options: RestoreOptions = {}): Rigid
         const e = stateRecord(value);
         return { ...e, kind: e.name };
       }),
+    });
+  }
+  if (!options.migrations && stateRecord(data).version === 2) {
+    const s = stateRecord(data);
+    if (s.format !== "ningy-physics") throw new TypeError("Invalid v2 world archive");
+    data = copyStateValue({
+      ...s,
+      version: 3,
+      previousSettings:
+        s.previousSettings === null
+          ? null
+          : { computeBackend: "javascript", ...stateRecord(s.previousSettings) },
     });
   }
   const header = stateRecord(data);

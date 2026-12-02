@@ -50,6 +50,10 @@
     "./serialization": {
       "types": "./dist/serialization/index.d.ts",
       "import": "./dist/serialization/index.js"
+    },
+    "./compute": {
+      "types": "./dist/compute/index.d.ts",
+      "import": "./dist/compute/index.js"
     }
   },
   "scripts": {
@@ -69,6 +73,7 @@
     "@ningy/physics-fluid": "workspace:*",
     "@ningy/physics-diagnostics": "workspace:*",
     "@ningy/physics-serialization": "workspace:*",
-    "@ningy/physics-core": "workspace:*"
+    "@ningy/physics-core": "workspace:*",
+    "@ningy/physics-compute": "workspace:*"
   }
 }

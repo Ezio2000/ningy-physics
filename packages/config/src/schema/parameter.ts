@@ -50,14 +50,20 @@ export function enumParameter<T extends string>(
   values: readonly T[],
   defaultValue: T,
   meta: Metadata,
-): Parameter<T> {
+): Parameter<T> & { readonly choices: readonly T[] } {
   const allowed = new Set<string>(values);
   const parse = (input: unknown): T => {
     if (typeof input !== "string" || !allowed.has(input))
       throw new RangeError("Unknown " + meta.description);
     return input as T;
   };
-  return Object.freeze({ ...meta, type: "enum", defaultValue: parse(defaultValue), parse });
+  return Object.freeze({
+    ...meta,
+    type: "enum",
+    choices: Object.freeze([...values]),
+    defaultValue: parse(defaultValue),
+    parse,
+  });
 }
 export function vectorParameter<T extends readonly number[]>(
   defaultValue: T,

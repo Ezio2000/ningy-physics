@@ -13,7 +13,7 @@ for (const name of await readdir("packages")) {
 const html = `<!doctype html><meta charset="utf-8"><body>pending<script type="importmap">${JSON.stringify({ imports })}</script><script type="module">
 import {createWorld3D,halfSpace3D,sphere} from "@ningy/physics";
 import {createWorld2D,circle} from "@ningy/physics/d2";
-const world=createWorld3D();world.createBody({type:"static",shape:halfSpace3D([0,1,0])});
+const world=createWorld3D({computeBackend:"wasm-simd"});world.createBody({type:"static",shape:halfSpace3D([0,1,0])});
 const b=world.createBody({position:[0,5,0],shape:sphere(.5)});
 for(let i=0;i<120;i++)world.step();
 const flat=createWorld2D();flat.createBody({shape:circle(1)});flat.step();
@@ -45,7 +45,9 @@ try {
   const page = await browser.newPage();
   await page.goto("http://127.0.0.1:" + server.address().port + "/");
   await page.getByText("simulation-passed", { exact: true }).waitFor();
-  console.log("Chromium " + browser.version() + " loaded native ESM and ran both worlds.");
+  console.log(
+    "Chromium " + browser.version() + " loaded native ESM and ran both worlds including WASM SIMD.",
+  );
 } finally {
   await browser?.close();
   server.close();

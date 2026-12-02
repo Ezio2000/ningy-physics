@@ -1,3 +1,4 @@
+import { javascriptBackend, type PositionBackend } from "@ningy/physics-compute";
 import { finite, positive, type StateValue } from "@ningy/physics-core";
 import { checkVector, type Vector2 } from "@ningy/physics-math";
 import { BodyStore, DYNAMIC, STATIC, type BodyOptions } from "../shared/body.js";
@@ -127,12 +128,11 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
       f.omega[i] = (f.omega[i]! + dt * f.torque[i]! * f.invInertia[i]!) * angular;
     }
   }
-  integratePositions(dt: number): void {
+  integratePositions(dt: number, backend: PositionBackend = javascriptBackend): void {
     const f = this.data.fields;
+    backend.advance(f, this.size, dt, f.motion, f.sleeping);
     for (let i = 0; i < this.size; i++) {
       if (f.motion[i] === STATIC || f.sleeping[i]) continue;
-      f.x[i] = f.x[i]! + dt * f.vx[i]!;
-      f.y[i] = f.y[i]! + dt * f.vy[i]!;
       f.angle[i] = f.angle[i]! + dt * f.omega[i]!;
     }
   }

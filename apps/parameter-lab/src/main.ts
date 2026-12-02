@@ -43,7 +43,15 @@ for (const name of ["A", "B"]) {
 type Settings = ReturnType<PhysicsWorld2D["configuration"]["resolve"]>;
 type Key = keyof Settings;
 const groups: Record<string, readonly Key[]> = {
-  世界: ["gravity", "timeStep", "substeps", "timeScale", "maxFrameDelta", "maxStepsPerFrame"],
+  世界: [
+    "computeBackend",
+    "gravity",
+    "timeStep",
+    "substeps",
+    "timeScale",
+    "maxFrameDelta",
+    "maxStepsPerFrame",
+  ],
   约束求解: [
     "velocityIterations",
     "positionIterations",
@@ -66,6 +74,7 @@ const groups: Record<string, readonly Key[]> = {
   连续碰撞: ["ccdMode", "toiTolerance", "toiIterations", "maxToiEvents"],
 };
 const names: Record<Key, string> = {
+  computeBackend: "计算后端",
   gravity: "重力",
   timeStep: "固定步长",
   substeps: "子步数",
@@ -208,11 +217,18 @@ function renderControls() {
         input.checked = value;
         input.onchange = () => submit(input.checked);
         inputs.append(input);
-      } else if (key === "ccdMode") {
+      } else if ("choices" in meta) {
         const select = document.createElement("select");
         select.id = label.htmlFor;
-        select.add(new Option("离散检测", "discrete"));
-        select.add(new Option("连续扫掠", "sweep"));
+        const titles: Record<string, string> = {
+          discrete: "离散检测",
+          sweep: "连续扫掠",
+          javascript: "JavaScript",
+          wasm: "WASM",
+          "wasm-simd": "WASM SIMD",
+          auto: "自动",
+        };
+        for (const choice of meta.choices) select.add(new Option(titles[choice] ?? choice, choice));
         select.value = String(value);
         select.onchange = () => submit(select.value);
         inputs.append(select);

@@ -1,3 +1,4 @@
+import { ComputeDispatch, computeParameters } from "@ningy/physics-compute";
 import {
   HandleTable,
   SparseIndex,
@@ -13,6 +14,7 @@ import { checkVector, type Vector3 } from "@ningy/physics-math";
 import { Configuration, numberParameter, vectorParameter, type Patch } from "@ningy/physics-config";
 
 export const particleParameters = {
+  computeBackend: computeParameters.computeBackend,
   gravity: vectorParameter<Vector3>([0, -9.81, 0], {
     description: "Particle gravity",
     unit: "m/s²",
@@ -72,6 +74,7 @@ export class ParticleSystem3D {
   readonly data = new Float64Columns(columns);
   readonly index = new SparseIndex();
   readonly configuration = new Configuration(particleParameters, "system");
+  private readonly compute = new ComputeDispatch();
   private readonly ids = new HandleTable<"particle">();
   private stages: readonly ParticleStage[] = [];
   private phase: "idle" | "emitting" | "stepping" | "faulted" = "idle";
@@ -201,12 +204,13 @@ export class ParticleSystem3D {
   step(dt: number): void {
     this.requireIdle();
     positive(dt, "particle step");
+    const config = this.configuration.resolve(),
+      backend = this.compute.resolve(config.computeBackend);
     this.phase = "emitting";
     try {
       for (const stage of this.stages) stage.emit?.(this, dt);
       this.phase = "stepping";
-      const config = this.configuration.resolve(),
-        f = this.data.fields;
+      const f = this.data.fields;
       for (const stage of this.stages) stage.forces?.(this, dt);
       const drag = Math.exp(-config.damping * dt),
         [gx, gy, gz] = config.gravity;
@@ -216,15 +220,13 @@ export class ParticleSystem3D {
           f.vx[i] = (f.vx[i]! + dt * (gx + im * f.fx[i]!)) * drag;
           f.vy[i] = (f.vy[i]! + dt * (gy + im * f.fy[i]!)) * drag;
           f.vz[i] = (f.vz[i]! + dt * (gz + im * f.fz[i]!)) * drag;
-          f.x[i] = f.x[i]! + dt * f.vx[i]!;
-          f.y[i] = f.y[i]! + dt * f.vy[i]!;
-          f.z[i] = f.z[i]! + dt * f.vz[i]!;
         }
         f.fx[i] = 0;
         f.fy[i] = 0;
         f.fz[i] = 0;
         f.age[i] = f.age[i]! + dt;
       }
+      backend.advance(f, this.size, dt, f.invMass);
       for (const stage of this.stages) stage.project?.(this, dt);
       for (let i = this.size - 1; i >= 0; i--)
         if (f.age[i]! >= f.lifetime[i]!) this.erase(this.ids.at(this.index.keyAt(i))!);

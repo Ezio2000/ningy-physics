@@ -51,6 +51,9 @@
     },
     {
       "path": "./packages/serialization/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/compute/tsconfig.build.json"
     }
   ]
 }
