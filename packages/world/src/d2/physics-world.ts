@@ -3,6 +3,7 @@ import type { Shape2D } from "@ningy/physics-geometry";
 import { Bodies2D, type BodyOptions2D, type BodyState2D } from "@ningy/physics-dynamics";
 import { Colliders2D, type ColliderOptions } from "@ningy/physics-collision";
 import { solveContacts2D, type SolverSettings } from "@ningy/physics-solver";
+import type { ContactBatch } from "@ningy/physics-constraints";
 import { PhysicsWorld } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
 
@@ -23,8 +24,8 @@ export class PhysicsWorld2D extends PhysicsWorld<Vector2, BodyDefinition2D, Body
     this.bodies.add(key, o, o.shape?.kind === "circle" ? 0.5 * o.shape.radius ** 2 : 1);
     if (o.shape) this.colliders.add(key, o.shape, o.angle, o.collider);
   }
-  protected solve(settings: SolverSettings, dtRatio: number): void {
-    solveContacts2D(this.bodies, this.contacts, settings, dtRatio);
+  protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void {
+    solveContacts2D(this.bodies, batch, settings, dtRatio);
   }
   protected normal(x: number, y: number): Vector2 {
     return [x, y];

@@ -1,10 +1,21 @@
 import { nonnegative, type SparseIndex } from "@ningy/physics-core";
 import { World, type EntityId, type ComponentStorage } from "@ningy/physics-ecs";
-import type { ColliderStore, ContactGeometry, RayHit } from "@ningy/physics-collision";
+import {
+  LinearSweep,
+  type SweepMotion,
+  type ColliderStore,
+  type ContactGeometry,
+  type RayHit,
+} from "@ningy/physics-collision";
 import type { BodyParameters } from "@ningy/physics-dynamics";
 import { ContactBatch } from "@ningy/physics-constraints";
 import type { SolverSettings } from "@ningy/physics-solver";
-import { WorldConfiguration, type WorldOptions, type WorldPreset } from "./world-config.js";
+import {
+  WorldConfiguration,
+  type WorldOptions,
+  type WorldPreset,
+  type WorldSettings,
+} from "./world-config.js";
 
 declare const bodyKind: unique symbol;
 export type BodyId = EntityId & { readonly [bodyKind]: true };
@@ -29,7 +40,7 @@ export interface WorldContact<V> {
 
 interface RigidStore<V, State> extends ComponentStorage {
   readonly data: {
-    readonly fields: {
+    readonly fields: SweepMotion & {
       readonly x: Float64Array;
       readonly y: Float64Array;
       readonly z?: Float64Array;
@@ -67,6 +78,9 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   private elapsed = 0;
   private ticks = 0;
   private previousDt = 0;
+  private sweep: { broadPhase: LinearSweep; impact: ContactBatch } | undefined;
+  private impactCount = 0;
+  private clampedTime = 0;
   private readonly collect = (contact: Readonly<ContactGeometry>): void =>
     this.contacts.touch(contact, this.bodies.index);
 
@@ -74,7 +88,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.configuration = new WorldConfiguration(gravity, options);
   }
   protected abstract insert(key: number, options: Definition): void;
-  protected abstract solve(settings: SolverSettings, dtRatio: number): void;
+  protected abstract solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void;
   protected abstract normal(x: number, y: number, z: number): V;
 
   get time(): number {
@@ -88,6 +102,12 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   }
   get contactCount(): number {
     return this.contacts.size;
+  }
+  get toiEvents(): number {
+    return this.impactCount;
+  }
+  get ccdClampedTime(): number {
+    return this.clampedTime;
   }
   get candidateCount(): number {
     return this.colliders.candidateCount;
@@ -182,16 +202,19 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.phase = "commands";
       this.entities.flush();
       this.phase = "stepping";
+      this.impactCount = 0;
+      this.clampedTime = 0;
       this.dispatch("before-step", settings.timeStep);
       for (let i = 0; i < settings.substeps; i++) {
         this.dispatch("before-substep", dt);
         this.bodies.integrateVelocities(dt, settings.gravity);
-        this.bodies.integratePositions(dt);
+        if (settings.ccdMode === "sweep") this.integrateSwept(dt, settings);
+        else this.bodies.integratePositions(dt);
         this.sync();
         this.contacts.begin();
         this.colliders.detect(this.collect);
         this.contacts.end();
-        this.solve(settings, this.previousDt ? dt / this.previousDt : 1);
+        this.solve(this.contacts, settings, this.previousDt ? dt / this.previousDt : 1);
         this.previousDt = dt;
         this.dispatch("after-substep", dt);
       }
@@ -231,6 +254,36 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   private sync(): void {
     const f = this.bodies.data.fields;
     this.colliders.sync(this.bodies.index, f.x, f.y, f.z);
+  }
+  private integrateSwept(dt: number, settings: WorldSettings<V>): void {
+    const sweep = (this.sweep ??= { broadPhase: new LinearSweep(), impact: new ContactBatch() });
+    let remaining = dt,
+      events = 0;
+    while (remaining > 0) {
+      this.sync();
+      const hit = sweep.broadPhase.first(
+        this.colliders,
+        this.bodies.index,
+        this.bodies.data.fields,
+        remaining,
+      );
+      if (!hit) {
+        this.bodies.integratePositions(remaining);
+        return;
+      }
+      if (hit.time > 0) this.bodies.integratePositions(hit.time);
+      remaining -= hit.time;
+      if (events === settings.maxToiEvents) {
+        this.clampedTime += remaining;
+        return;
+      }
+      sweep.impact.begin();
+      sweep.impact.touch(hit.contact, this.bodies.index);
+      sweep.impact.end();
+      this.solve(sweep.impact, settings, 0);
+      events++;
+      this.impactCount++;
+    }
   }
   private row(body: BodyId): number {
     return this.bodies.row(this.entities.require(body));

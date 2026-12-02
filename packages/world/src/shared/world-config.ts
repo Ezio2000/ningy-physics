@@ -8,8 +8,10 @@ import {
   type Values,
 } from "@ningy/physics-config";
 import { solverParameters, type SolverSettings } from "@ningy/physics-solver";
+import { ccdParameters } from "@ningy/physics-collision";
 
 const stepParameters = {
+  ...ccdParameters,
   timeStep: numberParameter(1 / 60, 1e-6, 1, {
     description: "Fixed tick duration",
     unit: "s",
