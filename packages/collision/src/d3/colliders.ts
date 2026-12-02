@@ -1,3 +1,4 @@
+import { ConvexProxy } from "../narrowphase/support.js";
 import {
   Vector3,
   checkVector,
@@ -15,12 +16,14 @@ import {
 } from "../shared/colliders.js";
 
 export class Colliders3D extends ColliderStore {
+  readonly dimension = 3;
   readonly stateKind = "colliders-3d/1";
   add(
     key: number,
     shape: Shape3D,
     orientation: Quaternion = [0, 0, 0, 1],
     options: ColliderOptions = {},
+    center: Vector3 = [0, 0, 0],
   ): void {
     if (shape.kind === "box") {
       const box = new OrientedBox(shape.halfExtents);
@@ -32,7 +35,11 @@ export class Colliders3D extends ColliderStore {
       this.insert(key, this.radius(shape.radius), 0, 0, 0, options);
       return;
     }
-    if (shape.kind !== "half-space") throw new RangeError("Unknown spatial shape");
+    if (shape.kind !== "half-space") {
+      const proxy = ConvexProxy.spatial(shape, { position: [0, 0, 0], orientation }, center);
+      this.insert(key, proxy.radius, 0, 0, 0, options, undefined, proxy);
+      return;
+    }
     const [nx, ny, nz] = rotateVector(unitQuaternion(orientation), Vector3.normalize(shape.normal));
     this.insert(key, 0, nx, ny, nz, options);
   }

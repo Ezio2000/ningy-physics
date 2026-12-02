@@ -151,3 +151,63 @@ export function convexHull3D(points: readonly Vector3[], tolerance?: number): Co
     indices: Object.freeze(indices),
   });
 }
+
+/** Validate supplied outward connectivity while retaining feature indices for persisted contacts. */
+export function indexedConvexPolyhedron(
+  vertices: readonly Vector3[],
+  indices: readonly number[],
+): ConvexPolyhedron {
+  if (vertices.length < 4 || indices.length < 12 || indices.length % 3)
+    throw new RangeError("Invalid indexed hull dimensions");
+  const center: [number, number, number] = [0, 0, 0],
+    base = vertices[0]!;
+  let scale = 0;
+  for (const p of vertices) {
+    checkVector(p, 3, "vertex");
+    for (let i = 0; i < 3; i++) {
+      const d = p[i]! - base[i]!;
+      center[i] = center[i]! + d / vertices.length;
+      scale = Math.max(scale, Math.abs(d));
+    }
+  }
+  const eps = 256 * Number.EPSILON * scale,
+    edges = new Map<string, number>(),
+    used = new Set<number>();
+  let volume = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const ids = [indices[i]!, indices[i + 1]!, indices[i + 2]!] as const;
+    for (const id of ids) {
+      if (!Number.isSafeInteger(id) || id < 0 || id >= vertices.length)
+        throw new RangeError("Invalid hull index");
+      used.add(id);
+    }
+    const a = vertices[ids[0]]!,
+      normal = Vector3.cross(
+        Vector3.subtract(vertices[ids[1]]!, a),
+        Vector3.subtract(vertices[ids[2]]!, a),
+      ),
+      len = Vector3.length(normal);
+    if (!len) throw new RangeError("Degenerate hull face");
+    const n = Vector3.scale(normal, 1 / len);
+    for (const p of vertices)
+      if (Vector3.dot(n, Vector3.subtract(p, a)) > eps)
+        throw new RangeError("Face does not bound a convex polyhedron");
+    volume += Vector3.dot(normal, Vector3.subtract(Vector3.subtract(a, base), center)) / 6;
+    for (let j = 0; j < 3; j++) {
+      const x = ids[j]!,
+        y = ids[(j + 1) % 3]!,
+        key = Math.min(x, y) + "," + Math.max(x, y),
+        seen = edges.get(key),
+        sign = x < y ? 1 : -1;
+      if (seen !== undefined && seen !== -sign) throw new RangeError("Non-manifold hull edge");
+      edges.set(key, seen === undefined ? sign : 0);
+    }
+  }
+  if (!(volume > 0) || used.size !== vertices.length || [...edges.values()].some((v) => v !== 0))
+    throw new RangeError("Expected a closed outward hull");
+  return Object.freeze({
+    kind: "polyhedron",
+    vertices: Object.freeze(vertices.map((v) => Object.freeze([...v] as [number, number, number]))),
+    indices: Object.freeze([...indices]),
+  });
+}

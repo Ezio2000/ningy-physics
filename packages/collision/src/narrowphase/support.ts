@@ -10,6 +10,8 @@ import {
   checkVector,
   unitQuaternion,
   writeQuaternionAxes,
+  type Vector2,
+  type Vector3,
   type Transform2D,
   type Transform3D,
 } from "@ningy/physics-math";
@@ -35,15 +37,16 @@ export class ConvexProxy implements ConvexSupport {
   private constructor(
     readonly shape: ConvexShape2D | ConvexShape3D,
     readonly dimension: 2 | 3,
+    readonly center: Vector3,
   ) {
-    this.radius = supportRadius(shape);
+    this.radius = supportRadius(shape) + Math.hypot(...center);
     this.margin =
       shape.kind === "sphere" || shape.kind === "circle" || shape.kind === "capsule"
         ? shape.radius
         : 0;
   }
-  static planar(shape: ConvexShape2D, pose?: Transform2D): ConvexProxy {
-    const p = new ConvexProxy(shape, 2);
+  static planar(shape: ConvexShape2D, pose?: Transform2D, center: Vector2 = [0, 0]): ConvexProxy {
+    const p = new ConvexProxy(shape, 2, [center[0], center[1], 0]);
     if (pose) {
       checkVector(pose.position, 2, "position");
       if (!Number.isFinite(pose.angle)) throw new RangeError("Invalid angle");
@@ -51,12 +54,25 @@ export class ConvexProxy implements ConvexSupport {
     }
     return p;
   }
-  static spatial(shape: ConvexShape3D, pose?: Transform3D): ConvexProxy {
-    const p = new ConvexProxy(shape, 3);
+  static spatial(
+    shape: ConvexShape3D,
+    pose?: Transform3D,
+    center: Vector3 = [0, 0, 0],
+  ): ConvexProxy {
+    const p = new ConvexProxy(shape, 3, [...center]);
     if (pose) {
       checkVector(pose.position, 3, "position");
       p.setSpatial(...pose.position, ...unitQuaternion(pose.orientation));
     }
+    return p;
+  }
+  /** Independent pose and work buffers for predicting a future configuration. */
+  copy(): ConvexProxy {
+    const p = new ConvexProxy(this.shape, this.dimension, this.center);
+    p.x = this.x;
+    p.y = this.y;
+    p.z = this.z;
+    p.axes.set(this.axes);
     return p;
   }
   setPlanar(x: number, y: number, angle: number): void {
@@ -95,6 +111,9 @@ export class ConvexProxy implements ConvexSupport {
       q.feature = s.kind === "capsule" && ly >= 0 ? 1 : 0;
     } else
       supportLocal(s, x * u[0]! + y * u[1]! + z * u[2]!, ly, x * u[6]! + y * u[7]! + z * u[8]!, q);
+    q.x -= this.center[0];
+    q.y -= this.center[1];
+    q.z -= this.center[2];
     out.x = u[0]! * q.x + u[3]! * q.y + u[6]! * q.z;
     out.y = u[1]! * q.x + u[4]! * q.y + u[7]! * q.z;
     out.z = u[2]! * q.x + u[5]! * q.y + u[8]! * q.z;

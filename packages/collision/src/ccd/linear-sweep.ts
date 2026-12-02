@@ -1,3 +1,4 @@
+import { SupportSweep } from "./support-sweep.js";
 import { BoxSweep, type RotationPath, type SweepSettings, type ConvexImpact } from "./box-sweep.js";
 import type { SparseIndex } from "@ningy/physics-core";
 import { enumParameter, numberParameter } from "@ningy/physics-config";
@@ -69,6 +70,7 @@ export class LinearSweep {
   private readonly balls: number[] = [];
   private readonly planes: number[] = [];
   private readonly convex = new BoxSweep();
+  private readonly support = new SupportSweep();
   private readonly pool = Array.from({ length: 4 }, createContactGeometry);
   private readonly hit = { time: Infinity, contacts: [] as ContactGeometry[], clamped: false };
   private keyA = 0;
@@ -140,8 +142,9 @@ export class LinearSweep {
       return;
     const ka = proxies.index.keyAt(a),
       kb = proxies.index.keyAt(b);
-    if (proxies.boxAt(a) || proxies.boxAt(b)) {
-      const impact = this.convex.search(
+    const usesSupport = proxies.advancedAt(a) || proxies.advancedAt(b);
+    if (usesSupport || proxies.boxAt(a) || proxies.boxAt(b)) {
+      const impact = (usesSupport ? this.support : this.convex).search(
         proxies,
         a,
         b,

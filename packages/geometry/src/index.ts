@@ -11,3 +11,5 @@ export {
   type ConvexPolyhedron,
   type HullFace,
 } from "./d3/hull.js";
+export { indexedConvexPolyhedron } from "./d3/hull.js";
+export * from "./shared/shape-codec.js";

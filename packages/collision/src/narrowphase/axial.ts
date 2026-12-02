@@ -46,6 +46,7 @@ export function axialQuery(
   measure: (a: ConvexSupport, b: ConvexSupport) => ConvexWitness,
 ): ConvexWitness | undefined {
   if (!revolved(a) || !revolved(b) || (a.margin && b.margin)) return;
+  if (a.center[0] || a.center[2] || b.center[0] || b.center[2]) return;
   const sa = a.shape.kind === "sphere",
     sb = b.shape.kind === "sphere",
     aa: Vector3 = [a.axes[3]!, a.axes[4]!, a.axes[5]!],

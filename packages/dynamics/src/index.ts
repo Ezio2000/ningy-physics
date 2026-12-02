@@ -5,3 +5,4 @@ export { applyAngularImpulse3D, inverseInertiaDot } from "./d3/inertia.js";
 export * from "./d2/mass.js";
 export * from "./d3/mass.js";
 export * from "./d3/polyhedral-mass.js";
+export * from "./shared/shape-mass.js";

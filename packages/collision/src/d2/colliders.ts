@@ -1,3 +1,4 @@
+import { ConvexProxy } from "../narrowphase/support.js";
 import { Vector2, checkVector } from "@ningy/physics-math";
 import { OrientedBox, type Shape2D } from "@ningy/physics-geometry";
 import { finite } from "@ningy/physics-core";
@@ -10,8 +11,15 @@ import {
 } from "../shared/colliders.js";
 
 export class Colliders2D extends ColliderStore {
+  readonly dimension = 2;
   readonly stateKind = "colliders-2d/1";
-  add(key: number, shape: Shape2D, angle = 0, options: ColliderOptions = {}): void {
+  add(
+    key: number,
+    shape: Shape2D,
+    angle = 0,
+    options: ColliderOptions = {},
+    center: Vector2 = [0, 0],
+  ): void {
     if (shape.kind === "box") {
       const box = new OrientedBox(shape.halfExtents);
       box.setAngle(finite(angle, "angle"));
@@ -22,7 +30,11 @@ export class Colliders2D extends ColliderStore {
       this.insert(key, this.radius(shape.radius), 0, 0, 0, options);
       return;
     }
-    if (shape.kind !== "half-space") throw new RangeError("Unknown planar shape");
+    if (shape.kind !== "half-space") {
+      const proxy = ConvexProxy.planar(shape, { position: [0, 0], angle }, center);
+      this.insert(key, proxy.radius, 0, 0, 0, options, undefined, proxy);
+      return;
+    }
     const [nx, ny] = Vector2.rotate(Vector2.normalize(shape.normal), finite(angle, "angle"));
     this.insert(key, 0, nx, ny, 0, options);
   }

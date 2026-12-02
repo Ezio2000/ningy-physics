@@ -1,4 +1,14 @@
-import { OrientedBox } from "@ningy/physics-geometry";
+import { convexContacts } from "../narrowphase/contact-patch.js";
+import { ConvexQuery } from "../narrowphase/gjk.js";
+import {
+  PointSupport,
+  convexPlaneContacts,
+  type PlaneSurface,
+} from "../narrowphase/convex-contact.js";
+import { ConvexProxy } from "../narrowphase/support.js";
+import { castConvex } from "../ccd/convex-cast.js";
+import { loadAdvanced, saveAdvanced } from "../narrowphase/proxy-state.js";
+import { box2D, box3D, circle, sphere, supportPoint, OrientedBox } from "@ningy/physics-geometry";
 import { BoxManifold } from "../box/manifold.js";
 import { SweepAndPrune, type BroadPhase } from "../broadphase/strategies.js";
 import {
@@ -101,6 +111,45 @@ export interface RayHit {
 /** Cached world-space proxies. A radius of zero encodes an infinite static half-space. */
 export abstract class ColliderStore {
   readonly index = new SparseIndex();
+  abstract readonly dimension: 2 | 3;
+  private advanced: (ConvexProxy | undefined)[] = [];
+  private readonly basic = new Map<number, ConvexProxy>();
+  readonly convexQuery = new ConvexQuery();
+  private readonly supportWork = supportPoint();
+  advancedAt(row: number): ConvexProxy | undefined {
+    return this.advanced[row];
+  }
+  /** Borrow a posed convex support for an indexed finite collider. */
+  convexAt(row: number): ConvexProxy {
+    const f = this.data.fields,
+      box = this.boxes[row],
+      advanced = this.advanced[row];
+    if (advanced) return advanced;
+    let p = this.basic.get(row);
+    if (!p) {
+      const r = f.radius[row]!;
+      if (!r) throw new RangeError("A plane has no finite support");
+      p =
+        this.dimension === 2
+          ? ConvexProxy.planar(box ? box2D([box.half[0]!, box.half[1]!]) : circle(r))
+          : ConvexProxy.spatial(
+              box ? box3D([box.half[0]!, box.half[1]!, box.half[2]!]) : sphere(r),
+            );
+      this.basic.set(row, p);
+    }
+    p.x = f.x[row]!;
+    p.y = f.y[row]!;
+    p.z = f.z[row]!;
+    if (box) p.axes.set(box.axes);
+    return p;
+  }
+  planeAt(row: number): PlaneSurface {
+    const f = this.data.fields;
+    return {
+      position: [f.x[row]!, f.y[row]!, f.z[row]!],
+      normal: [f.nx[row]!, f.ny[row]!, f.nz[row]!],
+    };
+  }
   private readonly boxes: (OrientedBox | undefined)[] = [];
   private readonly manifolds = new BoxManifold();
   boxAt(i: number): OrientedBox | undefined {
@@ -116,6 +165,7 @@ export abstract class ColliderStore {
     return {
       keys: this.index.keys(),
       columns: this.data.captureState(),
+      advanced: saveAdvanced(this.advanced),
       boxes: this.boxes.map((box) =>
         box
           ? { half: Array.from(box.half.subarray(0, box.dimension)), axes: Array.from(box.axes) }
@@ -133,6 +183,7 @@ export abstract class ColliderStore {
     this.data.loadState(copyStateValue(saved.columns));
     const n = this.data.size;
     this.index.restoreKeys(saved.keys, n, validate);
+    this.advanced = loadAdvanced(saved.advanced, this.dimension, n);
     const boxes = stateArray(saved.boxes);
     if (
       boxes.length !== n ||
@@ -164,6 +215,14 @@ export abstract class ColliderStore {
     const f = this.data.fields;
     for (let i = 0; i < n; i++) {
       const r = f.radius[i]!;
+      const shape = this.advanced[i];
+      if (shape) {
+        if (boxes[i] !== null || Math.abs(r - shape.radius) > shape.radius * 1e-10)
+          throw new RangeError("Invalid saved convex radius");
+        shape.x = f.x[i]!;
+        shape.y = f.y[i]!;
+        shape.z = f.z[i]!;
+      }
       if (
         r < 0 ||
         f.friction[i]! < 0 ||
@@ -218,6 +277,7 @@ export abstract class ColliderStore {
     nz: number,
     options: ColliderOptions,
     box?: OrientedBox,
+    advanced?: ConvexProxy,
   ): void {
     const friction = materialParameters.friction.parse(
       options.friction ?? materialParameters.friction.defaultValue,
@@ -234,6 +294,7 @@ export abstract class ColliderStore {
     const f = this.data.fields;
     f.radius[i] = radius;
     this.boxes.push(box);
+    this.advanced.push(advanced);
     this.updateBounds(i, box, radius);
     f.nx[i] = nx;
     f.ny[i] = ny;
@@ -250,12 +311,35 @@ export abstract class ColliderStore {
     if (row >= 0) {
       this.boxes[row] = this.boxes[this.boxes.length - 1];
       this.boxes.pop();
+      this.advanced[row] = this.advanced[this.advanced.length - 1];
+      this.advanced.pop();
+      this.basic.delete(row);
+      this.basic.delete(this.advanced.length);
       this.data.remove(row);
       this.isDirty = true;
     }
   }
   private updateBounds(i: number, box: OrientedBox | undefined, radius: number): void {
     const f = this.data.fields;
+    const p = this.advanced[i];
+    if (p) {
+      const w = this.supportWork;
+      for (let axis = 0; axis < this.dimension; axis++) {
+        const x = Number(axis === 0),
+          y = Number(axis === 1),
+          z = Number(axis === 2);
+        p.support(x, y, z, w);
+        const hi = x * w.x + y * w.y + z * w.z;
+        p.support(-x, -y, -z, w);
+        const lo = x * w.x + y * w.y + z * w.z,
+          extent = Math.max(hi, -lo) + p.margin;
+        if (axis === 0) f.extentX[i] = extent;
+        else if (axis === 1) f.extentY[i] = extent;
+        else f.extentZ[i] = extent;
+      }
+      if (this.dimension === 2) f.extentZ[i] = 0;
+      return;
+    }
     f.extentX[i] = box ? box.projectionRadius(1, 0, 0) : radius;
     f.extentY[i] = box ? box.projectionRadius(0, 1, 0) : radius;
     f.extentZ[i] = box ? box.projectionRadius(0, 0, 1) : radius;
@@ -268,6 +352,22 @@ export abstract class ColliderStore {
       f.y[i] = p.y[row]!;
       if (p.z) f.z[i] = p.z[row]!;
       const box = this.boxes[i];
+      const shape = this.advanced[i];
+      if (shape) {
+        if (p.angle) shape.setPlanar(f.x[i]!, f.y[i]!, p.angle[row]!);
+        else
+          shape.setSpatial(
+            f.x[i]!,
+            f.y[i]!,
+            f.z[i]!,
+            p.qx![row]!,
+            p.qy![row]!,
+            p.qz![row]!,
+            p.qw![row]!,
+          );
+        this.updateBounds(i, undefined, f.radius[i]!);
+        continue;
+      }
       if (!box) continue;
       if (p.angle) box.setAngle(p.angle[row]!);
       else if (p.qw) box.setQuaternion(p.qx![row]!, p.qy![row]!, p.qz![row]!, p.qw[row]!);
@@ -302,6 +402,19 @@ export abstract class ColliderStore {
     c.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
     c.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
     c.sensor = !!(f.sensor[a] || f.sensor[b]);
+    if (this.advanced[a] || this.advanced[b]) {
+      const first = this.convexAt(a);
+      if (plane) {
+        convexPlaneContacts(first, this.planeAt(b), c, visit);
+        return;
+      }
+      const other = this.convexAt(b),
+        hit = this.convexQuery.distance(first, other);
+      if (hit.distance <= 0) {
+        convexContacts(first, other, hit, c, visit);
+      }
+      return;
+    }
     const boxA = this.boxes[a],
       boxB = this.boxes[b];
     if (boxA || boxB) {
@@ -366,7 +479,20 @@ export abstract class ColliderStore {
         r = f.radius[i]!;
       let distance = 0;
       const box = this.boxes[i];
-      if (box) {
+      if (this.advanced[i]) {
+        const cap = Math.min(
+          best,
+          Math.max(0, -x * dx - y * dy - z * dz + r) + this.convexQuery.tolerance,
+        );
+        const hit = castConvex(
+          new PointSupport(this.dimension, ox, oy, oz),
+          this.advanced[i]!,
+          [dx * cap, dy * cap, dz * cap],
+          this.convexQuery,
+        );
+        if (!hit) continue;
+        distance = hit.fraction * cap;
+      } else if (box) {
         distance = box.rayDistance(x, y, z, dx, dy, dz);
         if (distance === Infinity) continue;
       } else if (r === 0) {

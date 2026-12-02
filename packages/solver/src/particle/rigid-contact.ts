@@ -1,6 +1,6 @@
 import { integer } from "@ningy/physics-core";
 import { applyAngularImpulse3D, inverseInertiaDot, type Bodies3D } from "@ningy/physics-dynamics";
-import { materialParameters, type Colliders3D } from "@ningy/physics-collision";
+import { PointSupport, materialParameters, type Colliders3D } from "@ningy/physics-collision";
 
 export interface ParticleContactBatch {
   readonly size: number;
@@ -40,13 +40,25 @@ export function coupleParticleContacts(
     b = bodies.data.fields,
     c = colliders.data.fields;
   let contacts = 0;
-  const witness = new Float64Array(6);
+  const witness = new Float64Array(6),
+    point = new PointSupport(3);
   for (let j = 0; j < colliders.index.size; j++) {
     if (c.sensor[j] || !(surface.mask & c.layer[j]!) || !(surface.layer & c.mask[j]!)) continue;
     const row = bodies.row(colliders.index.keyAt(j)),
       radius = c.radius[j]!,
       wr = b.invMass[row]!;
-    const box = colliders.boxAt(j);
+    const box = colliders.boxAt(j),
+      advanced = colliders.advancedAt(j);
+    if (advanced)
+      advanced.setSpatial(
+        b.x[row]!,
+        b.y[row]!,
+        b.z[row]!,
+        b.qx[row]!,
+        b.qy[row]!,
+        b.qz[row]!,
+        b.qw[row]!,
+      );
     if (box) box.setQuaternion(b.qx[row]!, b.qy[row]!, b.qz[row]!, b.qw[row]!);
     const mu = Math.sqrt(surface.friction) * Math.sqrt(c.friction[j]!),
       restitution = Math.max(surface.restitution, c.restitution[j]!);
@@ -58,7 +70,23 @@ export function coupleParticleContacts(
         y = p.y[i]! - b.y[row]!,
         z = p.z[i]! - b.z[row]!;
       let nx: number, ny: number, nz: number, depth: number, rx: number, ry: number, rz: number;
-      if (box) {
+      if (advanced) {
+        advanced.x = b.x[row]!;
+        advanced.y = b.y[row]!;
+        advanced.z = b.z[row]!;
+        const span = radius + p.radius[i]!;
+        if (x * x + y * y + z * z > span * span) continue;
+        point.x = p.x[i]!;
+        point.y = p.y[i]!;
+        point.z = p.z[i]!;
+        const w = colliders.convexQuery.distance(advanced, point);
+        depth = p.radius[i]! - w.distance;
+        if (depth < 0) continue;
+        [nx, ny, nz] = w.normal;
+        rx = w.pointA[0] - advanced.x;
+        ry = w.pointA[1] - advanced.y;
+        rz = w.pointA[2] - advanced.z;
+      } else if (box) {
         const distance = box.surface(x, y, z, witness);
         depth = p.radius[i]! - distance;
         if (depth < 0) continue;

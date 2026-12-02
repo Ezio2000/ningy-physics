@@ -14,3 +14,4 @@ export {
 } from "@ningy/physics-geometry";
 export { Vector2 } from "@ningy/physics-math";
 export { MassProperties2D } from "@ningy/physics-dynamics";
+export { capsule2D, convexHull2D, type ConvexShape2D } from "@ningy/physics-geometry";

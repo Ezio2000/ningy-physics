@@ -126,8 +126,7 @@ export class BoxSweep {
           hit.clamped = true;
           return hit;
         }
-        if (t === 0 && !this.approaching(hit.contacts, motion, ia, ib, vx, vy, vz))
-          return undefined;
+        if (t === 0 && !approaching(hit.contacts, motion, ia, ib, vx, vy, vz)) return undefined;
         return hit;
       }
       const speed = angular - (vx * nx + vy * ny + vz * nz);
@@ -141,27 +140,27 @@ export class BoxSweep {
     hit.clamped = true;
     return hit;
   }
-  private approaching(
-    points: readonly ContactGeometry[],
-    f: SweepMotion,
-    a: number,
-    b: number,
-    vx: number,
-    vy: number,
-    vz: number,
-  ): boolean {
-    const ax = f.wx?.[a] ?? 0,
-      ay = f.wy?.[a] ?? 0,
-      az = f.wz?.[a] ?? f.omega?.[a] ?? 0,
-      bx = f.wx?.[b] ?? 0,
-      by = f.wy?.[b] ?? 0,
-      bz = f.wz?.[b] ?? f.omega?.[b] ?? 0;
-    for (const p of points) {
-      const x = vx + by * p.rbz - bz * p.rby - ay * p.raz + az * p.ray,
-        y = vy + bz * p.rbx - bx * p.rbz - az * p.rax + ax * p.raz,
-        z = vz + bx * p.rby - by * p.rbx - ax * p.ray + ay * p.rax;
-      if (x * p.nx + y * p.ny + z * p.nz < -1e-9) return true;
-    }
-    return false;
+}
+export function approaching(
+  points: readonly ContactGeometry[],
+  f: SweepMotion,
+  a: number,
+  b: number,
+  vx: number,
+  vy: number,
+  vz: number,
+): boolean {
+  const ax = f.wx?.[a] ?? 0,
+    ay = f.wy?.[a] ?? 0,
+    az = f.wz?.[a] ?? f.omega?.[a] ?? 0,
+    bx = f.wx?.[b] ?? 0,
+    by = f.wy?.[b] ?? 0,
+    bz = f.wz?.[b] ?? f.omega?.[b] ?? 0;
+  for (const p of points) {
+    const x = vx + by * p.rbz - bz * p.rby - ay * p.raz + az * p.ray,
+      y = vy + bz * p.rbx - bx * p.rbz - az * p.rax + ax * p.raz,
+      z = vz + bx * p.rby - by * p.rbx - ax * p.ray + ay * p.rax;
+    if (x * p.nx + y * p.ny + z * p.nz < -1e-9) return true;
   }
+  return false;
 }

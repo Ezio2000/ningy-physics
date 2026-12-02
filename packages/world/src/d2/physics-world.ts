@@ -3,7 +3,7 @@ import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.j
 import type { Vector2 } from "@ningy/physics-math";
 import type { Shape2D } from "@ningy/physics-geometry";
 import {
-  MassProperties2D,
+  unitShapeMass2D,
   Bodies2D,
   type BodyOptions2D,
   type BodyState2D,
@@ -59,15 +59,10 @@ export class PhysicsWorld2D extends PhysicsWorld<
     if (o.shape?.kind === "half-space" && o.type !== "static")
       throw new RangeError("A half-space requires a static body");
     if (o.collider && !o.shape) throw new RangeError("Collider options require a shape");
-    const shape = o.shape;
-    const unitInertia =
-      shape?.kind === "box"
-        ? MassProperties2D.box(shape.halfExtents, 1).inertia
-        : shape?.kind === "circle"
-          ? MassProperties2D.circle(shape.radius, 1).inertia
-          : 1;
-    this.bodies.add(key, o, unitInertia);
-    if (o.shape) this.colliders.add(key, o.shape, o.angle, o.collider);
+    const shape = o.shape,
+      mass = shape && shape.kind !== "half-space" ? unitShapeMass2D(shape) : undefined;
+    this.bodies.add(key, o, mass?.inertia ?? 1);
+    if (shape) this.colliders.add(key, shape, o.angle, o.collider, mass?.center);
   }
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void {
     this.contactSolver(this.bodies, batch, settings, dtRatio);

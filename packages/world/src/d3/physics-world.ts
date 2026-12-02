@@ -3,7 +3,7 @@ import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.j
 import type { Vector3, Symmetric3 } from "@ningy/physics-math";
 import type { Shape3D } from "@ningy/physics-geometry";
 import {
-  MassProperties3D,
+  unitShapeMass3D,
   Bodies3D,
   type BodyOptions3D,
   type BodyState3D,
@@ -78,15 +78,10 @@ export class PhysicsWorld3D extends PhysicsWorld<
     if (o.shape?.kind === "half-space" && o.type !== "static")
       throw new RangeError("A half-space requires a static body");
     if (o.collider && !o.shape) throw new RangeError("Collider options require a shape");
-    const shape = o.shape;
-    const unitInertia =
-      shape?.kind === "box"
-        ? MassProperties3D.box(shape.halfExtents, 1).inertia
-        : shape?.kind === "sphere"
-          ? MassProperties3D.sphere(shape.radius, 1).inertia[0]
-          : 1;
-    this.bodies.add(key, o, unitInertia);
-    if (o.shape) this.colliders.add(key, o.shape, o.orientation, o.collider);
+    const shape = o.shape,
+      mass = shape && shape.kind !== "half-space" ? unitShapeMass3D(shape) : undefined;
+    this.bodies.add(key, o, mass?.inertia ?? 1);
+    if (shape) this.colliders.add(key, shape, o.orientation, o.collider, mass?.center);
   }
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void {
     this.contactSolver(this.bodies, batch, settings, dtRatio);

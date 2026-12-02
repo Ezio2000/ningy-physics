@@ -14,3 +14,11 @@ export {
 } from "@ningy/physics-geometry";
 export { Vector3, type Quaternion } from "@ningy/physics-math";
 export { MassProperties3D } from "@ningy/physics-dynamics";
+export {
+  capsule3D,
+  cylinder,
+  cone,
+  convexHull3D,
+  triangle3D,
+  type ConvexShape3D,
+} from "@ningy/physics-geometry";

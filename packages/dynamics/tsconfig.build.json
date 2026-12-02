@@ -21,6 +21,9 @@
     },
     {
       "path": "../compute/tsconfig.build.json"
+    },
+    {
+      "path": "../geometry/tsconfig.build.json"
     }
   ]
 }
