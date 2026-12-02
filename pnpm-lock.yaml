@@ -114,11 +114,23 @@ importers:
         specifier: workspace:*
         version: link:../../packages/physics
 
+  apps/playground:
+    dependencies:
+      '@ningy/physics':
+        specifier: workspace:*
+        version: link:../../packages/physics
+
   apps/profiler:
     dependencies:
       '@ningy/physics-compute':
         specifier: workspace:*
         version: link:../../packages/compute
+
+  apps/sandbox:
+    dependencies:
+      '@ningy/physics':
+        specifier: workspace:*
+        version: link:../../packages/physics
 
   packages/articulation:
     dependencies:
