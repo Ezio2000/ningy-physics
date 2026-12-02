@@ -22,3 +22,6 @@ export * from "./d3/compound.js";
 export * from "./d3/asset-codec.js";
 
 export * from "./shared/shape-registry.js";
+
+export * from "./d2/segments.js";
+export * from "./shared/minkowski.js";
