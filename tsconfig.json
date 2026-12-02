@@ -12,6 +12,9 @@
     },
     {
       "path": "./packages/geometry/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/ecs/tsconfig.build.json"
     }
   ]
 }
