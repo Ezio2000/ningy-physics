@@ -1,3 +1,4 @@
+import { installSoftConnection } from "../softbody/connect.js";
 import { RaycastVehicle } from "@ningy/physics-vehicle";
 import { CapsuleCharacter } from "@ningy/physics-character";
 import { Articulation } from "@ningy/physics-articulation";
@@ -18,6 +19,8 @@ const factories: ReadonlyMap<string, Loader> = new Map<string, Loader>([
       RaycastVehicle.installSaved(world, e.name, e.state);
     },
   ],
+  ["soft-surface-contact", installSoftConnection],
+  ["rigid-particle-attachment", installSoftConnection],
   ["particle-group", restoreParticleConnection],
   ["group-contacts", restoreParticleConnection],
   [

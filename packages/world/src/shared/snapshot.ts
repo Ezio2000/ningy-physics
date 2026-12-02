@@ -32,6 +32,7 @@ export interface PhysicsExtension extends StateParticipant {
   /** Destroying a required body disconnects the extension and its dependent stages. */
   readonly bodies?: readonly BodyId[];
   readonly dependencies?: readonly string[];
+  onDetach?(): void;
   readonly kind?: string;
   readonly stage: Stage;
   step(dt: number): void;

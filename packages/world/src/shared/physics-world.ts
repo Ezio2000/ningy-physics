@@ -113,6 +113,7 @@ interface QueryColliders<V> extends ColliderStore {
 /** Shared clock and lifecycle. Dimensional storage and numerical kernels are supplied by each concrete world. */
 export abstract class PhysicsWorld<V extends readonly number[], Definition, State, Inertia, Spin> {
   readonly configuration: WorldConfiguration<V>;
+  private readonly retirements = new Set<PhysicsExtension>();
   private readonly extensions = new Map<string, PhysicsExtension>();
   private readonly disconnect = new Map<string, () => void>();
   private opaqueStages = 0;
@@ -425,6 +426,12 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   getExtension(name: string): PhysicsExtension | undefined {
     return this.extensions.get(name);
   }
+  /** Retire a dependent stage when one of its resources disappears. */
+  retireExtension(extension: PhysicsExtension): void {
+    if (this.extensions.get(extension.name) !== extension) return;
+    if (this.phase === "idle" || this.phase === "commands") this.disconnect.get(extension.name)!();
+    else this.retirements.add(extension);
+  }
   addExtension(extension: PhysicsExtension): () => void {
     this.requireStructural();
     if (!extension.name || this.extensions.has(extension.name))
@@ -442,6 +449,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.disconnect.delete(extension.name);
       this.extensions.delete(extension.name);
       off();
+      extension.onDetach?.();
     };
     this.disconnect.set(extension.name, dispose);
     return dispose;
@@ -705,6 +713,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.ticks++;
       this.dispatch("after-step", settings.timeStep);
       this.phase = "idle";
+      for (const e of this.retirements) this.retireExtension(e);
+      this.retirements.clear();
     } catch (error) {
       this.phase = "faulted";
       throw error;

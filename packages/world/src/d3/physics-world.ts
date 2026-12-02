@@ -3,7 +3,7 @@ import { ConvexProxy } from "@ningy/physics-collision";
 import type { Transform3D } from "@ningy/physics-math";
 import { rigidContext, type WorldRestoration } from "../shared/snapshot.js";
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
-import type { Vector3, Symmetric3 } from "@ningy/physics-math";
+import { Vector3, Symmetric3, checkVector } from "@ningy/physics-math";
 import type { Shape3D, ConvexShape3D } from "@ningy/physics-geometry";
 import {
   unitShapeMass3D,
@@ -88,6 +88,22 @@ export class PhysicsWorld3D extends PhysicsWorld<
       this.effectiveSettings.restitutionThreshold,
       this.wakeContactBody,
     );
+  }
+  /** Apply a split position impulse at a world-space offset from the rigid center of mass. */
+  applyPositionImpulse(id: BodyId, impulse: Vector3, offset: Vector3): void {
+    this.requireWritable();
+    checkVector(impulse, 3, "position impulse");
+    checkVector(offset, 3, "lever arm");
+    const row = this.row(id),
+      f = this.bodies.data.fields,
+      w = f.invMass[row]!;
+    if (!w) return;
+    this.wakeKey(id.index);
+    f.x[row] = f.x[row]! + w * impulse[0];
+    f.y[row] = f.y[row]! + w * impulse[1];
+    f.z[row] = f.z[row]! + w * impulse[2];
+    const spin = Symmetric3.apply(this.bodies.inverseInertia(row), Vector3.cross(offset, impulse));
+    this.bodies.rotateBy(row, ...spin);
   }
   protected insert(key: number, o: BodyDefinition3D): void {
     if (o.shape?.kind === "half-space" && o.type !== "static")

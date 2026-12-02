@@ -77,6 +77,13 @@ export class ParticleSystem3D {
   readonly configuration = new Configuration(particleParameters, "system");
   private readonly compute = new ComputeDispatch();
   private readonly ids = new HandleTable<"particle">();
+  private readonly removalListeners = new Set<(value: ParticleId | string) => void>();
+  onRemoved(fn: (value: ParticleId | string) => void): () => void {
+    this.removalListeners.add(fn);
+    return () => {
+      this.removalListeners.delete(fn);
+    };
+  }
   private stages: readonly ParticleStage[] = [];
   private phase: "idle" | "emitting" | "stepping" | "faulted" = "idle";
   constructor(options: Patch<typeof particleParameters> = {}) {
@@ -213,7 +220,9 @@ export class ParticleSystem3D {
     this.stages = [...this.stages, stage];
     return () => {
       this.requireIdle();
+      if (!this.stages.includes(stage)) return;
       this.stages = this.stages.filter((s) => s !== stage);
+      if (stage.resource) for (const fn of this.removalListeners) fn(stage.resource.name);
     };
   }
   step(dt: number): void {
@@ -256,6 +265,7 @@ export class ParticleSystem3D {
     this.data.remove(this.index.remove(key));
     this.ids.release(id);
     for (const stage of this.stages) stage.removed?.(id);
+    for (const fn of this.removalListeners) fn(id);
   }
   private requireIdle(): void {
     if (this.phase !== "idle") throw new Error("Particle system is " + this.phase);
