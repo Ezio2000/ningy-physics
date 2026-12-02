@@ -1,0 +1,11 @@
+# 粒子、软体与流体
+
+`ParticleSystem3D` 拥有带质量、半径及寿命的粒子，可独立调用 `step(dt)`。固定粒子的质量倒数为零。扩展在同一批数值列上累加力、积分、投影约束；到期的粒子在子步末尾回收。
+
+`SoftMesh.rope` 和 `SoftMesh.cloth` 在传入的粒子组中创建顶点及 XPBD 约束。固定点、总质量、距离柔度、弯曲柔度及迭代数可指定。布料通过两条对角线抵抗剪切，跨度为两条边的距离约束近似弯曲。销毁网格会移除其顶点和约束。
+
+`new Fluid3D(particles, {method: "pbf"})` 将一个粒子组作为流体材料。`fluid.densities()` 按当前位置返回密度。SPH 或 PBF 的选项通过 `fluid.configuration.update` 调整，在下一粒子步生效。
+
+`connectParticles(world, particles)` 在每个刚体子步里推进粒子，然后处理与球体和半空间的接触。粒子组使用自身重力配置。法向和摩擦冲量对两侧等量反向，刚体可获得角速度。此耦合使用离散检测，每个刚体遍历该粒子组一次。
+
+流体与布料分别使用独立粒子组。把两组接入同一个世界后，通过 `world.on("after-substep", () => contacts.solve())` 调用 `new ParticleGroupContacts(fluidGroup, clothGroup)` 创建的接触器。边界由顶点的粒子半径覆盖，网格边长超过覆盖范围时会出现缝隙。

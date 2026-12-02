@@ -23,6 +23,8 @@
   "dependencies": {
     "@ningy/physics-config": "workspace:*",
     "@ningy/physics-constraints": "workspace:*",
-    "@ningy/physics-dynamics": "workspace:*"
+    "@ningy/physics-dynamics": "workspace:*",
+    "@ningy/physics-core": "workspace:*",
+    "@ningy/physics-collision": "workspace:*"
   }
 }

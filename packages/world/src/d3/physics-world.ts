@@ -2,7 +2,13 @@ import type { Vector3 } from "@ningy/physics-math";
 import type { Shape3D } from "@ningy/physics-geometry";
 import { Bodies3D, type BodyOptions3D, type BodyState3D } from "@ningy/physics-dynamics";
 import { Colliders3D, type ColliderOptions } from "@ningy/physics-collision";
-import { solveContacts3D, type SolverSettings } from "@ningy/physics-solver";
+import {
+  solveContacts3D,
+  coupleParticleContacts,
+  type ParticleContactBatch,
+  type ParticleSurface,
+  type SolverSettings,
+} from "@ningy/physics-solver";
 import type { ContactBatch } from "@ningy/physics-constraints";
 import { PhysicsWorld } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
@@ -16,6 +22,16 @@ export class PhysicsWorld3D extends PhysicsWorld<Vector3, BodyDefinition3D, Body
   protected readonly colliders = this.entities.register(Colliders3D);
   constructor(options: WorldOptions<Vector3> = {}) {
     super([0, -9.81, 0], options);
+  }
+  /** Exchange impulses with a dense batch of point-mass particles carrying collision radii. */
+  resolveParticleContacts(batch: ParticleContactBatch, surface: ParticleSurface): number {
+    return coupleParticleContacts(
+      batch,
+      this.bodies,
+      this.colliders,
+      surface,
+      this.configuration.resolve().restitutionThreshold,
+    );
   }
   protected insert(key: number, o: BodyDefinition3D): void {
     if (o.shape?.kind === "half-space" && o.type !== "static")

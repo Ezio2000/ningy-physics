@@ -234,12 +234,18 @@ importers:
 
   packages/solver:
     dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config
       '@ningy/physics-constraints':
         specifier: workspace:*
         version: link:../constraints
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
       '@ningy/physics-dynamics':
         specifier: workspace:*
         version: link:../dynamics
