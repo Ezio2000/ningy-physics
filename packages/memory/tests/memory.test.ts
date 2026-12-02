@@ -57,6 +57,9 @@ describe("SoaStore", () => {
     expect(store.columns.flags[0]).toBe(4);
     const row = store.push();
     expect(store.columns.position[row * 3 + 1]).toBe(0);
+    store.columns.flags[row] = 9;
+    store.swapRemove(row);
+    expect(store.columns.flags[store.pushUninitialized()]).toBe(9);
   });
 });
 

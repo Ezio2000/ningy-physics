@@ -38,9 +38,19 @@ export class SoaStore<S extends SoaSchema> {
 
   /** Appends a zero-filled row and returns its index. */
   push(): number {
+    const row = this.pushUninitialized();
+    this.storage.zeroRow(row);
+    return row;
+  }
+
+  /**
+   * Appends a row without clearing it; it may hold data of a previously
+   * removed row. For per-step tables whose producer writes every field it
+   * later reads, which saves clearing every column of every row.
+   */
+  pushUninitialized(): number {
     const row = this.count;
     this.storage.reserve(row + 1, row);
-    this.storage.zeroRow(row);
     this.count++;
     return row;
   }

@@ -77,8 +77,9 @@ export class ContactConstraintStore3 {
     return this.store.size;
   }
 
+  /** Appends an uninitialized row; `prepareContactConstraints3` writes every field the solver reads. */
   push(): number {
-    return this.store.push();
+    return this.store.pushUninitialized();
   }
 
   clear(): void {
