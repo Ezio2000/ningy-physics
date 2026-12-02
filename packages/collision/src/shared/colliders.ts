@@ -94,6 +94,7 @@ const columns = [
 ] as const;
 export type ProxyFields = Readonly<Record<(typeof columns)[number], Float64Array>>;
 export interface ColliderPose {
+  readonly motion?: Float64Array;
   readonly x: Float64Array;
   readonly y: Float64Array;
   readonly z?: Float64Array;
@@ -114,6 +115,7 @@ export abstract class ColliderStore {
   abstract readonly dimension: 2 | 3;
   private advanced: (ConvexProxy | undefined)[] = [];
   private readonly basic = new Map<number, ConvexProxy>();
+  private motions = new Float64Array(0);
   readonly convexQuery = new ConvexQuery();
   private readonly supportWork = supportPoint();
   advancedAt(row: number): ConvexProxy | undefined {
@@ -345,9 +347,11 @@ export abstract class ColliderStore {
     f.extentZ[i] = box ? box.projectionRadius(0, 0, 1) : radius;
   }
   sync(index: SparseIndex, p: ColliderPose): void {
+    if (this.motions.length < this.index.size) this.motions = new Float64Array(this.data.capacity);
     const f = this.data.fields;
     for (let i = 0; i < this.index.size; i++) {
       const row = index.rowOf(this.index.keyAt(i));
+      this.motions[i] = p.motion?.[row] ?? 2;
       f.x[i] = p.x[row]!;
       f.y[i] = p.y[row]!;
       if (p.z) f.z[i] = p.z[row]!;
@@ -385,7 +389,7 @@ export abstract class ColliderStore {
       this.isDirty = false;
     }
     this.candidateCount = 0;
-    this.broadPhase.pairs(f, this.finite, (a, b) => {
+    this.broadPhase.pairs({ ...f, motion: this.motions }, this.finite, (a, b) => {
       if (this.index.keyAt(a) < this.index.keyAt(b)) this.test(a, b, false, visit);
       else this.test(b, a, false, visit);
     });

@@ -1,5 +1,6 @@
 /** Borrowed finite proxy bounds. Strategies may reorder rows, and must visit every overlapping unordered pair exactly once. */
 export interface BroadPhaseBounds {
+  /** Static rows are zero; absent motion metadata means all rows can move. */ readonly motion?: Float64Array;
   readonly x: Float64Array;
   readonly y: Float64Array;
   readonly z: Float64Array;

@@ -35,3 +35,12 @@ export {
 export { portalIntersection } from "@ningy/physics-collision";
 export * from "./character/index.js";
 export * from "./vehicle/index.js";
+export {
+  DynamicAabbTree,
+  BvhBroadPhase,
+  SpatialHash,
+  UniformGrid,
+  StaticDynamicPartition,
+  createBroadPhase,
+  type BroadPhaseDescription,
+} from "@ningy/physics-collision";

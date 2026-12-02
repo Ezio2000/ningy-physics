@@ -9,7 +9,9 @@ import {
 import { World, type ComponentStorage, type WorldSnapshot } from "@ningy/physics-ecs";
 import {
   SweepAndPrune,
-  AllPairs,
+  createBroadPhase,
+  describeBroadPhase,
+  type BroadPhaseKind,
   type BroadPhase,
   type ColliderStore,
 } from "@ningy/physics-collision";
@@ -74,18 +76,16 @@ export function rigidContext<B extends ComponentStorage, C extends ColliderStore
   if (raw && (raw.format !== "ningy-physics" || raw.version !== 3 || raw.dimension !== dimension))
     throw new TypeError("Incompatible rigid-world snapshot");
   const saved = raw ? stateRecord(raw.algorithms) : undefined;
+  const archivedKind =
+    typeof saved?.name === "string" && saved.name.startsWith("builtin/")
+      ? (saved.name.slice(8) as BroadPhaseKind)
+      : undefined;
   const phase =
     algorithms.broadPhase ??
-    (saved?.name === "builtin/all-pairs" ? new AllPairs() : new SweepAndPrune());
+    (archivedKind ? createBroadPhase(archivedKind, saved!.state) : new SweepAndPrune());
   const solver = algorithms.solveContacts ?? defaultSolver;
-  const builtin =
-    solver === defaultSolver
-      ? phase.constructor === SweepAndPrune
-        ? "builtin/sweep-and-prune"
-        : phase.constructor === AllPairs
-          ? "builtin/all-pairs"
-          : undefined
-      : undefined;
+  const description = solver === defaultSolver ? describeBroadPhase(phase) : undefined;
+  const builtin = description ? "builtin/" + description.kind : undefined;
   const name = algorithms.state?.name ?? builtin;
   if (algorithms.state && (!name || name.startsWith("builtin/")))
     throw new Error("Invalid custom algorithms state name");
@@ -106,10 +106,14 @@ export function rigidContext<B extends ComponentStorage, C extends ColliderStore
   const algorithmState = name
     ? {
         name,
-        capture: () => (algorithms.state ? algorithms.state.capture() : null),
+        capture: () => (algorithms.state ? algorithms.state.capture() : description!.options),
         restore: (value: StateValue) => {
           if (algorithms.state) algorithms.state.restore(value);
-          else if (value !== null) throw new Error("Unexpected built-in algorithm state");
+          else {
+            const normalized = describeBroadPhase(createBroadPhase(description!.kind, value));
+            if (JSON.stringify(normalized) !== JSON.stringify(description))
+              throw new Error("Broad phase parameters do not match archive");
+          }
         },
       }
     : undefined;

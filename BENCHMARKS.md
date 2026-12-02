@@ -24,3 +24,7 @@
 ## 约化坐标关节链
 
 2026-12-03 在同一台 M4 Pro 上，256 连杆正动力学 P50 为 0.233 ms，P95 为 0.309 ms，逆动力学 P50 为 0.115 ms。计时包含状态校验、坐标变换及空间递推，复用输出缓冲。16、64、256 连杆的环境与全部 40 次测量见[原始采样](benchmarks/articulation/baseline.json)。
+
+## 宽相候选生成
+
+10,000 个 AABB，90% 静态，同一布局重复检测，每种策略产生 11200 对重叠候选。SweepAndPrune 的 P50 为 11.937 ms，DynamicAabbTree 的 P50 为 46.841 ms，SpatialHash 的 P50 为 10.259 ms，UniformGrid 的 P50 为 6.894 ms，BvhBroadPhase 的 P50 为 16.349 ms，StaticDynamicPartition 的 P50 为 1.644 ms。原始数据包含每次测量和设备信息。[宽相采样](benchmarks/collision/broad-phase-baseline.json)

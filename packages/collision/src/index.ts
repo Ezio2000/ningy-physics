@@ -8,3 +8,8 @@ export { ConvexQuery, type ConvexWitness, type ConvexQueryOptions } from "./narr
 export { castConvex, type ConvexCastHit } from "./ccd/convex-cast.js";
 export { portalIntersection, type PortalResult } from "./narrowphase/mpr.js";
 export { PointSupport, planeWitness, type PlaneSurface } from "./narrowphase/convex-contact.js";
+export * from "./broadphase/dynamic-tree.js";
+export * from "./broadphase/bvh.js";
+export * from "./broadphase/grid.js";
+export * from "./broadphase/pair-cache.js";
+export * from "./broadphase/registry.js";
