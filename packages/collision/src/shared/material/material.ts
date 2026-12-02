@@ -30,8 +30,9 @@ export const materialSchema = defineSchema("material", {
     default: 1000,
     min: 0,
     recommended: [10, 20000],
-    unit: "kg/m^3",
-    description: "Mass per volume used to derive body mass properties.",
+    unit: "kg/m^3 (3D), kg/m^2 (2D)",
+    description:
+      "Mass per unit volume (3D) or per unit area (2D) used to derive body mass properties.",
     scopes: ["world", "object"],
     update: "immediate",
   }),
