@@ -4,6 +4,8 @@ import {
   RigidTrajectory,
   type MotionIntegrator,
 } from "@ningy/physics-dynamics";
+import { WorldEvents, type WorldEventStream } from "./events.js";
+import { SimulationPipeline, StageTimer, type StageSystem, type Stage } from "./pipeline.js";
 import { checkVector } from "@ningy/physics-math";
 import {
   ComputeDispatch,
@@ -22,7 +24,6 @@ import { IslandGraph, type IslandMotion } from "./islands.js";
 import { sampleContactArms, type ContactPose } from "@ningy/physics-constraints";
 import {
   copyStateValue,
-  hasOwnKey,
   nonnegative,
   HandleTable,
   stateRecord,
@@ -76,7 +77,7 @@ export interface DistanceJointOptions extends DistanceParameters {
   readonly bodyA: BodyId;
   readonly bodyB: BodyId;
 }
-export type Stage = "before-step" | "before-substep" | "after-substep" | "after-step";
+export type { Stage } from "./pipeline.js";
 export interface AdvanceResult {
   readonly steps: number;
   readonly alpha: number;
@@ -164,12 +165,46 @@ export abstract class PhysicsWorld<
   protected abstract readonly rowSolver: RigidRowSolver;
   protected abstract readonly bodies: RigidStore<V, State, Inertia, Spin>;
   protected abstract readonly colliders: QueryColliders<V>;
-  private readonly stages: Record<Stage, readonly ((dt: number) => void)[]> = {
-    "before-step": [],
-    "before-substep": [],
-    "after-substep": [],
-    "after-step": [],
-  };
+  private readonly schedule = new SimulationPipeline();
+  private timer: StageTimer | undefined;
+  private eventQueue: WorldEvents | undefined;
+  get events(): WorldEventStream {
+    return (this.eventQueue ??= new WorldEvents());
+  }
+  startProfiling(clock: () => number): StageTimer {
+    this.requireIdle();
+    return (this.timer = new StageTimer(clock));
+  }
+  stopProfiling(): void {
+    this.requireIdle();
+    this.timer = undefined;
+  }
+  get stepTimings() {
+    return this.timer?.latest;
+  }
+  stageSequence(): readonly string[] {
+    return this.schedule.sequence();
+  }
+  registerStage(system: StageSystem): () => void {
+    return this.addExtension({
+      name: system.name,
+      stage: system.stage,
+      ...(system.before ? { before: system.before } : {}),
+      ...(system.after ? { after: system.after } : {}),
+      step: (dt) => system.step(dt),
+      kind: "stage",
+      capture: () => null,
+      restore: (s) => {
+        if (s !== null) throw new Error("Unexpected stateless stage state");
+      },
+    });
+  }
+  getJointIds(): JointId[] {
+    return [...this.joints.slotsInUse(), ...this.frames.slotsInUse()].map((key) =>
+      this.jointHandles.at(key)!,
+    );
+  }
+  private readonly eventBody = (key: number) => this.entities.entityAt(key) as BodyId;
   private phase: "idle" | "commands" | "stepping" | "worker" | "faulted" = "idle";
   private accumulator = 0;
   private elapsed = 0;
@@ -351,6 +386,7 @@ export abstract class PhysicsWorld<
     for (const e of this.extensions.values())
       if (e.bodies?.includes(body)) this.disconnect.get(e.name)!();
     this.wakeAffected(key);
+    this.eventQueue?.forgetBody(body);
     this.contacts.forget(key);
     this.trajectory.forget(key);
     this.motionQualities.remove(key);
@@ -649,7 +685,7 @@ export abstract class PhysicsWorld<
     for (const body of extension.bodies ?? []) this.entities.require(body);
     for (const name of extension.dependencies ?? [])
       if (!this.extensions.has(name)) throw new Error("Missing extension dependency " + name);
-    const off = this.subscribeStage(extension.stage, (dt) => extension.step(dt));
+    const off = this.schedule.register(extension);
     this.extensions.set(extension.name, extension);
     const dispose = () => {
       this.requireStructural();
@@ -665,7 +701,7 @@ export abstract class PhysicsWorld<
     return dispose;
   }
   on(stage: Stage, listener: (dt: number) => void): () => void {
-    const off = this.subscribeStage(stage, listener);
+    const off = this.schedule.listen(stage, listener);
     this.opaqueStages++;
     let live = true;
     return () => {
@@ -674,14 +710,6 @@ export abstract class PhysicsWorld<
         this.opaqueStages--;
         off();
       }
-    };
-  }
-  private subscribeStage(stage: Stage, listener: (dt: number) => void): () => void {
-    if (!hasOwnKey(this.stages, stage)) throw new RangeError("Unknown simulation stage");
-    const registration = (dt: number) => listener(dt);
-    this.stages[stage] = [...this.stages[stage], registration];
-    return () => {
-      this.stages[stage] = this.stages[stage].filter((f) => f !== registration);
     };
   }
   raycast(
@@ -754,6 +782,7 @@ export abstract class PhysicsWorld<
       version: 8,
       motionQualities: this.motionQualities.capture(),
       predictions: this.predictionCount,
+      ...(this.eventQueue ? { events: this.eventQueue.capture() } : {}),
       trajectory: this.trajectory.capture(),
       dimension: this.dimension,
       ecs: this.entities.snapshot(),
@@ -779,6 +808,8 @@ export abstract class PhysicsWorld<
         name: e.name,
         kind: e.kind ?? e.name,
         stage: e.stage,
+        ...(e.before?.length ? { before: [...e.before] } : {}),
+        ...(e.after?.length ? { after: [...e.after] } : {}),
         state: copyStateValue(e.capture()),
       })),
     };
@@ -803,6 +834,10 @@ export abstract class PhysicsWorld<
     const check = (key: number) => {
       this.entities.entityAt(key);
     };
+    if (saved.events !== undefined) {
+      this.eventQueue = new WorldEvents();
+      this.eventQueue.restore(saved.events);
+    }
     this.motionQualities.restore(saved.motionQualities, check);
     this.predictionCount = s.predictions;
     this.contacts.loadState(s.contacts, check);
@@ -831,7 +866,9 @@ export abstract class PhysicsWorld<
       if (
         dest.name !== entry.name ||
         (dest.kind ?? dest.name) !== entry.kind ||
-        dest.stage !== entry.stage
+        dest.stage !== entry.stage ||
+        JSON.stringify(dest.before ?? []) !== JSON.stringify(entry.before ?? []) ||
+        JSON.stringify(dest.after ?? []) !== JSON.stringify(entry.after ?? [])
       )
         throw new Error("Snapshot extension order differs");
       dest.restore(entry.state);
@@ -841,6 +878,9 @@ export abstract class PhysicsWorld<
   /** Execute one configured tick, independent of wall time. */
   step(): void {
     this.requireIdle();
+    this.schedule.validate();
+    this.timer?.begin();
+    this.timer?.enter("configuration");
     const settings = this.configuration.beginStep();
     let backend: PositionBackend;
     try {
@@ -866,12 +906,16 @@ export abstract class PhysicsWorld<
       this.phase = "faulted";
       throw e;
     } finally {
+      this.timer?.finish();
       this.configuration.endStep();
     }
   }
   /** The fixed-step pipeline is shared with step(). Only independent motion and distance rows cross worker barriers. */
   async stepAsync(pool: WorkerPool, schedule: ConstraintSchedule = "islands"): Promise<void> {
     this.requireIdle();
+    this.schedule.validate();
+    this.timer?.begin();
+    this.timer?.enter("configuration");
     const settings = this.configuration.beginStep();
     try {
       this.trajectory.check(settings.integrator);
@@ -904,6 +948,7 @@ export abstract class PhysicsWorld<
       this.phase = "faulted";
       throw e;
     } finally {
+      this.timer?.finish();
       this.configuration.endStep();
     }
   }
@@ -934,7 +979,11 @@ export abstract class PhysicsWorld<
     };
     try {
       this.tickSettings = settings;
+      this.phase = "stepping";
+      this.dispatch("configuration", settings.timeStep);
+      this.eventQueue?.begin(this.ticks + 1);
       this.phase = "commands";
+      this.dispatch("commands", settings.timeStep);
       this.entities.flush();
       this.phase = "stepping";
       this.impactCount = 0;
@@ -958,6 +1007,8 @@ export abstract class PhysicsWorld<
       this.dispatch("before-step", settings.timeStep);
       for (let i = 0; i < slices; i++) {
         this.dispatch("before-substep", dt);
+        this.dispatch("force-evaluation", dt);
+        this.dispatch("velocity-integration", dt);
         if (
           this.trajectory.begin(
             settings.integrator,
@@ -970,10 +1021,13 @@ export abstract class PhysicsWorld<
         )
           this.bodies.integrateAngularVelocities(dt);
         else this.bodies.integrateVelocities(dt, settings.gravity);
+        this.dispatch("motion", dt);
         if (ccd) yield* this.continuousMotion(dt, solverSettings);
         else yield { kind: "motion", dt };
         this.trajectory.finish(this.bodies.data.fields, this.bodies.index, dt);
+        this.dispatch("bounds", dt);
         this.sync();
+        this.dispatch("collision", dt);
         if (i % temporal === 0 || (i + 1) % temporal === 0) {
           if (!settings.contactPersistence) this.contacts.invalidate();
           this.contacts.begin();
@@ -984,8 +1038,11 @@ export abstract class PhysicsWorld<
           this.contacts.refresh(this.bodies.data.fields, settings.contactBreakingThreshold);
           this.measurements.anchorUpdates++;
         }
+        this.dispatch("islands", dt);
         this.rebuildIslands();
         this.islands.synchronizeWake(this.bodies.index, this.bodies.data.fields);
+        this.dispatch("constraints", dt);
+        const trackedJoints = this.eventQueue ? this.getJointIds() : undefined;
         const jointCount = this.jointCount;
         if (this.joints.size) yield { kind: "distance", dt, iterations: settings.jointIterations };
         if (this.frames.size)
@@ -1003,6 +1060,7 @@ export abstract class PhysicsWorld<
         this.previousDt = dt;
         if (this.jointCount !== jointCount) this.rebuildIslands();
         this.dispatch("after-substep", dt);
+        this.dispatch("sleep", dt);
         if (!this.forceFields.timeDependent)
           this.islands.evaluate(
             this.joints,
@@ -1013,11 +1071,22 @@ export abstract class PhysicsWorld<
             dt,
             this.frames,
           );
+        if (this.eventQueue)
+          this.eventQueue.update(
+            i,
+            this.contacts,
+            this.eventBody,
+            this.getBodyIds().filter((id) => this.isBodySleeping(id)),
+            trackedJoints?.filter((id) => !this.jointHandles.has(id)) ?? [],
+          );
       }
+      this.dispatch("synchronization", settings.timeStep);
       this.bodies.clearForces();
       this.elapsed += settings.timeStep;
       this.ticks++;
       this.dispatch("after-step", settings.timeStep);
+      this.dispatch("events", settings.timeStep);
+      this.eventQueue?.dispatch();
       this.phase = "idle";
       for (const e of this.retirements) this.retireExtension(e);
       this.retirements.clear();
@@ -1153,7 +1222,8 @@ export abstract class PhysicsWorld<
     return this.bodies.row(this.entities.require(body));
   }
   private dispatch(stage: Stage, dt: number): void {
-    for (const listener of this.stages[stage]) listener(dt);
+    this.timer?.enter(stage);
+    this.schedule.run(stage, dt);
   }
   protected requireWritable(): void {
     if (this.phase === "worker" || this.phase === "faulted")

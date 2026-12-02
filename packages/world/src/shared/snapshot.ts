@@ -24,12 +24,16 @@ export interface StateParticipant {
 }
 export interface SavedExtension {
   readonly name: string;
+  readonly before?: readonly string[];
+  readonly after?: readonly string[];
   readonly kind: string;
   readonly stage: string;
   readonly state: StateValue;
 }
 export interface PhysicsExtension extends StateParticipant {
   /** Destroying a required body disconnects the extension and its dependent stages. */
+  readonly before?: readonly string[];
+  readonly after?: readonly string[];
   readonly bodies?: readonly BodyId[];
   readonly dependencies?: readonly string[];
   onDetach?(): void;
@@ -66,6 +70,7 @@ export interface RigidWorldSnapshot {
   readonly version: 8;
   readonly motionQualities: StateValue;
   readonly predictions: number;
+  readonly events?: StateValue;
   readonly trajectory: StateValue;
   readonly dimension: 2 | 3;
   readonly ecs: WorldSnapshot;
@@ -166,7 +171,19 @@ export function decodeRuntime(s: Record<string, unknown>) {
       const e = stateRecord(entry);
       if (typeof e.name !== "string" || typeof e.kind !== "string" || typeof e.stage !== "string")
         throw new TypeError("Invalid extension state");
-      return { name: e.name, kind: e.kind, stage: e.stage, state: copyStateValue(e.state) };
+      const refs = (x: unknown) =>
+        stateArray(x).map((name) => {
+          if (typeof name !== "string" || !name) throw new TypeError("Invalid stage dependency");
+          return name;
+        });
+      return {
+        name: e.name,
+        kind: e.kind,
+        stage: e.stage,
+        ...(e.before ? { before: refs(e.before) } : {}),
+        ...(e.after ? { after: refs(e.after) } : {}),
+        state: copyStateValue(e.state),
+      };
     }),
   };
 }

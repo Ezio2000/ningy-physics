@@ -39,6 +39,9 @@ export class DistanceConstraints<Kind extends string = "distance-constraint"> {
   get size(): number {
     return this.data.size;
   }
+  slotsInUse(): number[] {
+    return this.rows.keys();
+  }
   at(slot: number): Handle<Kind> | undefined {
     return this.handles.at(slot);
   }

@@ -27,3 +27,7 @@
 `ccdMode: "sweep"` 启用线性连续碰撞。`maxToiEvents`、`toiEvents` 和 `ccdClampedTime` 分别对应求解预算、已处理事件和截断的运动时间。
 
 `createWorld3D(options, {broadPhase, solveContacts})` 接受该世界专属的宽相与接触求解策略。默认组合是 SweepAndPrune 与 PGS。额外力可在 before-step 加入；在子步回调内加入的力作用于清除前剩余的积分次数。
+
+具名阶段系统通过 `world.registerStage({ name, stage, before, after, step })` 接入。依赖图在推进前检查，跨越模拟屏障的反向依赖和循环都会报错。带内部状态的系统使用 addExtension 的 capture/restore 契约。
+
+读取 world.events 会启用事件跟踪。每个子步检查碰撞、触发器、休眠与关节破断，每步结束批量分发。listen 订阅有事件的批次，drain 取出最近一个物理步的批次。事件中的代际身份能够区分同一索引上先后存在的刚体。startProfiling 接收由调用方提供的单调时钟，返回各阶段与整步的实测耗时。

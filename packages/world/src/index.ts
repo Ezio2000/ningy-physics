@@ -11,3 +11,6 @@ export type {
   SavedExtension,
 } from "./shared/snapshot.js";
 export * from "./shared/scene-queries.js";
+
+export * from "./shared/pipeline.js";
+export * from "./shared/events.js";
