@@ -1,3 +1,4 @@
+import { rigidContext, type WorldRestoration } from "../shared/snapshot.js";
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
 import type { Vector3, Symmetric3 } from "@ningy/physics-math";
 import type { Shape3D } from "@ningy/physics-geometry";
@@ -25,13 +26,34 @@ export class PhysicsWorld3D extends PhysicsWorld<
   Symmetric3,
   Vector3
 > {
-  protected readonly bodies = this.entities.register(Bodies3D);
+  protected readonly bodies: Bodies3D;
   protected readonly colliders: Colliders3D;
   private readonly contactSolver: WorldContactSolver<Bodies3D>;
-  constructor(options: WorldOptions<Vector3> = {}, algorithms: WorldAlgorithms<Bodies3D> = {}) {
-    super([0, -9.81, 0], options);
-    this.colliders = this.entities.register(Colliders3D, algorithms.broadPhase);
-    this.contactSolver = algorithms.solveContacts ?? solveContacts3D;
+  constructor(
+    options: WorldOptions<Vector3> = {},
+    algorithms: WorldAlgorithms<Bodies3D> = {},
+    restore?: WorldRestoration<PhysicsWorld3D>,
+  ) {
+    const context = rigidContext(
+      3,
+      Bodies3D,
+      Colliders3D,
+      algorithms,
+      solveContacts3D,
+      restore?.snapshot,
+    );
+    super([0, -9.81, 0], options, context.ecs, 3, context.algorithmState);
+    this.bodies = context.bodies;
+    this.colliders = context.colliders;
+    this.contactSolver = context.solver;
+    if (context.raw) this.restoreRuntime(context.raw, () => restore?.extensions?.(this));
+  }
+  static fromSnapshot(
+    snapshot: unknown,
+    algorithms: WorldAlgorithms<Bodies3D> = {},
+    extensions?: (world: PhysicsWorld3D) => void,
+  ): PhysicsWorld3D {
+    return new PhysicsWorld3D({}, algorithms, extensions ? { snapshot, extensions } : { snapshot });
   }
   private readonly wakeContactBody = (key: number) => this.wakeKey(key);
   /** Exchange impulses with a dense batch of point-mass particles carrying collision radii. */

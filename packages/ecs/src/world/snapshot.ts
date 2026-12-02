@@ -22,12 +22,12 @@ export interface WorldSnapshot {
 export interface StoreCodec<S extends ComponentStorage> {
   readonly kind: string;
   save(store: S): StateValue;
-  load(store: S, state: StateValue): void;
+  load(store: S, state: StateValue, validate: (key: number) => void): void;
 }
 export interface StatefulStorage extends ComponentStorage {
   readonly stateKind: string;
   captureState(): StateValue;
-  loadState(input: StateValue): void;
+  loadState(input: StateValue, validate?: (key: number) => void): void;
 }
 export function decodeIdentity(input: unknown): EntitySnapshot {
   const data = stateRecord(input),

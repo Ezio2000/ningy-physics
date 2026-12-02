@@ -39,6 +39,9 @@
     },
     {
       "path": "../diagnostics/tsconfig.build.json"
+    },
+    {
+      "path": "../serialization/tsconfig.build.json"
     }
   ]
 }

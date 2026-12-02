@@ -31,6 +31,13 @@ export class RingBuffer<T> {
     this.count--;
     return value;
   }
+  popBack(): T {
+    if (!this.count) throw new RangeError("Ring buffer empty");
+    const slot = (this.start + --this.count) % this.capacity,
+      value = this.buffer[slot]!;
+    this.buffer[slot] = undefined;
+    return value;
+  }
   clear(): void {
     this.buffer.fill(undefined);
     this.count = 0;

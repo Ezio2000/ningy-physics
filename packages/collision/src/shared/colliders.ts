@@ -1,7 +1,15 @@
 import { OrientedBox } from "@ningy/physics-geometry";
 import { BoxManifold } from "../box/manifold.js";
 import { SweepAndPrune, type BroadPhase } from "../broadphase/strategies.js";
-import { SparseIndex, integer, positive } from "@ningy/physics-core";
+import {
+  SparseIndex,
+  integer,
+  positive,
+  copyStateValue,
+  stateRecord,
+  stateArray,
+  type StateValue,
+} from "@ningy/physics-core";
 import { numberParameter } from "@ningy/physics-config";
 import { Float64Columns } from "@ningy/physics-memory";
 
@@ -103,6 +111,102 @@ export abstract class ColliderStore {
   private readonly planes: number[] = [];
   private isDirty = true;
   private readonly scratch = createContactGeometry();
+  abstract readonly stateKind: string;
+  captureState(): StateValue {
+    return {
+      keys: this.index.keys(),
+      columns: this.data.captureState(),
+      boxes: this.boxes.map((box) =>
+        box
+          ? { half: Array.from(box.half.subarray(0, box.dimension)), axes: Array.from(box.axes) }
+          : null,
+      ),
+      dirty: this.isDirty,
+      finite: this.isDirty ? [] : [...this.finite],
+      planes: this.isDirty ? [] : [...this.planes],
+      candidates: this.candidateCount,
+    };
+  }
+  loadState(input: StateValue, validate?: (key: number) => void): void {
+    if (this.index.size) throw new Error("Expected an empty collider store");
+    const saved = stateRecord(input);
+    this.data.loadState(copyStateValue(saved.columns));
+    const n = this.data.size;
+    this.index.restoreKeys(saved.keys, n, validate);
+    const boxes = stateArray(saved.boxes);
+    if (
+      boxes.length !== n ||
+      typeof saved.dirty !== "boolean" ||
+      typeof saved.candidates !== "number"
+    )
+      throw new RangeError("Invalid proxy archive");
+    this.candidateCount = integer(saved.candidates, 0, Number.MAX_SAFE_INTEGER, "candidates");
+    this.isDirty = saved.dirty;
+    const seen = new Set<number>();
+    for (const [array, raw, plane] of [
+      [this.finite, saved.finite, false],
+      [this.planes, saved.planes, true],
+    ] as const)
+      for (const key of stateArray(raw)) {
+        if (
+          typeof key !== "number" ||
+          !Number.isInteger(key) ||
+          key < 0 ||
+          key >= n ||
+          seen.has(key) ||
+          (this.data.fields.radius[key] === 0) !== plane
+        )
+          throw new RangeError("Invalid broad-phase partition");
+        seen.add(key);
+        array.push(key);
+      }
+    if (!this.isDirty && seen.size !== n) throw new RangeError("Incomplete broad-phase partition");
+    const f = this.data.fields;
+    for (let i = 0; i < n; i++) {
+      const r = f.radius[i]!;
+      if (
+        r < 0 ||
+        f.friction[i]! < 0 ||
+        f.restitution[i]! < 0 ||
+        f.restitution[i]! > 1 ||
+        (f.sensor[i] !== 0 && f.sensor[i] !== 1)
+      )
+        throw new RangeError("Invalid collider material or radius");
+      integer(f.layer[i]!, 0, 0xffffffff, "saved layer");
+      integer(f.mask[i]!, 0, 0xffffffff, "saved mask");
+      if (!r && Math.abs(Math.hypot(f.nx[i]!, f.ny[i]!, f.nz[i]!) - 1) > 1e-9)
+        throw new RangeError("Invalid plane normal");
+      if (boxes[i] === null) {
+        this.boxes.push(undefined);
+        continue;
+      }
+      const box = stateRecord(boxes[i]),
+        h = stateArray(box.half),
+        axes = stateArray(box.axes);
+      if (
+        h.length !== (this.stateKind === "colliders-2d/1" ? 2 : 3) ||
+        axes.length !== 9 ||
+        axes.some((v) => typeof v !== "number" || !Number.isFinite(v))
+      )
+        throw new RangeError("Invalid box archive");
+      const frame = new OrientedBox(
+        h as readonly [number, number] | readonly [number, number, number],
+      );
+      frame.axes.set(axes as number[]);
+      if (Math.abs(Math.hypot(...frame.half) - r) > 1e-9 * r)
+        throw new RangeError("Invalid box radius");
+      for (let j = 0; j < 3; j++)
+        for (let k = 0; k <= j; k++)
+          if (
+            Math.abs(
+              frame.dotAxis(j, frame.axes[3 * k]!, frame.axes[3 * k + 1]!, frame.axes[3 * k + 2]!) -
+                Number(j === k),
+            ) > 1e-9
+          )
+            throw new RangeError("Invalid box axes");
+      this.boxes.push(frame);
+    }
+  }
   candidateCount = 0;
   constructor(private readonly broadPhase: BroadPhase = new SweepAndPrune()) {}
 

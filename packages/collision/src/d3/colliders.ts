@@ -15,6 +15,7 @@ import {
 } from "../shared/colliders.js";
 
 export class Colliders3D extends ColliderStore {
+  readonly stateKind = "colliders-3d/1";
   add(
     key: number,
     shape: Shape3D,

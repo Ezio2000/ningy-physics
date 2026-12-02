@@ -1,3 +1,4 @@
+import { copyStateValue, stateRecord, stateArray, type StateValue } from "@ningy/physics-core";
 import {
   checkVector,
   unitQuaternion,
@@ -63,6 +64,90 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
     this.principal[row] = this.principal[this.size - 1];
     this.principal.pop();
     super.remove(key);
+  }
+  readonly stateKind = "rigid-3d/1";
+  override captureState(): StateValue {
+    return {
+      body: super.captureState(),
+      principal: this.principal.map((frame) =>
+        frame ? { axes: [...frame.axes], moments: [...frame.moments] } : null,
+      ),
+    };
+  }
+  override loadState(input: StateValue, validate?: (key: number) => void): void {
+    const saved = stateRecord(input);
+    super.loadState(copyStateValue(saved.body), validate);
+    const frames = stateArray(saved.principal);
+    if (frames.length !== this.size) throw new RangeError("Inertia frame count mismatch");
+    const f = this.data.fields;
+    for (let i = 0; i < frames.length; i++) {
+      if (Math.abs(Math.hypot(f.qx[i]!, f.qy[i]!, f.qz[i]!, f.qw[i]!) - 1) > 1e-10)
+        throw new RangeError("Saved orientation is not unit length");
+      const frame = frames[i];
+      if (
+        f.motion[i] !== DYNAMIC &&
+        (frame !== null || tensorFields.some((field) => f[field][i] !== 0))
+      )
+        throw new RangeError("Non-dynamic body has responsive inertia");
+      if (frame === null) {
+        this.principal.push(undefined);
+        if (
+          f.motion[i] === DYNAMIC &&
+          (!(f.inertiaXX[i]! > 0) ||
+            Math.abs(f.inertiaXX[i]! * f.inverseXX[i]! - 1) > 1e-9 ||
+            f.inverseXX[i] !== f.inverseYY[i] ||
+            f.inverseYY[i] !== f.inverseZZ[i] ||
+            f.inertiaXX[i] !== f.inertiaYY[i] ||
+            f.inertiaYY[i] !== f.inertiaZZ[i] ||
+            f.inertiaXY[i] !== 0 ||
+            f.inertiaXZ[i] !== 0 ||
+            f.inertiaYZ[i] !== 0 ||
+            f.inverseXY[i] !== 0 ||
+            f.inverseXZ[i] !== 0 ||
+            f.inverseYZ[i] !== 0)
+        )
+          throw new RangeError("Invalid isotropic inertia");
+        continue;
+      }
+      const data = stateRecord(frame),
+        axes = stateArray(data.axes),
+        moments = stateArray(data.moments);
+      if (
+        axes.length !== 9 ||
+        axes.some((v) => typeof v !== "number" || !Number.isFinite(v)) ||
+        moments.length !== 3 ||
+        moments.some(
+          (v) =>
+            typeof v !== "number" || !(v > 0) || !Number.isFinite(v) || !Number.isFinite(1 / v),
+        )
+      )
+        throw new RangeError("Invalid saved principal frame");
+      const basis = axes as PrincipalInertia["axes"],
+        m = moments as Vector3;
+      for (let col = 0; col < 3; col++)
+        for (let k = 0; k <= col; k++) {
+          let dot = 0;
+          for (let r = 0; r < 3; r++) dot += basis[col + 3 * r]! * basis[k + 3 * r]!;
+          if (Math.abs(dot - Number(col === k)) > 1e-9)
+            throw new RangeError("Invalid principal axes");
+        }
+      if (m[2] > m[0] + m[1] + m[2] * 1e-13 || m[0] > m[1] || m[1] > m[2])
+        throw new RangeError("Invalid principal moments");
+      const restored: PrincipalInertia = {
+        axes: basis,
+        moments: m,
+        inverse: [1 / m[0], 1 / m[1], 1 / m[2]],
+      };
+      const stored = tensorFields.map((field) => f[field][i]!);
+      updateWorldInertia(f, i, restored, this.axisScratch);
+      tensorFields.forEach((field, n) => {
+        const scale = field.startsWith("inverse") ? restored.inverse[0] : m[2];
+        if (Math.abs(stored[n]! - f[field][i]!) > 1e-9 * scale)
+          throw new RangeError("Saved world inertia disagrees with principal axes");
+        f[field][i] = stored[n]!;
+      });
+      this.principal.push(restored);
+    }
   }
   constructor(capacity = 16) {
     super(columns, capacity);

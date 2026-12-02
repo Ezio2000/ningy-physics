@@ -21,14 +21,16 @@ function rotate(
   oy: Float64Array,
   oz: Float64Array,
   i: number,
+  j = i,
+  k = i,
 ): void {
   if (p.angle) {
     const angle = inverse ? -p.angle[body]! : p.angle[body]!,
       s = Math.sin(angle),
       c = Math.cos(angle);
     ox[i] = c * x - s * y;
-    oy[i] = s * x + c * y;
-    oz[i] = 0;
+    oy[j] = s * x + c * y;
+    oz[k] = 0;
     return;
   }
   if (p.qw) {
@@ -41,13 +43,13 @@ function rotate(
       ty = 2 * (c * x - a * z),
       tz = 2 * (a * y - b * x);
     ox[i] = x + w * tx + b * tz - c * ty;
-    oy[i] = y + w * ty + c * tx - a * tz;
-    oz[i] = z + w * tz + a * ty - b * tx;
+    oy[j] = y + w * ty + c * tx - a * tz;
+    oz[k] = z + w * tz + a * ty - b * tx;
     return;
   }
   ox[i] = x;
-  oy[i] = y;
-  oz[i] = z;
+  oy[j] = y;
+  oz[k] = z;
 }
 export function saveLocalAnchors(
   c: ContactFields,
@@ -81,4 +83,17 @@ export function witnessSeparation(
     (p.y[b]! - p.y[a]! + (c.rby[i]! - c.ray[i]!)) * c.ny[i]! +
     ((p.z ? p.z[b]! - p.z[a]! : 0) + (c.rbz[i]! - c.raz[i]!)) * c.nz[i]!
   );
+}
+
+/** Sample current arms without changing solver state. */
+export function sampleContactArms(
+  c: ContactFields,
+  i: number,
+  p: ContactPose,
+  a: number,
+  b: number,
+  out: Float64Array,
+): void {
+  rotate(p, a, c.lax[i]!, c.lay[i]!, c.laz[i]!, false, out, out, out, 0, 1, 2);
+  rotate(p, b, c.lbx[i]!, c.lby[i]!, c.lbz[i]!, false, out, out, out, 3, 4, 5);
 }

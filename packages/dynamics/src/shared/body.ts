@@ -1,4 +1,11 @@
-import { hasOwnKey, SparseIndex, positive } from "@ningy/physics-core";
+import {
+  hasOwnKey,
+  SparseIndex,
+  positive,
+  stateRecord,
+  copyStateValue,
+  type StateValue,
+} from "@ningy/physics-core";
 import { numberParameter } from "@ningy/physics-config";
 import { Float64Columns } from "@ningy/physics-memory";
 
@@ -42,6 +49,29 @@ export abstract class BodyStore<Field extends string> {
   readonly data: Float64Columns<Common | Field>;
   protected constructor(fields: readonly Field[], capacity = 16) {
     this.data = new Float64Columns([...shared, ...fields], capacity);
+  }
+  captureState(): StateValue {
+    return { keys: this.index.keys(), columns: this.data.captureState() };
+  }
+  loadState(input: StateValue, validate?: (key: number) => void): void {
+    if (this.size) throw new Error("Expected an empty body store");
+    const s = stateRecord(input);
+    this.data.loadState(copyStateValue(s.columns));
+    this.index.restoreKeys(s.keys, this.size, validate);
+    const f = this.data.fields;
+    for (let i = 0; i < this.size; i++) {
+      const motion = f.motion[i]!,
+        sleep = f.sleeping[i]!;
+      if (
+        ![STATIC, KINEMATIC, DYNAMIC].includes(motion) ||
+        (motion === DYNAMIC ? !(f.invMass[i]! > 0) : f.invMass[i] !== 0) ||
+        (sleep !== 0 && sleep !== 1) ||
+        f.linearDamping[i]! < 0 ||
+        f.angularDamping[i]! < 0 ||
+        f.quietTime[i]! < 0
+      )
+        throw new RangeError("Invalid rigid-body state");
+    }
   }
   get size(): number {
     return this.data.size;

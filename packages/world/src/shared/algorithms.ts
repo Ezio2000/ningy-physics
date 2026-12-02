@@ -10,6 +10,7 @@ export type WorldContactSolver<Bodies> = (
 
 /** Per-world executable strategies. Both ordinary contacts and CCD impacts use the selected solver. */
 export interface WorldAlgorithms<Bodies> {
+  readonly state?: import("./snapshot.js").StateParticipant;
   readonly broadPhase?: BroadPhase;
   readonly solveContacts?: WorldContactSolver<Bodies>;
 }

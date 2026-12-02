@@ -53,6 +53,9 @@ importers:
       '@ningy/physics-particles':
         specifier: workspace:*
         version: link:packages/particles
+      '@ningy/physics-serialization':
+        specifier: workspace:*
+        version: link:packages/serialization
       '@ningy/physics-softbody':
         specifier: workspace:*
         version: link:packages/softbody
@@ -234,12 +237,27 @@ importers:
       '@ningy/physics-particles':
         specifier: workspace:*
         version: link:../particles
+      '@ningy/physics-serialization':
+        specifier: workspace:*
+        version: link:../serialization
       '@ningy/physics-softbody':
         specifier: workspace:*
         version: link:../softbody
       '@ningy/physics-solver':
         specifier: workspace:*
         version: link:../solver
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
+
+  packages/serialization:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
       '@ningy/physics-world':
         specifier: workspace:*
         version: link:../world

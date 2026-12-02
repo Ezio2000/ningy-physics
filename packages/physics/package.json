@@ -46,6 +46,10 @@
     "./rigidbody": {
       "types": "./dist/rigidbody/index.d.ts",
       "import": "./dist/rigidbody/index.js"
+    },
+    "./serialization": {
+      "types": "./dist/serialization/index.d.ts",
+      "import": "./dist/serialization/index.js"
     }
   },
   "scripts": {
@@ -63,6 +67,7 @@
     "@ningy/physics-particles": "workspace:*",
     "@ningy/physics-softbody": "workspace:*",
     "@ningy/physics-fluid": "workspace:*",
-    "@ningy/physics-diagnostics": "workspace:*"
+    "@ningy/physics-diagnostics": "workspace:*",
+    "@ningy/physics-serialization": "workspace:*"
   }
 }

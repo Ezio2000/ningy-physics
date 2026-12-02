@@ -1,5 +1,12 @@
 import { NormalBlock } from "./normal-block.js";
-import type { SparseIndex } from "@ningy/physics-core";
+import {
+  integer,
+  stateRecord,
+  stateArray,
+  copyStateValue,
+  type SparseIndex,
+  type StateValue,
+} from "@ningy/physics-core";
 import { Float64Columns } from "@ningy/physics-memory";
 import type { ContactGeometry } from "@ningy/physics-collision";
 import { saveLocalAnchors, witnessSeparation, type ContactPose } from "./anchors.js";
@@ -64,6 +71,64 @@ export class ContactBatch {
   private frame = 0;
   get size(): number {
     return this.data.size;
+  }
+  captureState(): StateValue {
+    const groups: StateValue[] = [];
+    for (const [a, partners] of this.pairs)
+      for (const [b, rows] of partners) groups.push([a, b, [...rows]]);
+    return { frame: this.frame, columns: this.data.captureState(), groups };
+  }
+  loadState(input: StateValue, validate: (key: number) => void): void {
+    if (this.size) throw new Error("Expected an empty contact cache");
+    const s = stateRecord(input);
+    if (typeof s.frame !== "number") throw new TypeError("Invalid contact epoch");
+    this.frame = integer(s.frame, 0, Number.MAX_SAFE_INTEGER, "contact epoch");
+    this.data.loadState(copyStateValue(s.columns));
+    const f = this.data.fields,
+      seen = new Set<number>();
+    for (const entry of stateArray(s.groups)) {
+      const group = stateArray(entry);
+      if (
+        group.length !== 3 ||
+        typeof group[0] !== "number" ||
+        typeof group[1] !== "number" ||
+        group[0] === group[1]
+      )
+        throw new TypeError("Invalid contact group");
+      const a = group[0],
+        b = group[1];
+      validate(a);
+      validate(b);
+      let partners = this.pairs.get(a);
+      if (!partners) {
+        partners = new Map();
+        this.pairs.set(a, partners);
+      }
+      if (partners.has(b)) throw new RangeError("Duplicate contact group");
+      const rows: number[] = [],
+        features = new Set<number>();
+      partners.set(b, rows);
+      for (const member of stateArray(group[2])) {
+        if (typeof member !== "number") throw new TypeError("Invalid contact row");
+        const i = integer(member, 0, this.size - 1, "contact row");
+        if (
+          seen.has(i) ||
+          features.has(f.feature[i]!) ||
+          f.keyA[i] !== a ||
+          f.keyB[i] !== b ||
+          f.stamp[i] !== this.frame ||
+          Math.abs(Math.hypot(f.nx[i]!, f.ny[i]!, f.nz[i]!) - 1) > 1e-9 ||
+          f.normalImpulse[i]! < 0
+        )
+          throw new RangeError("Inconsistent contact state");
+        seen.add(i);
+        features.add(f.feature[i]!);
+        rows.push(i);
+        this.memberships[i] = rows;
+      }
+      if (!rows.length) throw new RangeError("Empty saved contact group");
+    }
+    if (seen.size !== this.size) throw new RangeError("Incomplete saved contact cache");
   }
   begin(): void {
     this.frame++;

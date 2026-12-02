@@ -92,7 +92,7 @@ export class World {
           codec = {
             kind: s.stateKind,
             save: () => s.captureState!(),
-            load: (_, value) => s.loadState!(value),
+            load: (_, value, validate) => s.loadState!(value, validate),
           };
         }
         return { name: names.get(store) ?? null, store, codec };
@@ -130,7 +130,9 @@ export class World {
       const entry = s.stores[i]!;
       if (name !== entry.name || codec.kind !== entry.kind)
         throw new RangeError("Snapshot component schema differs");
-      codec.load(store, entry.state);
+      codec.load(store, entry.state, (key) => {
+        world.entityAt(key);
+      });
       for (let row = 0; row < store.index.size; row++) world.entityAt(store.index.keyAt(row));
     });
     world.resources.restore(s.resources);

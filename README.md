@@ -1,6 +1,6 @@
 # Ningy Physics
 
-Ningy Physics 是使用 TypeScript 实现的物理引擎。当前版本可以运行二维及三维刚体、连续碰撞、距离关节、三维粒子、绳索、布料和流体。16 个 ESM 引擎包使用自研 ECS 与数值内核，运行时第三方依赖为零。
+Ningy Physics 是使用 TypeScript 实现的物理引擎。当前版本可以运行二维及三维刚体、连续碰撞、距离关节、三维粒子、绳索、布料和流体。17 个 ESM 引擎包使用自研 ECS 与数值内核，运行时第三方依赖为零。
 
 ```sh
 pnpm install --frozen-lockfile

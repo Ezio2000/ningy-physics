@@ -1,3 +1,4 @@
+import { rigidContext, type WorldRestoration } from "../shared/snapshot.js";
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
 import type { Vector2 } from "@ningy/physics-math";
 import type { Shape2D } from "@ningy/physics-geometry";
@@ -19,13 +20,34 @@ export class PhysicsWorld2D extends PhysicsWorld<
   number,
   number
 > {
-  protected readonly bodies = this.entities.register(Bodies2D);
+  protected readonly bodies: Bodies2D;
   protected readonly colliders: Colliders2D;
   private readonly contactSolver: WorldContactSolver<Bodies2D>;
-  constructor(options: WorldOptions<Vector2> = {}, algorithms: WorldAlgorithms<Bodies2D> = {}) {
-    super([0, -9.81], options);
-    this.colliders = this.entities.register(Colliders2D, algorithms.broadPhase);
-    this.contactSolver = algorithms.solveContacts ?? solveContacts2D;
+  constructor(
+    options: WorldOptions<Vector2> = {},
+    algorithms: WorldAlgorithms<Bodies2D> = {},
+    restore?: WorldRestoration<PhysicsWorld2D>,
+  ) {
+    const context = rigidContext(
+      2,
+      Bodies2D,
+      Colliders2D,
+      algorithms,
+      solveContacts2D,
+      restore?.snapshot,
+    );
+    super([0, -9.81], options, context.ecs, 2, context.algorithmState);
+    this.bodies = context.bodies;
+    this.colliders = context.colliders;
+    this.contactSolver = context.solver;
+    if (context.raw) this.restoreRuntime(context.raw, () => restore?.extensions?.(this));
+  }
+  static fromSnapshot(
+    snapshot: unknown,
+    algorithms: WorldAlgorithms<Bodies2D> = {},
+    extensions?: (world: PhysicsWorld2D) => void,
+  ): PhysicsWorld2D {
+    return new PhysicsWorld2D({}, algorithms, extensions ? { snapshot, extensions } : { snapshot });
   }
   protected insert(key: number, o: BodyDefinition2D): void {
     if (o.shape?.kind === "half-space" && o.type !== "static")

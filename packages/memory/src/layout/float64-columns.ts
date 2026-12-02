@@ -1,4 +1,4 @@
-import { integer } from "@ningy/physics-core";
+import { integer, stateRecord, stateArray, type StateValue } from "@ningy/physics-core";
 
 /** Dense SoA. Views are valid until capacity grows. Structural edits may change row identity. */
 export class Float64Columns<Field extends string> {
@@ -53,6 +53,44 @@ export class Float64Columns<Field extends string> {
     this.rows = 0;
   }
 
+  /** Packed little-endian Float64 values, in field order, excluding unused capacity. */
+  captureState() {
+    const bytes = new Uint8Array(this.rows * this.names.length * 8),
+      view = new DataView(bytes.buffer);
+    let offset = 0;
+    for (const name of this.names)
+      for (let i = 0; i < this.rows; i++, offset += 8)
+        view.setFloat64(offset, this.storage[name][i]!, true);
+    return { fields: [...this.names], rows: this.rows, bytes };
+  }
+  loadState(
+    input: StateValue,
+    allow: (field: Field, value: number, row: number) => boolean = (_, v) => Number.isFinite(v),
+  ): void {
+    const s = stateRecord(input),
+      names = stateArray(s.fields);
+    if (names.length !== this.names.length || names.some((k, i) => k !== this.names[i]))
+      throw new RangeError("Column schema mismatch");
+    if (typeof s.rows !== "number" || !(s.bytes instanceof Uint8Array))
+      throw new TypeError("Invalid column state");
+    const count = integer(s.rows, 0, 0x7fffffff, "column rows"),
+      bytes = s.bytes;
+    if (bytes.byteLength !== count * this.names.length * 8)
+      throw new RangeError("Invalid column byte count");
+    const capacity = Math.max(1, count),
+      next = this.allocate(capacity),
+      view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let offset = 0;
+    for (const name of this.names)
+      for (let i = 0; i < count; i++, offset += 8) {
+        const value = view.getFloat64(offset, true);
+        if (!allow(name, value, i)) throw new RangeError("Invalid saved value for " + name);
+        next[name][i] = value;
+      }
+    this.storage = next;
+    this.rows = count;
+    this.reserved = capacity;
+  }
   private allocate(capacity: number): Record<Field, Float64Array> {
     const buffer = new ArrayBuffer(capacity * this.names.length * 8);
     // Create all named views with a stable property layout for the numerical kernels.

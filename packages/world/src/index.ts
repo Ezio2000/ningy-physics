@@ -3,3 +3,9 @@ export * from "./shared/algorithms.js";
 export * from "./shared/physics-world.js";
 export * from "./d2/physics-world.js";
 export * from "./d3/physics-world.js";
+export type {
+  RigidWorldSnapshot,
+  PhysicsExtension,
+  StateParticipant,
+  WorldRestoration,
+} from "./shared/snapshot.js";

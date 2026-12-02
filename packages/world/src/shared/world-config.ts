@@ -86,6 +86,17 @@ export class WorldConfiguration<V extends readonly number[]> {
     this.presets.register("mobile", { substeps: 1, velocityIterations: 4, positionIterations: 2 });
     this.update(options);
   }
+  decodeSettings(input: unknown): WorldSettings<V> {
+    if (
+      typeof input !== "object" ||
+      input === null ||
+      Object.keys(input).length !== Object.keys(this.schema).length
+    )
+      throw new TypeError("Incomplete resolved settings");
+    const layer = new Configuration(this.schema, "world");
+    layer.restore({ version: 1, scope: "world", overrides: input });
+    return layer.resolve();
+  }
   resolve(): WorldSettings<V> {
     return this.layers.solver.resolve();
   }

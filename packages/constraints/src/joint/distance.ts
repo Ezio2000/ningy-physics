@@ -1,4 +1,13 @@
-import { HandleTable, SparseIndex, positive, nonnegative, type Handle } from "@ningy/physics-core";
+import {
+  HandleTable,
+  SparseIndex,
+  positive,
+  nonnegative,
+  stateRecord,
+  copyStateValue,
+  type StateValue,
+  type Handle,
+} from "@ningy/physics-core";
 import { Float64Columns } from "@ningy/physics-memory";
 
 export interface DistanceParameters {
@@ -29,6 +38,42 @@ export class DistanceConstraints<Kind extends string = "distance-constraint"> {
   private readonly rows = new SparseIndex();
   get size(): number {
     return this.data.size;
+  }
+  at(slot: number): Handle<Kind> | undefined {
+    return this.handles.at(slot);
+  }
+  captureState(): StateValue {
+    return {
+      handles: copyStateValue(this.handles.snapshot()),
+      keys: this.rows.keys(),
+      columns: this.data.captureState(),
+    };
+  }
+  loadState(input: StateValue, validate: (key: number) => void): void {
+    if (this.size) throw new Error("Expected an empty constraint store");
+    const s = stateRecord(input);
+    this.handles.restore(s.handles);
+    this.data.loadState(
+      copyStateValue(s.columns),
+      (name, value) => Number.isFinite(value) || (name === "breakForce" && value === Infinity),
+    );
+    if (this.handles.size !== this.size) throw new RangeError("Joint count mismatch");
+    this.rows.restoreKeys(s.keys, this.size, (key) => {
+      if (!this.handles.at(key)) throw new RangeError("Invalid joint slot");
+    });
+    const f = this.data.fields;
+    for (let i = 0; i < this.size; i++) {
+      validate(f.keyA[i]!);
+      validate(f.keyB[i]!);
+      if (
+        f.keyA[i] === f.keyB[i] ||
+        f.length[i]! <= 0 ||
+        f.compliance[i]! < 0 ||
+        f.damping[i]! < 0 ||
+        f.breakForce[i]! <= 0
+      )
+        throw new RangeError("Invalid distance constraint");
+    }
   }
   create(a: number, b: number, restLength: number, options: DistanceParameters = {}): Handle<Kind> {
     if (a === b) throw new RangeError("A distance constraint needs distinct endpoints");

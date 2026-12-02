@@ -1,4 +1,4 @@
-import { finite, positive } from "@ningy/physics-core";
+import { finite, positive, type StateValue } from "@ningy/physics-core";
 import { checkVector, type Vector2 } from "@ningy/physics-math";
 import { BodyStore, DYNAMIC, STATIC, type BodyOptions } from "../shared/body.js";
 
@@ -28,6 +28,14 @@ const columns = [
   "torque",
 ] as const;
 export class Bodies2D extends BodyStore<(typeof columns)[number]> {
+  readonly stateKind = "rigid-2d/1";
+  override loadState(input: StateValue, validate?: (key: number) => void): void {
+    super.loadState(input, validate);
+    const f = this.data.fields;
+    for (let i = 0; i < this.size; i++)
+      if (f.motion[i] === DYNAMIC ? f.invInertia[i]! <= 0 : f.invInertia[i] !== 0)
+        throw new RangeError("Invalid planar inverse inertia");
+  }
   constructor(capacity = 16) {
     super(columns, capacity);
   }

@@ -10,6 +10,7 @@ import {
 } from "../shared/colliders.js";
 
 export class Colliders2D extends ColliderStore {
+  readonly stateKind = "colliders-2d/1";
   add(key: number, shape: Shape2D, angle = 0, options: ColliderOptions = {}): void {
     if (shape.kind === "box") {
       const box = new OrientedBox(shape.halfExtents);

@@ -46,6 +46,23 @@ export class SparseIndex {
     return row;
   }
 
+  keys(): number[] {
+    return Array.from(this.dense.subarray(0, this.count));
+  }
+  restoreKeys(input: unknown, expected: number, validate?: (key: number) => void): void {
+    if (!Array.isArray(input) || input.length !== expected)
+      throw new RangeError("Invalid sparse key count");
+    const next = new SparseIndex();
+    for (const key of input) {
+      if (typeof key !== "number") throw new TypeError("Invalid sparse key");
+      validate?.(key);
+      next.add(key);
+    }
+    this.sparse = next.sparse;
+    this.dense = next.dense;
+    this.count = next.count;
+    this.revision++;
+  }
   reorder(keys: readonly number[]): void {
     if (
       keys.length !== this.size ||

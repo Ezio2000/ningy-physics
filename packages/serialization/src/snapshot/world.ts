@@ -1,0 +1,63 @@
+import { stateRecord, copyStateValue, type StateValue } from "@ningy/physics-core";
+import { PhysicsWorld2D, PhysicsWorld3D, type RigidWorldSnapshot } from "@ningy/physics-world";
+import type { Configuration, Schema } from "@ningy/physics-config";
+import { encodeBinary, decodeBinary } from "../codec/binary.js";
+import { encodeJson, decodeJson } from "../codec/json.js";
+export type RigidWorld = PhysicsWorld2D | PhysicsWorld3D;
+export type Archive = Uint8Array | string;
+export class MigrationRegistry {
+  private readonly migrations = new Map<number, (data: StateValue) => StateValue>();
+  register(version: number, migrate: (value: StateValue) => StateValue): void {
+    if (!Number.isSafeInteger(version) || version < 0 || this.migrations.has(version))
+      throw new RangeError("Invalid or duplicate source version");
+    this.migrations.set(version, migrate);
+  }
+  upgrade(value: StateValue, target: number): StateValue {
+    let current = copyStateValue(value);
+    const format = stateRecord(current).format;
+    while (true) {
+      const version = stateRecord(current).version;
+      if (version === target) return current;
+      if (typeof version !== "number" || !Number.isSafeInteger(version) || version >= target)
+        throw new Error("Unsupported state schema version");
+      const migrate = this.migrations.get(version);
+      if (!migrate) throw new Error("Missing migration from version " + version);
+      current = migrate(current);
+      const after = stateRecord(current);
+      if (after.version !== version + 1 || after.format !== format)
+        throw new Error("Migration must retain format and advance one version");
+    }
+  }
+}
+export interface RestoreOptions {
+  readonly migrations?: MigrationRegistry;
+  readonly algorithms2D?: Parameters<typeof PhysicsWorld2D.fromSnapshot>[1];
+  readonly algorithms3D?: Parameters<typeof PhysicsWorld3D.fromSnapshot>[1];
+  readonly extensions2D?: (world: PhysicsWorld2D) => void;
+  readonly extensions3D?: (world: PhysicsWorld3D) => void;
+}
+export function saveWorld(world: RigidWorld, format: "json"): string;
+export function saveWorld(world: RigidWorld, format?: "binary"): Uint8Array;
+export function saveWorld(world: RigidWorld, format: "binary" | "json" = "binary"): Archive {
+  return format === "binary" ? encodeBinary(world.snapshot()) : encodeJson(world.snapshot());
+}
+export function openWorld(archive: Archive, options: RestoreOptions = {}): RigidWorld {
+  let data = typeof archive === "string" ? decodeJson(archive) : decodeBinary(archive);
+  if (options.migrations) data = options.migrations.upgrade(data, 1);
+  const header = stateRecord(data);
+  if (header.dimension === 2)
+    return PhysicsWorld2D.fromSnapshot(data, options.algorithms2D, options.extensions2D);
+  if (header.dimension === 3)
+    return PhysicsWorld3D.fromSnapshot(data, options.algorithms3D, options.extensions3D);
+  throw new TypeError("Unknown world dimension");
+}
+export function saveConfiguration<S extends Schema>(config: Configuration<S>): Uint8Array {
+  return encodeBinary(config.snapshot());
+}
+export function restoreConfiguration<S extends Schema>(
+  config: Configuration<S>,
+  archive: Archive,
+): void {
+  config.restore(typeof archive === "string" ? decodeJson(archive) : decodeBinary(archive));
+}
+export type { RigidWorldSnapshot };

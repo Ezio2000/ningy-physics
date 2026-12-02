@@ -1,10 +1,18 @@
-import { IslandGraph, type IslandMotion } from "./islands.js";
 import {
-  refreshContactArms,
-  witnessSeparation,
-  type ContactPose,
-} from "@ningy/physics-constraints";
-import { hasOwnKey, nonnegative, type Handle, type SparseIndex } from "@ningy/physics-core";
+  decodeRuntime,
+  type RigidWorldSnapshot,
+  type PhysicsExtension,
+  type StateParticipant,
+} from "./snapshot.js";
+import { IslandGraph, type IslandMotion } from "./islands.js";
+import { sampleContactArms, type ContactPose } from "@ningy/physics-constraints";
+import {
+  copyStateValue,
+  hasOwnKey,
+  nonnegative,
+  type Handle,
+  type SparseIndex,
+} from "@ningy/physics-core";
 import { World, type EntityId, type ComponentStorage } from "@ningy/physics-ecs";
 import {
   LinearSweep,
@@ -91,7 +99,8 @@ interface QueryColliders<V> extends ColliderStore {
 /** Shared clock and lifecycle. Dimensional storage and numerical kernels are supplied by each concrete world. */
 export abstract class PhysicsWorld<V extends readonly number[], Definition, State, Inertia, Spin> {
   readonly configuration: WorldConfiguration<V>;
-  protected readonly entities = new World();
+  private readonly extensions = new Map<string, PhysicsExtension>();
+  private opaqueStages = 0;
   protected readonly contacts = new ContactBatch();
   private readonly joints = new DistanceConstraints<"distance-joint">();
   protected abstract readonly bodies: RigidStore<V, State, Inertia, Spin>;
@@ -172,7 +181,13 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   private readonly collect = (contact: Readonly<ContactGeometry>): void =>
     this.contacts.touch(contact, this.bodies.index, this.bodies.data.fields);
 
-  protected constructor(gravity: V, options: WorldOptions<V>) {
+  protected constructor(
+    gravity: V,
+    options: WorldOptions<V>,
+    protected readonly entities: World,
+    private readonly dimension: 2 | 3,
+    private readonly algorithmState: StateParticipant | undefined,
+  ) {
     this.configuration = new WorldConfiguration(gravity, options);
   }
   protected abstract insert(key: number, options: Definition): void;
@@ -327,7 +342,36 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   defer(command: () => void): void {
     this.entities.defer(command);
   }
+  /** Named stateful extensions can rejoin snapshots on a new world. */
+  addExtension(extension: PhysicsExtension): () => void {
+    this.requireStructural();
+    if (!extension.name || this.extensions.has(extension.name))
+      throw new Error("Duplicate extension name");
+    const off = this.subscribeStage(extension.stage, (dt) => extension.step(dt));
+    this.extensions.set(extension.name, extension);
+    let live = true;
+    return () => {
+      this.requireStructural();
+      if (live) {
+        live = false;
+        this.extensions.delete(extension.name);
+        off();
+      }
+    };
+  }
   on(stage: Stage, listener: (dt: number) => void): () => void {
+    const off = this.subscribeStage(stage, listener);
+    this.opaqueStages++;
+    let live = true;
+    return () => {
+      if (live) {
+        live = false;
+        this.opaqueStages--;
+        off();
+      }
+    };
+  }
+  private subscribeStage(stage: Stage, listener: (dt: number) => void): () => void {
     if (!hasOwnKey(this.stages, stage)) throw new RangeError("Unknown simulation stage");
     const registration = (dt: number) => listener(dt);
     this.stages[stage] = [...this.stages[stage], registration];
@@ -351,25 +395,29 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   getContacts(): WorldContact<V>[] {
     const f = this.contacts.data.fields,
       result: WorldContact<V>[] = [];
-    const motion = this.bodies.data.fields;
+    const motion = this.bodies.data.fields,
+      arms = new Float64Array(6);
     for (let i = 0; i < this.contacts.size; i++) {
       const a = this.bodies.row(f.keyA[i]!),
         b = this.bodies.row(f.keyB[i]!);
-      refreshContactArms(f, i, motion, a, b);
-      const separation = witnessSeparation(f, i, motion, a, b);
+      sampleContactArms(f, i, motion, a, b, arms);
+      const separation =
+        (motion.x[b]! - motion.x[a]! + arms[3]! - arms[0]!) * f.nx[i]! +
+        (motion.y[b]! - motion.y[a]! + arms[4]! - arms[1]!) * f.ny[i]! +
+        ((motion.z ? motion.z[b]! - motion.z[a]! : 0) + arms[5]! - arms[2]!) * f.nz[i]!;
       result.push({
         a: this.entities.entityAt(f.keyA[i]!) as BodyId,
         b: this.entities.entityAt(f.keyB[i]!) as BodyId,
         feature: f.feature[i]!,
         pointA: this.vector(
-          motion.x[a]! + f.rax[i]!,
-          motion.y[a]! + f.ray[i]!,
-          (motion.z?.[a] ?? 0) + f.raz[i]!,
+          motion.x[a]! + arms[0]!,
+          motion.y[a]! + arms[1]!,
+          (motion.z?.[a] ?? 0) + arms[2]!,
         ),
         pointB: this.vector(
-          motion.x[b]! + f.rbx[i]!,
-          motion.y[b]! + f.rby[i]!,
-          (motion.z?.[b] ?? 0) + f.rbz[i]!,
+          motion.x[b]! + arms[3]!,
+          motion.y[b]! + arms[4]!,
+          (motion.z?.[b] ?? 0) + arms[5]!,
         ),
         normal: this.vector(f.nx[i]!, f.ny[i]!, f.nz[i]!),
         penetrationBeforeProjection: f.depth[i]!,
@@ -379,6 +427,76 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       });
     }
     return result;
+  }
+  bodyAt(slot: number): BodyId {
+    return this.entities.entityAt(slot) as BodyId;
+  }
+  jointAt(slot: number): JointId | undefined {
+    return this.joints.at(slot);
+  }
+  snapshot(): RigidWorldSnapshot {
+    this.requireIdle();
+    if (this.opaqueStages)
+      throw new Error("Register stateful stages with addExtension before snapshot");
+    if (!this.algorithmState)
+      throw new Error("Custom algorithms require a state participant for snapshots");
+    return {
+      format: "ningy-physics",
+      version: 1,
+      dimension: this.dimension,
+      ecs: this.entities.snapshot(),
+      configuration: copyStateValue(this.configuration.snapshot()),
+      previousSettings: copyStateValue(this.previousSettings ?? null),
+      elapsed: this.elapsed,
+      ticks: this.ticks,
+      remainder: this.accumulator,
+      previousDt: this.previousDt,
+      impacts: this.impactCount,
+      clamped: this.clampedTime,
+      contacts: this.contacts.captureState(),
+      joints: this.joints.captureState(),
+      algorithms: {
+        name: this.algorithmState.name,
+        state: copyStateValue(this.algorithmState.capture()),
+      },
+      extensions: [...this.extensions.values()].map((e) => ({
+        name: e.name,
+        stage: e.stage,
+        state: copyStateValue(e.capture()),
+      })),
+    };
+  }
+  protected restoreRuntime(saved: Record<string, unknown>, install: () => void): void {
+    const s = decodeRuntime(saved);
+    this.configuration.restore(saved.configuration);
+    this.previousSettings =
+      saved.previousSettings === null
+        ? undefined
+        : this.configuration.decodeSettings(saved.previousSettings);
+    this.elapsed = s.elapsed;
+    this.ticks = s.ticks;
+    this.accumulator = s.remainder;
+    this.previousDt = s.previousDt;
+    this.impactCount = s.impacts;
+    this.clampedTime = s.clamped;
+    const check = (key: number) => {
+      this.entities.entityAt(key);
+    };
+    this.contacts.loadState(s.contacts, check);
+    this.joints.loadState(s.joints, check);
+    this.algorithmState!.restore(s.algorithm);
+    install();
+    const extensions = [...this.extensions.values()];
+    if (this.opaqueStages || extensions.length !== s.extensions.length)
+      throw new Error("Snapshot extension registry differs");
+    for (let i = 0; i < extensions.length; i++) {
+      const dest = extensions[i]!,
+        entry = s.extensions[i]!;
+      if (dest.name !== entry.name || dest.stage !== entry.stage)
+        throw new Error("Snapshot extension order differs");
+      dest.restore(entry.state);
+    }
+    this.topologyDirty = true;
   }
   /** Execute one configured tick, independent of wall time. */
   step(): void {

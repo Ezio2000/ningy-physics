@@ -1,4 +1,5 @@
 import { FreeList, type FreeListSnapshot } from "../collection/free-list.js";
+import { stateRecord } from "../types/state-value.js";
 import { integer } from "../assertion/numbers.js";
 declare const handleKind: unique symbol;
 /** Stable identity for one allocation in its owning table. */
@@ -51,10 +52,13 @@ export class HandleTable<Kind extends string> {
     return { ...this.slots.snapshot(), generations: [...this.generations] };
   }
   /** Atomically restore recycling order and generations. Acquire new instance-local handles using at(). */
-  restore(snapshot: HandleSnapshot): void {
+  restore(input: unknown): void {
+    const snapshot = stateRecord(input);
+    if (typeof snapshot.slots !== "number" || !Array.isArray(snapshot.free))
+      throw new TypeError("Invalid handle snapshot");
     if (!Array.isArray(snapshot.generations) || snapshot.generations.length !== snapshot.slots)
       throw new RangeError("Invalid handle generations");
-    const slots = FreeList.fromSnapshot(snapshot),
+    const slots = FreeList.fromSnapshot({ slots: snapshot.slots, free: snapshot.free }),
       generations = Array.from(snapshot.generations, (v) =>
         integer(v, 0, Number.MAX_SAFE_INTEGER, "generation"),
       );

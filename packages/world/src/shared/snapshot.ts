@@ -1,0 +1,130 @@
+import {
+  integer,
+  nonnegative,
+  copyStateValue,
+  stateRecord,
+  stateArray,
+  type StateValue,
+} from "@ningy/physics-core";
+import { World, type ComponentStorage, type WorldSnapshot } from "@ningy/physics-ecs";
+import {
+  SweepAndPrune,
+  AllPairs,
+  type BroadPhase,
+  type ColliderStore,
+} from "@ningy/physics-collision";
+import type { WorldAlgorithms, WorldContactSolver } from "./algorithms.js";
+import type { Stage } from "./physics-world.js";
+export interface StateParticipant {
+  readonly name: string;
+  capture(): StateValue;
+  restore(state: StateValue): void;
+}
+export interface PhysicsExtension extends StateParticipant {
+  readonly stage: Stage;
+  step(dt: number): void;
+}
+export interface WorldRestoration<W> {
+  readonly snapshot: unknown;
+  readonly extensions?: (world: W) => void;
+}
+export interface RigidWorldSnapshot {
+  readonly format: "ningy-physics";
+  readonly version: 1;
+  readonly dimension: 2 | 3;
+  readonly ecs: WorldSnapshot;
+  readonly configuration: StateValue;
+  readonly previousSettings: StateValue;
+  readonly elapsed: number;
+  readonly ticks: number;
+  readonly remainder: number;
+  readonly previousDt: number;
+  readonly impacts: number;
+  readonly clamped: number;
+  readonly contacts: StateValue;
+  readonly joints: StateValue;
+  readonly algorithms: { readonly name: string; readonly state: StateValue };
+  readonly extensions: readonly {
+    readonly name: string;
+    readonly stage: string;
+    readonly state: StateValue;
+  }[];
+}
+function readClock(s: Record<string, unknown>, key: string, whole = false): number {
+  const v = s[key];
+  if (typeof v !== "number") throw new TypeError("Invalid saved " + key);
+  return whole ? integer(v, 0, Number.MAX_SAFE_INTEGER, key) : nonnegative(v, key);
+}
+/** Register domain stores against either a fresh ECS registry or its fully restored equivalent. */
+export function rigidContext<B extends ComponentStorage, C extends ColliderStore>(
+  dimension: 2 | 3,
+  Body: new () => B,
+  Collider: new (phase?: BroadPhase) => C,
+  algorithms: WorldAlgorithms<B>,
+  defaultSolver: WorldContactSolver<B>,
+  input: unknown,
+) {
+  const raw = input === undefined ? undefined : stateRecord(input);
+  if (raw && (raw.format !== "ningy-physics" || raw.version !== 1 || raw.dimension !== dimension))
+    throw new TypeError("Incompatible rigid-world snapshot");
+  const saved = raw ? stateRecord(raw.algorithms) : undefined;
+  const phase =
+    algorithms.broadPhase ??
+    (saved?.name === "builtin/all-pairs" ? new AllPairs() : new SweepAndPrune());
+  const solver = algorithms.solveContacts ?? defaultSolver;
+  const builtin =
+    solver === defaultSolver
+      ? phase.constructor === SweepAndPrune
+        ? "builtin/sweep-and-prune"
+        : phase.constructor === AllPairs
+          ? "builtin/all-pairs"
+          : undefined
+      : undefined;
+  const name = algorithms.state?.name ?? builtin;
+  if (algorithms.state && (!name || name.startsWith("builtin/")))
+    throw new Error("Invalid custom algorithms state name");
+  if (saved && (!name || saved.name !== name))
+    throw new Error("Snapshot requires matching world algorithms");
+  let bodies!: B, colliders!: C;
+  const register = (ecs: World) => {
+    bodies = ecs.register(Body);
+    colliders = ecs.register(Collider, phase);
+  };
+  let ecs: World;
+  if (raw) ecs = World.fromSnapshot(raw.ecs, register);
+  else {
+    ecs = new World();
+    register(ecs);
+  }
+  if (ecs.size !== bodies.index.size) throw new RangeError("Saved entity missing a rigid body");
+  const algorithmState = name
+    ? {
+        name,
+        capture: () => (algorithms.state ? algorithms.state.capture() : null),
+        restore: (value: StateValue) => {
+          if (algorithms.state) algorithms.state.restore(value);
+          else if (value !== null) throw new Error("Unexpected built-in algorithm state");
+        },
+      }
+    : undefined;
+  return { ecs, bodies, colliders, solver, raw, algorithmState };
+}
+export function decodeRuntime(s: Record<string, unknown>) {
+  return {
+    elapsed: readClock(s, "elapsed"),
+    ticks: readClock(s, "ticks", true),
+    remainder: readClock(s, "remainder"),
+    previousDt: readClock(s, "previousDt"),
+    impacts: readClock(s, "impacts", true),
+    clamped: readClock(s, "clamped"),
+    contacts: copyStateValue(s.contacts),
+    joints: copyStateValue(s.joints),
+    algorithm: copyStateValue(stateRecord(s.algorithms).state),
+    extensions: stateArray(s.extensions).map((entry) => {
+      const e = stateRecord(entry);
+      if (typeof e.name !== "string" || typeof e.stage !== "string")
+        throw new TypeError("Invalid extension state");
+      return { name: e.name, stage: e.stage, state: copyStateValue(e.state) };
+    }),
+  };
+}
