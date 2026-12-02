@@ -36,6 +36,9 @@
     },
     {
       "path": "../compute/tsconfig.build.json"
+    },
+    {
+      "path": "../memory/tsconfig.build.json"
     }
   ]
 }

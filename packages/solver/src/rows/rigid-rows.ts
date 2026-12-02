@@ -26,11 +26,15 @@ export interface ConstraintConvergence {
 }
 /** Cached M⁻¹Jᵀ columns let repeated iterations run on dense, scalar numeric rows in either dimension. */
 export class RigidRowSolver {
-  readonly rows = new ConstraintRows();
+  readonly rows: ConstraintRows;
   private readonly planar: Bodies2D | undefined;
   private readonly spatial: Bodies3D | undefined;
   private degree = new Uint32Array(0);
-  constructor(private readonly bodies: Bodies2D | Bodies3D) {
+  constructor(
+    private readonly bodies: Bodies2D | Bodies3D,
+    options?: import("@ningy/physics-memory").ColumnOptions,
+  ) {
+    this.rows = new ConstraintRows(options);
     if (bodies instanceof Bodies2D) this.planar = bodies;
     else this.spatial = bodies;
   }

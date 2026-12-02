@@ -1,3 +1,4 @@
+import type { RealArray } from "@ningy/physics-core";
 import {
   ColliderMaterials,
   PhysicsMaterial,
@@ -80,15 +81,15 @@ const columns = [
 ] as const;
 export type ProxyFields = Readonly<Record<(typeof columns)[number], Float64Array>>;
 export interface ColliderPose {
-  readonly motion?: Float64Array;
-  readonly x: Float64Array;
-  readonly y: Float64Array;
-  readonly z?: Float64Array;
-  readonly angle?: Float64Array;
-  readonly qx?: Float64Array;
-  readonly qy?: Float64Array;
-  readonly qz?: Float64Array;
-  readonly qw?: Float64Array;
+  readonly motion?: RealArray;
+  readonly x: RealArray;
+  readonly y: RealArray;
+  readonly z?: RealArray;
+  readonly angle?: RealArray;
+  readonly qx?: RealArray;
+  readonly qy?: RealArray;
+  readonly qz?: RealArray;
+  readonly qw?: RealArray;
 }
 export interface RayHit {
   readonly key: number;
@@ -178,7 +179,7 @@ export abstract class ColliderStore {
   boxAt(i: number): OrientedBox | undefined {
     return this.boxes[i];
   }
-  readonly data = new Float64Columns(columns);
+  readonly data: Float64Columns<(typeof columns)[number]>;
   private readonly finite: number[] = [];
   private readonly planes: number[] = [];
   private isDirty = true;
@@ -396,7 +397,11 @@ export abstract class ColliderStore {
     this.materials.assign(i, material, patch);
   }
   candidateCount = 0;
-  constructor(broadPhase: BroadPhase = new SweepAndPrune()) {
+  constructor(
+    broadPhase: BroadPhase = new SweepAndPrune(),
+    options: number | import("@ningy/physics-memory").ColumnOptions = 16,
+  ) {
+    this.data = new Float64Columns(columns, options);
     this.policy = new CollisionPolicy(broadPhase);
   }
 
@@ -423,6 +428,7 @@ export abstract class ColliderStore {
       throw new TypeError("Expected a boolean sensor flag");
     const binding = this.materials.bind(options),
       group = integer(options.group ?? 0, -0x80000000, 0x7fffffff, "collision group");
+    this.data.ensureAdditional();
     const i = this.index.add(key);
     this.materials.append(binding);
     this.groups.push(group);
@@ -496,28 +502,29 @@ export abstract class ColliderStore {
   }
   sync(index: SparseIndex, p: ColliderPose, wake?: (key: number) => void): void {
     if (this.motions.length < this.index.size) this.motions = new Float64Array(this.data.capacity);
-    const f = this.data.fields;
+    const f = this.data.fields,
+      single = p.qw instanceof Float32Array;
     for (let i = 0; i < this.index.size; i++) {
       const row = index.rowOf(this.index.keyAt(i));
       this.motions[i] = p.motion?.[row] ?? 2;
-      if (
-        this.materials.sync(
-          i,
-          f,
-          p.angle?.[row],
-          p.qx?.[row] ?? 0,
-          p.qy?.[row] ?? 0,
-          p.qz?.[row] ?? 0,
-          p.qw?.[row] ?? 1,
-        )
-      )
-        wake?.(this.index.keyAt(i));
+      let qx = p.qx?.[row] ?? 0,
+        qy = p.qy?.[row] ?? 0,
+        qz = p.qz?.[row] ?? 0,
+        qw = p.qw?.[row] ?? 1;
+      if (single) {
+        const n = 1 / Math.hypot(qx, qy, qz, qw);
+        qx *= n;
+        qy *= n;
+        qz *= n;
+        qw *= n;
+      }
+      if (this.materials.sync(i, f, p.angle?.[row], qx, qy, qz, qw)) wake?.(this.index.keyAt(i));
       f.x[i] = p.x[row]!;
       f.y[i] = p.y[row]!;
       if (p.z) f.z[i] = p.z[row]!;
       const agg = this.aggregates[i];
       if (agg) {
-        agg.setPose(f.x[i]!, f.y[i]!, f.z[i]!, p.qx![row]!, p.qy![row]!, p.qz![row]!, p.qw![row]!);
+        agg.setPose(f.x[i]!, f.y[i]!, f.z[i]!, qx, qy, qz, qw);
         this.updateBounds(i, undefined, f.radius[i]!);
         continue;
       }
@@ -525,22 +532,13 @@ export abstract class ColliderStore {
       const shape = this.advanced[i];
       if (shape) {
         if (p.angle) shape.setPlanar(f.x[i]!, f.y[i]!, p.angle[row]!);
-        else
-          shape.setSpatial(
-            f.x[i]!,
-            f.y[i]!,
-            f.z[i]!,
-            p.qx![row]!,
-            p.qy![row]!,
-            p.qz![row]!,
-            p.qw![row]!,
-          );
+        else shape.setSpatial(f.x[i]!, f.y[i]!, f.z[i]!, qx, qy, qz, qw);
         this.updateBounds(i, undefined, f.radius[i]!);
         continue;
       }
       if (!box) continue;
       if (p.angle) box.setAngle(p.angle[row]!);
-      else if (p.qw) box.setQuaternion(p.qx![row]!, p.qy![row]!, p.qz![row]!, p.qw[row]!);
+      else if (p.qw) box.setQuaternion(qx, qy, qz, p.qw[row]!);
       this.updateBounds(i, box, f.radius[i]!);
     }
   }

@@ -438,6 +438,9 @@ importers:
       '@ningy/physics-math':
         specifier: workspace:*
         version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
 
   packages/vehicle:
     dependencies:
@@ -486,6 +489,9 @@ importers:
       '@ningy/physics-math':
         specifier: workspace:*
         version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
       '@ningy/physics-solver':
         specifier: workspace:*
         version: link:../solver

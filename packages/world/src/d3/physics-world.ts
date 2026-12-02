@@ -43,7 +43,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
   protected readonly colliders: Colliders3D;
   readonly queries: WorldQueries<Vector3, ConvexShape3D, Transform3D>;
   protected readonly rowSolver: RigidRowSolver;
-  private readonly rowContacts = new ContactRowSolver();
+  protected readonly rowContacts: ContactRowSolver;
   private readonly contactSolver: WorldContactSolver<Bodies3D>;
   constructor(
     options: WorldOptions<Vector3> = {},
@@ -57,10 +57,13 @@ export class PhysicsWorld3D extends PhysicsWorld<
       algorithms,
       solveContacts3D,
       restore?.snapshot,
+      [0, -9.81, 0] as Vector3,
+      options,
+      restore?.restart,
     );
     super(
-      [0, -9.81, 0],
-      options,
+      context.configuration,
+      context.memory,
       context.ecs,
       3,
       context.algorithmState,
@@ -68,7 +71,9 @@ export class PhysicsWorld3D extends PhysicsWorld<
       algorithms.integrator,
     );
     this.bodies = context.bodies;
-    this.rowSolver = new RigidRowSolver(this.bodies);
+    const columns = context.memory.columns(context.memory.settings.initialConstraintCapacity);
+    this.rowSolver = new RigidRowSolver(this.bodies, columns);
+    this.rowContacts = new ContactRowSolver(columns);
     this.colliders = context.colliders;
     this.contactSolver = context.solver;
     this.queries = new WorldQueries(
@@ -83,6 +88,17 @@ export class PhysicsWorld3D extends PhysicsWorld<
     );
     if (context.raw)
       this.restoreRuntime(context.raw, (entries) => restore?.extensions?.(this, entries));
+  }
+  /** Recreate storage with pending restart settings while preserving simulated state and the original world. */
+  restart(
+    algorithms: WorldAlgorithms<Bodies3D> = {},
+    extensions?: WorldRestoration<PhysicsWorld3D>["extensions"],
+  ): PhysicsWorld3D {
+    return new PhysicsWorld3D({}, algorithms, {
+      snapshot: this.snapshot(),
+      restart: true,
+      ...(extensions ? { extensions } : {}),
+    });
   }
   static fromSnapshot(
     snapshot: unknown,

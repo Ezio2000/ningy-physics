@@ -1,3 +1,4 @@
+import type { RealArray } from "@ningy/physics-core";
 import { SupportSweep } from "./support-sweep.js";
 import { BoxSweep, type RotationPath, type SweepSettings, type ConvexImpact } from "./box-sweep.js";
 import type { SparseIndex } from "@ningy/physics-core";
@@ -52,14 +53,14 @@ export const ccdParameters = {
   ),
 };
 export interface SweepMotion {
-  readonly vx: Float64Array;
-  readonly vy: Float64Array;
-  readonly vz?: Float64Array;
-  readonly invMass: Float64Array;
-  readonly omega?: Float64Array;
-  readonly wx?: Float64Array;
-  readonly wy?: Float64Array;
-  readonly wz?: Float64Array;
+  readonly vx: RealArray;
+  readonly vy: RealArray;
+  readonly vz?: RealArray;
+  readonly invMass: RealArray;
+  readonly omega?: RealArray;
+  readonly wx?: RealArray;
+  readonly wy?: RealArray;
+  readonly wz?: RealArray;
 }
 /** Solve |d + vt|² = r² for the earliest approaching contact in [0, limit]. */
 export function roundImpactTime(

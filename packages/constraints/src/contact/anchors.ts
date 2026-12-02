@@ -1,14 +1,15 @@
+import type { RealArray } from "@ningy/physics-core";
 import type { ContactFields } from "./contact-batch.js";
 /** Body poses addressed by dense body row. Absent rotation describes point masses. */
 export interface ContactPose {
-  readonly x: Float64Array;
-  readonly y: Float64Array;
-  readonly z?: Float64Array;
-  readonly angle?: Float64Array;
-  readonly qx?: Float64Array;
-  readonly qy?: Float64Array;
-  readonly qz?: Float64Array;
-  readonly qw?: Float64Array;
+  readonly x: RealArray;
+  readonly y: RealArray;
+  readonly z?: RealArray;
+  readonly angle?: RealArray;
+  readonly qx?: RealArray;
+  readonly qy?: RealArray;
+  readonly qz?: RealArray;
+  readonly qw?: RealArray;
 }
 function rotate(
   p: ContactPose,

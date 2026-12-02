@@ -1,3 +1,4 @@
+import type { RealArray } from "@ningy/physics-core";
 import { principalAxes, type Matrix3, type Symmetric3, type Vector3 } from "@ningy/physics-math";
 import { positive } from "@ningy/physics-core";
 export const tensorFields = [
@@ -14,9 +15,9 @@ export const tensorFields = [
   "inverseXZ",
   "inverseYZ",
 ] as const;
-type TensorFields = Readonly<Record<(typeof tensorFields)[number], Float64Array>>;
-type Spin = Readonly<Record<"wx" | "wy" | "wz", Float64Array>>;
-type Pose = Readonly<Record<"qx" | "qy" | "qz" | "qw", Float64Array>>;
+type TensorFields = Readonly<Record<(typeof tensorFields)[number], RealArray>>;
+type Spin = Readonly<Record<"wx" | "wy" | "wz", RealArray>>;
+type Pose = Readonly<Record<"qx" | "qy" | "qz" | "qw", RealArray>>;
 export interface PrincipalInertia {
   readonly axes: Matrix3;
   readonly moments: Vector3;

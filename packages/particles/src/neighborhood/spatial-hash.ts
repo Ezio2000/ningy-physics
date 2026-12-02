@@ -1,8 +1,9 @@
+import type { RealArray } from "@ningy/physics-core";
 import { integer, positive } from "@ningy/physics-core";
 export interface PointPositions {
-  readonly x: Float64Array;
-  readonly y: Float64Array;
-  readonly z: Float64Array;
+  readonly x: RealArray;
+  readonly y: RealArray;
+  readonly z: RealArray;
 }
 export type PairVisitor = (
   a: number,

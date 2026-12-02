@@ -33,8 +33,13 @@ const columns = [
 ] as const;
 /** Center-to-center distance constraints. Each endpoint is a stable key in the same point store. */
 export class DistanceConstraints<Kind extends string = "distance-constraint"> {
-  readonly data = new Float64Columns(columns);
-  constructor(private readonly handles = new HandleTable<Kind>()) {}
+  readonly data: Float64Columns<(typeof columns)[number]>;
+  constructor(
+    private readonly handles = new HandleTable<Kind>(),
+    options: number | import("@ningy/physics-memory").ColumnOptions = 16,
+  ) {
+    this.data = new Float64Columns(columns, options);
+  }
   private readonly rows = new SparseIndex();
   get size(): number {
     return this.data.size;
@@ -90,6 +95,7 @@ export class DistanceConstraints<Kind extends string = "distance-constraint"> {
       damping = nonnegative(options.damping ?? 0, "damping");
     const breakForce =
       options.breakForce === undefined ? Infinity : positive(options.breakForce, "break force");
+    this.data.ensureAdditional();
     const id = this.handles.allocate(),
       i = this.rows.add(id.index);
     this.data.append();

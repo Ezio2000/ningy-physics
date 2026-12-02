@@ -7,7 +7,7 @@ import {
   type StateValue,
 } from "@ningy/physics-core";
 import { numberParameter } from "@ningy/physics-config";
-import { Float64Columns } from "@ningy/physics-memory";
+import { RealColumns, type RealColumnOptions } from "@ningy/physics-memory";
 
 export const bodyParameters = {
   gravityFactor: numberParameter(1, -Number.MAX_VALUE, Number.MAX_VALUE, {
@@ -46,12 +46,28 @@ type Common = (typeof shared)[number];
 /** Sole owner of rigid-body state. The sparse index follows the same swap as the SoA columns. */
 export abstract class BodyStore<Field extends string> {
   readonly index = new SparseIndex();
-  readonly data: Float64Columns<Common | Field>;
-  protected constructor(fields: readonly Field[], capacity = 16) {
-    this.data = new Float64Columns([...shared, ...fields], capacity);
+  readonly data: RealColumns<Common | Field>;
+  protected constructor(fields: readonly Field[], capacity: number | RealColumnOptions = 16) {
+    this.data = new RealColumns([...shared, ...fields], capacity, [
+      "x",
+      "y",
+      "z",
+      "angle",
+      "qx",
+      "qy",
+      "qz",
+      "qw",
+      "invMass",
+      "invInertia",
+      ...fields.filter((k) => k.startsWith("inertia") || k.startsWith("inverse")),
+    ]);
   }
   captureState(): StateValue {
-    return { keys: this.index.keys(), columns: this.data.captureState() };
+    return {
+      keys: this.index.keys(),
+      columns: this.data.captureState(),
+      precision: this.data.precision,
+    };
   }
   loadState(input: StateValue, validate?: (key: number) => void): void {
     if (this.size) throw new Error("Expected an empty body store");
@@ -91,6 +107,8 @@ export abstract class BodyStore<Field extends string> {
       const name = key as keyof typeof bodyParameters;
       return [name, bodyParameters[name].parse(value)] as const;
     });
+    if (this.data.precision !== "float64")
+      for (const [name, value] of updates) this.data.assertRepresentable(name, value);
     for (const [name, value] of updates) this.data.fields[name][row] = value;
   }
   protected insert(key: number, options: BodyOptions): number {
@@ -102,6 +120,13 @@ export abstract class BodyStore<Field extends string> {
     const gravityFactor = bodyParameters.gravityFactor.parse(options.gravityFactor ?? 1);
     const linearDamping = bodyParameters.linearDamping.parse(options.linearDamping ?? 0);
     const angularDamping = bodyParameters.angularDamping.parse(options.angularDamping ?? 0);
+    if (this.data.precision !== "float64") {
+      this.data.assertRepresentable("invMass", invMass, true);
+      this.data.assertRepresentable("gravityFactor", gravityFactor);
+      this.data.assertRepresentable("linearDamping", linearDamping);
+      this.data.assertRepresentable("angularDamping", angularDamping);
+    }
+    this.data.ensureAdditional();
     const row = this.index.add(key);
     this.data.append();
     const f = this.data.fields;

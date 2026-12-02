@@ -92,7 +92,10 @@ export function usesRowContactSolver(s: SolverSettings): boolean {
   );
 }
 export class ContactRowSolver {
-  private readonly rows = new ConstraintRows();
+  readonly rows: ConstraintRows;
+  constructor(options?: import("@ningy/physics-memory").ColumnOptions) {
+    this.rows = new ConstraintRows(options);
+  }
   private readonly cones: FrictionCone[] = [];
   private readonly slots: number[] = [];
   private readonly u: Vector3[] = [];

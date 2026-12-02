@@ -1,7 +1,12 @@
 import { ccdParameters, collisionParameters } from "@ningy/physics-collision";
 import { advancedSolverParameters } from "@ningy/physics-solver";
 import { stateRecord, copyStateValue, type StateValue } from "@ningy/physics-core";
-import { PhysicsWorld2D, PhysicsWorld3D, type RigidWorldSnapshot } from "@ningy/physics-world";
+import {
+  storageParameters,
+  PhysicsWorld2D,
+  PhysicsWorld3D,
+  type RigidWorldSnapshot,
+} from "@ningy/physics-world";
 import type { Configuration, Schema } from "@ningy/physics-config";
 import { encodeBinary, decodeBinary } from "../codec/binary.js";
 import { encodeJson, decodeJson } from "../codec/json.js";
@@ -45,7 +50,7 @@ export function saveWorld(world: RigidWorld, format: "binary" | "json" = "binary
 }
 export function openWorld(archive: Archive, options: RestoreOptions = {}): RigidWorld {
   let data = typeof archive === "string" ? decodeJson(archive) : decodeBinary(archive);
-  if (options.migrations) data = options.migrations.upgrade(data, 8);
+  if (options.migrations) data = options.migrations.upgrade(data, 9);
   else if (stateRecord(data).version === 1) {
     const s = stateRecord(data);
     if (s.format !== "ningy-physics" || !Array.isArray(s.extensions))
@@ -170,6 +175,23 @@ export function openWorld(archive: Archive, options: RestoreOptions = {}): Rigid
           : {
               ...Object.fromEntries(
                 Object.entries(ccdParameters).map(([k, p]) => [k, p.defaultValue]),
+              ),
+              ...stateRecord(s.previousSettings),
+            },
+    });
+  }
+  if (!options.migrations && stateRecord(data).version === 8) {
+    const s = stateRecord(data);
+    if (s.format !== "ningy-physics") throw new TypeError("Invalid v8 world archive");
+    data = copyStateValue({
+      ...s,
+      version: 9,
+      previousSettings:
+        s.previousSettings === null
+          ? null
+          : {
+              ...Object.fromEntries(
+                Object.entries(storageParameters).map(([k, p]) => [k, p.defaultValue]),
               ),
               ...stateRecord(s.previousSettings),
             },

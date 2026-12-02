@@ -1,3 +1,4 @@
+import type { RealArray } from "@ningy/physics-core";
 import { integer, positive } from "@ningy/physics-core";
 import { Configuration, type Patch } from "@ningy/physics-config";
 import {
@@ -150,8 +151,8 @@ export class WorkerPool {
     p: PositionColumns,
     count: number,
     dt: number,
-    mobility: Float64Array,
-    sleep?: Float64Array,
+    mobility: RealArray,
+    sleep?: RealArray,
   ): Promise<JobStatistics> {
     return this.queue(async () => {
       validateBatch(p, count, dt, mobility, sleep);

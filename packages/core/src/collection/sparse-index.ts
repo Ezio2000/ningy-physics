@@ -4,6 +4,12 @@ export class SparseIndex {
   private dense = new Uint32Array(0);
   private count = 0;
   private revision = 0;
+  reserve(capacity: number): void {
+    if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity >= 0xffffffff)
+      throw new RangeError("Invalid sparse capacity");
+    this.sparse = this.grow(this.sparse, capacity);
+    this.dense = this.grow(this.dense, capacity);
+  }
   get version(): number {
     return this.revision;
   }

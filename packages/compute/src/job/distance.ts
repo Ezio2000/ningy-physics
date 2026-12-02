@@ -1,8 +1,9 @@
+import type { RealArray } from "@ningy/physics-core";
 import { integer, BitSet } from "@ningy/physics-core";
 import type { PositionColumns } from "../backend/positions.js";
 export interface PointMotion extends PositionColumns {
-  readonly invMass: Float64Array;
-  readonly sleeping?: Float64Array;
+  readonly invMass: RealArray;
+  readonly sleeping?: RealArray;
 }
 export const distanceFields = [
   "a",
@@ -70,7 +71,7 @@ export function partitionConstraints(
   c: Pick<DistanceRows, "a" | "b">,
   rows: number,
   points: number,
-  m: Float64Array,
+  m: RealArray,
   schedule: ConstraintSchedule,
 ): RowPartition {
   integer(rows, 0, Math.min(c.a.length, c.b.length), "constraint count");

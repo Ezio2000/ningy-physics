@@ -1,3 +1,4 @@
+import { storageParameters, type WorldStorageSettings } from "./storage.js";
 import { integratorParameters } from "@ningy/physics-dynamics";
 import { standardScopes } from "./configuration-layers.js";
 import { computeParameters } from "@ningy/physics-compute";
@@ -27,6 +28,7 @@ import { collisionParameters, ccdParameters } from "@ningy/physics-collision";
 
 const stepParameters = {
   ...integratorParameters,
+  ...storageParameters,
   ...ccdParameters,
   computeBackend: computeParameters.computeBackend,
   ...sleepParameters,
@@ -66,6 +68,7 @@ type WorldSchema<V extends readonly number[]> = typeof stepParameters &
   typeof collisionParameters &
   typeof solverParameters & { gravity: Parameter<V> };
 export type WorldOptions<V extends readonly number[]> = Partial<Values<typeof stepParameters>> & {
+  readonly memory?: Partial<WorldStorageSettings>;
   readonly gravity?: V;
   readonly solver?: Partial<SolverSettings>;
   readonly collision?: Partial<SystemParameters["collision"]>;
@@ -92,6 +95,11 @@ export class WorldConfiguration<V extends readonly number[]> {
   readonly parameters: ConfigurationStore<WorldSchema<V>>;
   readonly registry = new ParameterRegistry();
   private presets: PresetRegistry<WorldSchema<V>>;
+  private physicalStorage: WorldStorageSettings | undefined;
+  bindStorage(value: WorldStorageSettings): void {
+    this.physicalStorage = value;
+    this.appliedCache = undefined;
+  }
   private chosen: string = "default";
   private requestedCache:
     { solver: WorldSettings<V>; collision: WorldSettings<V>; value: WorldSettings<V> } | undefined;
@@ -172,6 +180,7 @@ export class WorldConfiguration<V extends readonly number[]> {
     if (cache?.solver === solver && cache.collision === collision) return cache.value;
     const value = Object.freeze({
       ...solver,
+      ...(applied ? this.physicalStorage : {}),
       ...Object.fromEntries(
         Object.keys(collisionSchema).map((k) => [k, collision[k as keyof WorldSettings<V>]]),
       ),
@@ -195,14 +204,17 @@ export class WorldConfiguration<V extends readonly number[]> {
     this.parameters.endStep();
   }
   update(options: WorldOptions<V>): void {
-    const { solver, collision, ...world } = options;
+    const { solver, collision, memory, ...world } = options;
+    if (memory)
+      for (const k of Object.keys(memory))
+        if (!hasOwnKey(storageParameters, k)) throw new RangeError("Unknown memory parameter " + k);
     for (const key of Object.keys(world))
       if (key !== "gravity" && !hasOwnKey(stepParameters, key))
         throw new Error("Unknown world parameter " + key);
     if (solver !== undefined) this.checkSystem("solver", solver);
     if (collision !== undefined) this.checkSystem("collision", collision);
-    if (Object.keys(world).length || solver || collision)
-      this.parameters.update("world", { ...world, ...solver, ...collision } as Patch<
+    if (Object.keys(world).length || solver || collision || memory)
+      this.parameters.update("world", { ...world, ...memory, ...solver, ...collision } as Patch<
         WorldSchema<V>
       >);
   }

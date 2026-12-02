@@ -9,7 +9,7 @@ import {
   type StateValue,
   type Handle,
 } from "@ningy/physics-core";
-import { Float64Columns } from "@ningy/physics-memory";
+import { RealColumns, BufferBudget, type RealColumnOptions } from "@ningy/physics-memory";
 import { checkVector, type Vector3 } from "@ningy/physics-math";
 import { Configuration, numberParameter, vectorParameter, type Patch } from "@ningy/physics-config";
 
@@ -72,7 +72,14 @@ export interface ParticleStage {
 
 /** Original handles survive swap removal. Numeric batch views are borrowed until a structural edit. */
 export class ParticleSystem3D {
-  readonly data = new Float64Columns(columns);
+  readonly data: RealColumns<(typeof columns)[number]>;
+  private readonly layout: {
+    capacity: number;
+    growthFactor: number;
+    chunkSize: number;
+    precision: import("@ningy/physics-memory").StoragePrecision;
+    budgetBytes: number;
+  };
   readonly index = new SparseIndex();
   readonly configuration = new Configuration(particleParameters, "system");
   private readonly compute = new ComputeDispatch();
@@ -86,7 +93,23 @@ export class ParticleSystem3D {
   }
   private stages: readonly ParticleStage[] = [];
   private phase: "idle" | "emitting" | "stepping" | "faulted" = "idle";
-  constructor(options: Patch<typeof particleParameters> = {}) {
+  constructor(options: Patch<typeof particleParameters> = {}, storage: RealColumnOptions = {}) {
+    this.data = new RealColumns(columns, storage, [
+      "x",
+      "y",
+      "z",
+      "mass",
+      "invMass",
+      "age",
+      "lifetime",
+    ]);
+    this.layout = {
+      capacity: this.data.capacity,
+      precision: this.data.precision,
+      growthFactor: storage.growthFactor ?? 2,
+      chunkSize: storage.chunkSize ?? 1,
+      budgetBytes: storage.budget?.limit ?? Number.MAX_SAFE_INTEGER,
+    };
     this.configuration.update(options);
   }
   get size(): number {
@@ -107,6 +130,19 @@ export class ParticleSystem3D {
       throw new TypeError("Expected a boolean fixed flag");
     if (o.fixed && v.some((n) => n !== 0)) throw new RangeError("Pinned particles must be at rest");
     const im = o.fixed ? 0 : positive(1 / mass, "inverse particle mass");
+    if (this.data.precision !== "float64") {
+      const pos = ["x", "y", "z"] as const,
+        vel = ["vx", "vy", "vz"] as const;
+      for (let k = 0; k < 3; k++) {
+        this.data.assertRepresentable(pos[k]!, o.position[k]!);
+        this.data.assertRepresentable(vel[k]!, v[k]!);
+      }
+      this.data.assertRepresentable("mass", mass, true);
+      if (im) this.data.assertRepresentable("invMass", im, true);
+      this.data.assertRepresentable("radius", radius, true);
+      if (Number.isFinite(lifetime)) this.data.assertRepresentable("lifetime", lifetime, true);
+    }
+    this.data.ensureAdditional();
     const id = this.ids.allocate(),
       i = this.index.add(id.index);
     this.data.append();
@@ -127,6 +163,7 @@ export class ParticleSystem3D {
     return {
       format: "ningy-particles",
       version: 1,
+      layout: copyStateValue(this.layout),
       handles: copyStateValue(this.ids.snapshot()),
       keys: this.index.keys(),
       columns: this.data.captureState(),
@@ -141,7 +178,12 @@ export class ParticleSystem3D {
     const s = stateRecord(input);
     if (s.format !== "ningy-particles" || s.version !== 1)
       throw new TypeError("Incompatible particle snapshot");
-    const p = new ParticleSystem3D();
+    const layout = stateRecord(s.layout ?? {}),
+      budget =
+        layout.budgetBytes === undefined
+          ? undefined
+          : new BufferBudget(typeof layout.budgetBytes === "number" ? layout.budgetBytes : NaN);
+    const p = new ParticleSystem3D({}, { ...layout, ...(budget ? { budget } : {}) });
     p.configuration.restore(s.configuration);
     p.ids.restore(s.handles);
     p.data.loadState(
@@ -157,7 +199,9 @@ export class ParticleSystem3D {
       if (
         f.mass[i]! <= 0 ||
         f.radius[i]! <= 0 ||
-        (f.invMass[i] !== 0 && Math.abs(f.invMass[i]! * f.mass[i]! - 1) > 1e-12) ||
+        (f.invMass[i] !== 0 &&
+          Math.abs(f.invMass[i]! * f.mass[i]! - 1) >
+            (f.mass instanceof Float32Array ? 2e-7 : 1e-12)) ||
         f.age[i]! < 0 ||
         f.lifetime[i]! <= f.age[i]!
       )

@@ -27,6 +27,9 @@
     },
     {
       "path": "../math/tsconfig.build.json"
+    },
+    {
+      "path": "../memory/tsconfig.build.json"
     }
   ]
 }

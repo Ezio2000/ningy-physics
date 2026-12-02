@@ -1,9 +1,11 @@
+import type { RealArray } from "@ningy/physics-core";
 import {
   ForceFields,
   ForceFieldRegistry,
   RigidTrajectory,
   type MotionIntegrator,
 } from "@ningy/physics-dynamics";
+import { WorldStorage } from "./storage.js";
 import { WorldEvents, type WorldEventStream } from "./events.js";
 import { SimulationPipeline, StageTimer, type StageSystem, type Stage } from "./pipeline.js";
 import { Transform3D, checkVector } from "@ningy/physics-math";
@@ -117,15 +119,15 @@ interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
     readonly fields: IslandMotion &
       SweepMotion &
       ContactPose & {
-        readonly x: Float64Array;
-        readonly y: Float64Array;
-        readonly z?: Float64Array;
-        readonly gravityFactor: Float64Array;
-        readonly linearDamping: Float64Array;
-        readonly fx: Float64Array;
-        readonly fy: Float64Array;
-        readonly fz?: Float64Array;
-        readonly motion: Float64Array;
+        readonly x: RealArray;
+        readonly y: RealArray;
+        readonly z?: RealArray;
+        readonly gravityFactor: RealArray;
+        readonly linearDamping: RealArray;
+        readonly fx: RealArray;
+        readonly fy: RealArray;
+        readonly fz?: RealArray;
+        readonly motion: RealArray;
       };
   };
   readonly index: SparseIndex;
@@ -166,11 +168,12 @@ export abstract class PhysicsWorld<
   private readonly extensions = new Map<string, PhysicsExtension>();
   private readonly disconnect = new Map<string, () => void>();
   private opaqueStages = 0;
-  protected readonly contacts = new ContactBatch();
+  protected readonly contacts: ContactBatch;
   private readonly jointHandles = new HandleTable<"joint">();
-  private readonly joints = new DistanceConstraints<"joint">(this.jointHandles);
+  private readonly joints: DistanceConstraints<"joint">;
   private readonly frames: FrameConstraints;
   protected abstract readonly rowSolver: RigidRowSolver;
+  protected abstract readonly rowContacts: import("@ningy/physics-solver").ContactRowSolver;
   protected abstract readonly bodies: RigidStore<V, State, Inertia, Spin>;
   protected abstract readonly colliders: QueryColliders<V>;
   private readonly schedule = new SimulationPipeline();
@@ -179,9 +182,12 @@ export abstract class PhysicsWorld<
   get events(): WorldEventStream {
     return (this.eventQueue ??= new WorldEvents());
   }
-  startProfiling(clock: () => number): StageTimer {
+  startProfiling(
+    clock: () => number,
+    report?: (sample: import("./pipeline.js").StepTimings) => void,
+  ): StageTimer {
     this.requireIdle();
-    return (this.timer = new StageTimer(clock));
+    return (this.timer = new StageTimer(clock, report));
   }
   stopProfiling(): void {
     this.requireIdle();
@@ -301,8 +307,8 @@ export abstract class PhysicsWorld<
     this.contacts.touch(contact, this.bodies.index, this.bodies.data.fields);
 
   protected constructor(
-    gravity: V,
-    options: WorldOptions<V>,
+    configuration: WorldConfiguration<V>,
+    private readonly memory: WorldStorage,
     protected readonly entities: World,
     private readonly dimension: 2 | 3,
     private readonly algorithmState: StateParticipant | undefined,
@@ -323,7 +329,12 @@ export abstract class PhysicsWorld<
     );
     this.trajectory = new RigidTrajectory(this.forceFields, integrator);
     this.frames = new FrameConstraints(this.jointHandles, dimension);
-    this.configuration = new WorldConfiguration(gravity, options);
+    this.configuration = configuration;
+    this.contacts = new ContactBatch(memory.columns(memory.settings.initialContactCapacity));
+    this.joints = new DistanceConstraints(
+      this.jointHandles,
+      memory.columns(memory.settings.initialConstraintCapacity),
+    );
   }
   protected abstract insert(key: number, options: Definition): void;
   protected abstract solve(
@@ -514,6 +525,9 @@ export abstract class PhysicsWorld<
   get colliderCount(): number {
     return this.colliders.index.size;
   }
+  get managedBufferBytes(): number {
+    return this.memory.budget.reservedBytes;
+  }
   get bufferStatistics() {
     return {
       bodies: this.bodies.data.statistics,
@@ -521,6 +535,8 @@ export abstract class PhysicsWorld<
       contacts: this.contacts.data.statistics,
       distances: this.joints.data.statistics,
       jacobians: this.rowSolver.rows.data.statistics,
+      contactRows: this.rowContacts.rows.data.statistics,
+      ...(this.sweep ? { impacts: this.sweep.impact.data.statistics } : {}),
     };
   }
   inspectColliders(): (import("@ningy/physics-collision").ColliderInspection & {
@@ -851,7 +867,8 @@ export abstract class PhysicsWorld<
     this.sync();
     return {
       format: "ningy-physics",
-      version: 8,
+      version: 9,
+      storage: this.memory.settings,
       motionQualities: this.motionQualities.capture(),
       predictions: this.predictionCount,
       ...(this.eventQueue ? { events: this.eventQueue.capture() } : {}),
@@ -891,7 +908,7 @@ export abstract class PhysicsWorld<
     install: (entries: readonly SavedExtension[]) => void,
   ): void {
     const s = decodeRuntime(saved);
-    this.configuration.loadRuntime(saved.configuration);
+
     this.previousSettings =
       saved.previousSettings === null
         ? undefined
@@ -1208,7 +1225,10 @@ export abstract class PhysicsWorld<
       return;
     }
     this.sync();
-    const sweep = (this.sweep ??= { broadPhase: new LinearSweep(), impact: new ContactBatch() }),
+    const sweep = (this.sweep ??= {
+        broadPhase: new LinearSweep(),
+        impact: new ContactBatch(this.memory.columns(this.memory.settings.initialContactCapacity)),
+      }),
       batch = sweep.impact;
     let safe = dt;
     batch.begin();
@@ -1253,7 +1273,10 @@ export abstract class PhysicsWorld<
     else if (safe > 0) yield { kind: "motion", dt: safe };
   }
   private *sweptMotion(dt: number, settings: WorldSettings<V>): Generator<TickWork, void> {
-    const sweep = (this.sweep ??= { broadPhase: new LinearSweep(), impact: new ContactBatch() });
+    const sweep = (this.sweep ??= {
+      broadPhase: new LinearSweep(),
+      impact: new ContactBatch(this.memory.columns(this.memory.settings.initialContactCapacity)),
+    });
     let remaining = dt,
       events = 0;
     while (remaining > 0) {

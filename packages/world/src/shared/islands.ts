@@ -1,3 +1,4 @@
+import type { RealArray } from "@ningy/physics-core";
 import type { SparseIndex } from "@ningy/physics-core";
 import { booleanParameter, numberParameter, type Values } from "@ningy/physics-config";
 import type {
@@ -30,17 +31,17 @@ const ANCHORED = 1,
   HAS_AWAKE = 8,
   DEFORMING = 16;
 export interface IslandMotion {
-  readonly invMass: Float64Array;
-  readonly gravityFactor: Float64Array;
-  readonly sleeping: Float64Array;
-  readonly quietTime: Float64Array;
-  readonly vx: Float64Array;
-  readonly vy: Float64Array;
-  readonly vz?: Float64Array;
-  readonly omega?: Float64Array;
-  readonly wx?: Float64Array;
-  readonly wy?: Float64Array;
-  readonly wz?: Float64Array;
+  readonly invMass: RealArray;
+  readonly gravityFactor: RealArray;
+  readonly sleeping: RealArray;
+  readonly quietTime: RealArray;
+  readonly vx: RealArray;
+  readonly vy: RealArray;
+  readonly vz?: RealArray;
+  readonly omega?: RealArray;
+  readonly wx?: RealArray;
+  readonly wy?: RealArray;
+  readonly wz?: RealArray;
 }
 function angularSpeed2(f: IslandMotion, row: number): number {
   if (f.omega) return f.omega[row]! ** 2;

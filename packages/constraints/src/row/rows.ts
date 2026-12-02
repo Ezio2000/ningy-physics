@@ -64,7 +64,10 @@ const columns = [
 ] as const;
 /** Compact scalar constraints. A positive multiplier applies Jᵀ to both endpoints. */
 export class ConstraintRows {
-  readonly data = new Float64Columns(columns);
+  readonly data: Float64Columns<(typeof columns)[number]>;
+  constructor(options: number | import("@ningy/physics-memory").ColumnOptions = 16) {
+    this.data = new Float64Columns(columns, options);
+  }
   get size() {
     return this.data.size;
   }

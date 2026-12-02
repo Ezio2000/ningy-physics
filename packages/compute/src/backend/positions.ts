@@ -1,3 +1,4 @@
+import type { RealArray } from "@ningy/physics-core";
 import { integer, finite } from "@ningy/physics-core";
 import { alignUp } from "@ningy/physics-memory";
 import { enumParameter, numberParameter } from "@ningy/physics-config";
@@ -27,12 +28,12 @@ export const computeParameters = {
 export type BackendKind = "javascript" | "wasm" | "wasm-simd";
 export type BackendSelection = BackendKind | "auto";
 export interface PositionColumns {
-  readonly x: Float64Array;
-  readonly y: Float64Array;
-  readonly z?: Float64Array;
-  readonly vx: Float64Array;
-  readonly vy: Float64Array;
-  readonly vz?: Float64Array;
+  readonly x: RealArray;
+  readonly y: RealArray;
+  readonly z?: RealArray;
+  readonly vx: RealArray;
+  readonly vy: RealArray;
+  readonly vz?: RealArray;
 }
 export interface PositionBackend {
   readonly kind: BackendKind;
@@ -41,16 +42,16 @@ export interface PositionBackend {
     p: PositionColumns,
     count: number,
     dt: number,
-    mobility: Float64Array,
-    sleep?: Float64Array,
+    mobility: RealArray,
+    sleep?: RealArray,
   ): void;
 }
 export function validateBatch(
   p: PositionColumns,
   count: number,
   dt: number,
-  m: Float64Array,
-  s?: Float64Array,
+  m: RealArray,
+  s?: RealArray,
 ): void {
   finite(dt, "compute step");
   integer(
@@ -72,7 +73,7 @@ export function validateBatch(
 }
 export const javascriptBackend: PositionBackend = Object.freeze({
   kind: "javascript",
-  advance(p: PositionColumns, count: number, dt: number, m: Float64Array, s?: Float64Array) {
+  advance(p: PositionColumns, count: number, dt: number, m: RealArray, s?: RealArray) {
     validateBatch(p, count, dt, m, s);
     for (let i = 0; i < count; i++) {
       if (!m[i] || s?.[i]) continue;
@@ -106,7 +107,7 @@ export class PackedPositions {
   view(buffer: ArrayBufferLike, field: number): Float64Array {
     return new Float64Array(buffer, field * this.stride, this.count);
   }
-  load(buffer: ArrayBufferLike, p: PositionColumns, m: Float64Array, s?: Float64Array): void {
+  load(buffer: ArrayBufferLike, p: PositionColumns, m: RealArray, s?: RealArray): void {
     const n = this.count,
       d = this.dimension;
     this.view(buffer, 0).set(p.x.subarray(0, n));
@@ -145,7 +146,7 @@ class WasmPositions implements PositionBackend {
     this.memory = instance.exports.memory as WebAssembly.Memory;
     this.kernel = instance.exports.advance as typeof this.kernel;
   }
-  advance(p: PositionColumns, count: number, dt: number, m: Float64Array, s?: Float64Array): void {
+  advance(p: PositionColumns, count: number, dt: number, m: RealArray, s?: RealArray): void {
     validateBatch(p, count, dt, m, s);
     if (!count) return;
     const packed = new PackedPositions(count, p.z ? 3 : 2),

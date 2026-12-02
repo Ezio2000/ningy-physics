@@ -109,7 +109,10 @@ export class StageTimer {
   private start = 0;
   private table: Partial<Record<Stage, number>> = {};
   latest: StepTimings = { total: 0, stages: {} };
-  constructor(private readonly clock: () => number) {}
+  constructor(
+    private readonly clock: () => number,
+    private readonly report?: (sample: StepTimings) => void,
+  ) {}
   begin(): void {
     this.current = undefined;
     this.table = {};
@@ -125,6 +128,7 @@ export class StageTimer {
     this.close(now);
     this.current = undefined;
     this.latest = { total: now - this.start, stages: Object.freeze(this.table) };
+    this.report?.(this.latest);
   }
   private close(now: number): void {
     if (!Number.isFinite(now) || now < this.last)

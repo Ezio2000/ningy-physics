@@ -36,7 +36,7 @@ export class PhysicsWorld2D extends PhysicsWorld<
   protected readonly colliders: Colliders2D;
   readonly queries: WorldQueries<Vector2, ConvexShape2D, Transform2D>;
   protected readonly rowSolver: RigidRowSolver;
-  private readonly rowContacts = new ContactRowSolver();
+  protected readonly rowContacts: ContactRowSolver;
   private readonly contactSolver: WorldContactSolver<Bodies2D>;
   constructor(
     options: WorldOptions<Vector2> = {},
@@ -50,10 +50,13 @@ export class PhysicsWorld2D extends PhysicsWorld<
       algorithms,
       solveContacts2D,
       restore?.snapshot,
+      [0, -9.81] as Vector2,
+      options,
+      restore?.restart,
     );
     super(
-      [0, -9.81],
-      options,
+      context.configuration,
+      context.memory,
       context.ecs,
       2,
       context.algorithmState,
@@ -61,7 +64,9 @@ export class PhysicsWorld2D extends PhysicsWorld<
       algorithms.integrator,
     );
     this.bodies = context.bodies;
-    this.rowSolver = new RigidRowSolver(this.bodies);
+    const columns = context.memory.columns(context.memory.settings.initialConstraintCapacity);
+    this.rowSolver = new RigidRowSolver(this.bodies, columns);
+    this.rowContacts = new ContactRowSolver(columns);
     this.colliders = context.colliders;
     this.contactSolver = context.solver;
     this.queries = new WorldQueries(
@@ -76,6 +81,17 @@ export class PhysicsWorld2D extends PhysicsWorld<
     );
     if (context.raw)
       this.restoreRuntime(context.raw, (entries) => restore?.extensions?.(this, entries));
+  }
+  /** Recreate storage with pending restart settings while preserving simulated state and the original world. */
+  restart(
+    algorithms: WorldAlgorithms<Bodies2D> = {},
+    extensions?: WorldRestoration<PhysicsWorld2D>["extensions"],
+  ): PhysicsWorld2D {
+    return new PhysicsWorld2D({}, algorithms, {
+      snapshot: this.snapshot(),
+      restart: true,
+      ...(extensions ? { extensions } : {}),
+    });
   }
   static fromSnapshot(
     snapshot: unknown,

@@ -1,4 +1,4 @@
-import { integer } from "@ningy/physics-core";
+import { integer, type RealArray } from "@ningy/physics-core";
 import { applyAngularImpulse3D, inverseInertiaDot, type Bodies3D } from "@ningy/physics-dynamics";
 import {
   aggregateDistance,
@@ -10,7 +10,7 @@ import {
 export interface ParticleContactBatch {
   readonly size: number;
   readonly fields: Readonly<
-    Record<"x" | "y" | "z" | "vx" | "vy" | "vz" | "invMass" | "radius", Float64Array>
+    Record<"x" | "y" | "z" | "vx" | "vy" | "vz" | "invMass" | "radius", RealArray>
   >;
 }
 export interface ParticleSurfaceOptions {

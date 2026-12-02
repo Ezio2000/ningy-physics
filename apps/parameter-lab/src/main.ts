@@ -54,6 +54,17 @@ const groups: Record<string, readonly Key[]> = {
     "maxFrameDelta",
     "maxStepsPerFrame",
   ],
+  内存: [
+    "storagePrecision",
+    "initialEntityCapacity",
+    "initialBodyCapacity",
+    "initialColliderCapacity",
+    "initialContactCapacity",
+    "initialConstraintCapacity",
+    "bufferGrowthFactor",
+    "chunkSize",
+    "memoryBudget",
+  ],
   碰撞检测: [
     "broadPhaseStrategy",
     "fatAabbMargin",
@@ -125,6 +136,15 @@ const names: Record<Key, string> = {
   speculativeContactDistance: "预测保留间距",
   ccdSubsteps: "连续碰撞子步",
   angularSweepMode: "角扫掠策略",
+  storagePrecision: "刚体存储精度",
+  initialEntityCapacity: "初始实体容量",
+  initialBodyCapacity: "初始刚体容量",
+  initialColliderCapacity: "初始碰撞体容量",
+  initialContactCapacity: "初始接触容量",
+  initialConstraintCapacity: "初始约束容量",
+  bufferGrowthFactor: "扩容倍率",
+  chunkSize: "扩容行数粒度",
+  memoryBudget: "物理缓冲预算",
   integrator: "平移积分器",
   broadPhaseStrategy: "宽相策略",
   fatAabbMargin: "动态树外扩",
@@ -221,6 +241,7 @@ function update(key: Key, value: unknown) {
   if (Object.hasOwn(solverParameters, key)) w.configure({ solver: { [key]: value } });
   else if (Object.hasOwn(collisionParameters, key)) w.configure({ collision: { [key]: value } });
   else w.configure({ [key]: value });
+  if (w.configuration.schema[key].updatePolicy === "restart") applyStorage(selected());
   log(names[key] + " → " + pretty(w.configuration.resolve()[key]));
   showMetrics();
 }
@@ -395,14 +416,22 @@ function showMetrics() {
     metrics.append(tr);
   });
 }
-function wireTiming() {
-  for (const sim of simulations) {
-    let start = 0;
-    sim.world.on("before-step", () => {
-      start = performance.now();
-    });
-    sim.world.on("after-step", () => sim.timings.record(performance.now() - start));
+function wireTiming(sim: (typeof simulations)[number]) {
+  sim.world.startProfiling(
+    () => performance.now(),
+    (sample) => sim.timings.record(sample.total),
+  );
+}
+function applyStorage(sim: (typeof simulations)[number]) {
+  const next = sim.world.restart();
+  for (const object of sim.objects)
+    object.id = next.resolveBody(object.id.index, object.id.generation);
+  for (const link of sim.links) {
+    link[0] = next.resolveBody(link[0].index, link[0].generation);
+    link[1] = next.resolveBody(link[1].index, link[1].generation);
   }
+  sim.world = next;
+  wireTiming(sim);
 }
 function redraw() {
   simulations.forEach((sim, i) => {
@@ -418,9 +447,9 @@ function resetScene(keep: boolean) {
     next.world.configuration.restore(
       keep ? previous : { ...next.world.configuration.snapshot(), preset: previous.preset },
     );
+    applyStorage(next);
     return next;
   });
-  wireTiming();
   renderControls();
   redraw();
   showMetrics();
@@ -457,6 +486,7 @@ element("export").onclick = () => {
 element("import").onclick = () =>
   action(() => {
     selected().world.configuration.restore(JSON.parse(json.value));
+    applyStorage(selected());
     log("导入配置");
     renderControls();
     showMetrics();
@@ -474,7 +504,7 @@ function animate(now: number) {
   }
   requestAnimationFrame(animate);
 }
-wireTiming();
+simulations.forEach(wireTiming);
 renderControls();
 showMetrics();
 requestAnimationFrame(animate);

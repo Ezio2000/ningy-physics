@@ -37,7 +37,7 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
       if (f.motion[i] === DYNAMIC ? f.invInertia[i]! <= 0 : f.invInertia[i] !== 0)
         throw new RangeError("Invalid planar inverse inertia");
   }
-  constructor(capacity = 16) {
+  constructor(capacity: number | import("@ningy/physics-memory").RealColumnOptions = 16) {
     super(columns, capacity);
   }
   add(key: number, options: BodyOptions2D = {}, inertiaScale = 1): number {
@@ -51,6 +51,15 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
       throw new RangeError("Static bodies must be at rest");
     const inertia = positive(options.inertia ?? (options.mass ?? 1) * inertiaScale, "inertia");
     const inverse = positive(1 / inertia, "inverse inertia");
+    if (this.data.precision !== "float64") {
+      this.data.assertRepresentable("invInertia", inverse, true);
+      for (let j = 0; j < 2; j++) {
+        this.data.assertRepresentable(j ? "y" : "x", p[j]!);
+        this.data.assertRepresentable(j ? "vy" : "vx", v[j]!);
+      }
+      this.data.assertRepresentable("angle", angle);
+      this.data.assertRepresentable("omega", omega);
+    }
     const i = this.insert(key, options),
       f = this.data.fields;
     f.invInertia[i] = f.motion[i] === DYNAMIC ? inverse : 0;

@@ -17,10 +17,10 @@ export function rotateVector(q: Quaternion, v: Vector3): Vector3 {
 }
 /** Advance a unit orientation under constant world angular velocity, writing back one SoA row. */
 export function integrateRotation(
-  x: Float64Array,
-  y: Float64Array,
-  z: Float64Array,
-  w: Float64Array,
+  x: Float32Array | Float64Array,
+  y: Float32Array | Float64Array,
+  z: Float32Array | Float64Array,
+  w: Float32Array | Float64Array,
   i: number,
   wx: number,
   wy: number,

@@ -65,7 +65,10 @@ export type ContactFields = Readonly<Record<(typeof columns)[number], Float64Arr
 
 /** Persistent manifold rows keyed by entity pair and geometric feature, independent of dense body order. */
 export class ContactBatch {
-  readonly data = new Float64Columns(columns);
+  readonly data: Float64Columns<(typeof columns)[number]>;
+  constructor(options: number | import("@ningy/physics-memory").ColumnOptions = 16) {
+    this.data = new Float64Columns(columns, options);
+  }
   private readonly pairs = new Map<number, Map<number, number[]>>();
   private readonly memberships: number[][] = [];
   private readonly blocks = new WeakMap<readonly number[], NormalBlock>();

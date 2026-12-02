@@ -37,6 +37,9 @@ function matchesAny(stores: readonly ComponentStorage[], key: number): boolean {
 
 /** Entity identity and component lifetime for one world. Structural mutations are deferred during iteration. */
 export class World {
+  reserveEntities(capacity: number): void {
+    this.membership.index.reserve(capacity);
+  }
   private entities = new HandleTable<"entity">();
   private readonly membership = new TagComponent("entities");
   readonly systems = new SystemScheduler<World>();

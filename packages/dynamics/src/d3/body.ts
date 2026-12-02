@@ -80,10 +80,17 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
     super.loadState(copyStateValue(saved.body), validate);
     const frames = stateArray(saved.principal);
     if (frames.length !== this.size) throw new RangeError("Inertia frame count mismatch");
-    const f = this.data.fields;
+    const sourcePrecision = stateRecord(saved.body).precision ?? "float64",
+      precisionChanged = sourcePrecision !== this.data.precision;
+    const f = this.data.fields,
+      tolerance = f.qw instanceof Float32Array || sourcePrecision === "float32" ? 4e-6 : 1e-9;
     for (let i = 0; i < frames.length; i++) {
-      if (Math.abs(Math.hypot(f.qx[i]!, f.qy[i]!, f.qz[i]!, f.qw[i]!) - 1) > 1e-10)
+      if (Math.abs(Math.hypot(f.qx[i]!, f.qy[i]!, f.qz[i]!, f.qw[i]!) - 1) > tolerance)
         throw new RangeError("Saved orientation is not unit length");
+      if (precisionChanged) {
+        const scale = 1 / Math.hypot(f.qx[i]!, f.qy[i]!, f.qz[i]!, f.qw[i]!);
+        for (const q of [f.qx, f.qy, f.qz, f.qw]) q[i] = q[i]! * scale;
+      }
       const frame = frames[i];
       if (
         f.motion[i] !== DYNAMIC &&
@@ -95,7 +102,7 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
         if (
           f.motion[i] === DYNAMIC &&
           (!(f.inertiaXX[i]! > 0) ||
-            Math.abs(f.inertiaXX[i]! * f.inverseXX[i]! - 1) > 1e-9 ||
+            Math.abs(f.inertiaXX[i]! * f.inverseXX[i]! - 1) > tolerance ||
             f.inverseXX[i] !== f.inverseYY[i] ||
             f.inverseYY[i] !== f.inverseZZ[i] ||
             f.inertiaXX[i] !== f.inertiaYY[i] ||
@@ -108,6 +115,8 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
             f.inverseYZ[i] !== 0)
         )
           throw new RangeError("Invalid isotropic inertia");
+        if (precisionChanged && f.motion[i] === DYNAMIC)
+          f.inverseXX[i] = f.inverseYY[i] = f.inverseZZ[i] = 1 / f.inertiaXX[i]!;
         continue;
       }
       const data = stateRecord(frame),
@@ -143,14 +152,14 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
       updateWorldInertia(f, i, restored, this.axisScratch);
       tensorFields.forEach((field, n) => {
         const scale = field.startsWith("inverse") ? restored.inverse[0] : m[2];
-        if (Math.abs(stored[n]! - f[field][i]!) > 1e-9 * scale)
+        if (Math.abs(stored[n]! - f[field][i]!) > tolerance * scale)
           throw new RangeError("Saved world inertia disagrees with principal axes");
-        f[field][i] = stored[n]!;
+        if (!precisionChanged) f[field][i] = stored[n]!;
       });
       this.principal.push(restored);
     }
   }
-  constructor(capacity = 16) {
+  constructor(capacity: number | import("@ningy/physics-memory").RealColumnOptions = 16) {
     super(columns, capacity);
   }
   add(key: number, options: BodyOptions3D = {}, unitInertia: number | Symmetric3 = 1): number {
@@ -170,6 +179,19 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
           ? unitInertia * mass
           : (unitInertia.map((x) => x * mass) as unknown as Symmetric3)),
     );
+    if (this.data.precision !== "float64") {
+      const pos = ["x", "y", "z"] as const,
+        vel = ["vx", "vy", "vz"] as const,
+        spin = ["wx", "wy", "wz"] as const;
+      for (let j = 0; j < 3; j++) {
+        this.data.assertRepresentable(pos[j]!, p[j]!);
+        this.data.assertRepresentable(vel[j]!, v[j]!);
+        this.data.assertRepresentable(spin[j]!, w[j]!);
+        const moment = typeof inertia === "number" ? inertia : inertia.moments[j]!;
+        this.data.assertRepresentable("inertiaXX", moment, true);
+        this.data.assertRepresentable("inverseXX", 1 / moment, true);
+      }
+    }
     const i = this.insert(key, options),
       f = this.data.fields;
     [f.x[i], f.y[i], f.z[i]] = p;

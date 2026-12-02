@@ -12,3 +12,5 @@ export * from "./bitset/bit-set.js";
 export * from "./hash/bytes.js";
 export * from "./lifecycle/resource-scope.js";
 export * from "./types/state-value.js";
+
+export type { RealArray } from "./types/real-array.js";

@@ -1,3 +1,4 @@
+import type { RealArray } from "@ningy/physics-core";
 import {
   copyStateValue,
   stateArray,
@@ -37,20 +38,20 @@ export interface MotionIntegrator {
   ): void;
 }
 interface Columns {
-  readonly x: Float64Array;
-  readonly y: Float64Array;
-  readonly z?: Float64Array;
-  readonly vx: Float64Array;
-  readonly vy: Float64Array;
-  readonly vz?: Float64Array;
-  readonly fx: Float64Array;
-  readonly fy: Float64Array;
-  readonly fz?: Float64Array;
-  readonly motion: Float64Array;
-  readonly invMass: Float64Array;
-  readonly gravityFactor: Float64Array;
-  readonly linearDamping: Float64Array;
-  readonly sleeping: Float64Array;
+  readonly x: RealArray;
+  readonly y: RealArray;
+  readonly z?: RealArray;
+  readonly vx: RealArray;
+  readonly vy: RealArray;
+  readonly vz?: RealArray;
+  readonly fx: RealArray;
+  readonly fy: RealArray;
+  readonly fz?: RealArray;
+  readonly motion: RealArray;
+  readonly invMass: RealArray;
+  readonly gravityFactor: RealArray;
+  readonly linearDamping: RealArray;
+  readonly sleeping: RealArray;
 }
 interface History {
   h: number;

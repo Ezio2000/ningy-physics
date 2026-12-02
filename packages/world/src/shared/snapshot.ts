@@ -15,6 +15,8 @@ import {
   type BroadPhase,
   type ColliderStore,
 } from "@ningy/physics-collision";
+import { WorldStorage } from "./storage.js";
+import { WorldConfiguration, type WorldOptions } from "./world-config.js";
 import type { WorldAlgorithms, WorldContactSolver } from "./algorithms.js";
 import type { BodyId, Stage } from "./physics-world.js";
 export interface StateParticipant {
@@ -43,6 +45,7 @@ export interface PhysicsExtension extends StateParticipant {
 }
 export interface WorldRestoration<W> {
   readonly snapshot: unknown;
+  readonly restart?: boolean;
   readonly extensions?: (world: W, entries: readonly SavedExtension[]) => void;
 }
 export interface SolverMetrics {
@@ -67,7 +70,8 @@ function solverMetrics(input: unknown): SolverMetrics {
 }
 export interface RigidWorldSnapshot {
   readonly format: "ningy-physics";
-  readonly version: 8;
+  readonly version: 9;
+  readonly storage?: import("./storage.js").WorldStorageSettings;
   readonly motionQualities: StateValue;
   readonly predictions: number;
   readonly events?: StateValue;
@@ -94,17 +98,33 @@ function readClock(s: Record<string, unknown>, key: string, whole = false): numb
   return whole ? integer(v, 0, Number.MAX_SAFE_INTEGER, key) : nonnegative(v, key);
 }
 /** Register domain stores against either a fresh ECS registry or its fully restored equivalent. */
-export function rigidContext<B extends ComponentStorage, C extends ColliderStore>(
+export function rigidContext<
+  B extends ComponentStorage,
+  C extends ColliderStore,
+  V extends readonly number[],
+>(
   dimension: 2 | 3,
-  Body: new () => B,
-  Collider: new (phase?: BroadPhase) => C,
+  Body: new (options?: import("@ningy/physics-memory").RealColumnOptions) => B,
+  Collider: new (phase?: BroadPhase, options?: import("@ningy/physics-memory").ColumnOptions) => C,
   algorithms: WorldAlgorithms<B>,
   defaultSolver: WorldContactSolver<B>,
   input: unknown,
+  gravity: V,
+  options: WorldOptions<V>,
+  restart = false,
 ) {
   const raw = input === undefined ? undefined : stateRecord(input);
-  if (raw && (raw.format !== "ningy-physics" || raw.version !== 8 || raw.dimension !== dimension))
+  if (raw && (raw.format !== "ningy-physics" || raw.version !== 9 || raw.dimension !== dimension))
     throw new TypeError("Incompatible rigid-world snapshot");
+  const configuration = new WorldConfiguration(gravity, options);
+  if (raw) configuration.loadRuntime(raw.configuration);
+  if (restart) configuration.parameters.boundary("restart");
+  const memory = new WorldStorage(
+    raw?.storage && !restart
+      ? (stateRecord(raw.storage) as unknown as import("./storage.js").WorldStorageSettings)
+      : configuration.current(),
+  );
+  configuration.bindStorage(memory.settings);
   const saved = raw ? stateRecord(raw.algorithms) : undefined;
   const archivedKind =
     typeof saved?.name === "string" && saved.name.startsWith("builtin/")
@@ -124,8 +144,13 @@ export function rigidContext<B extends ComponentStorage, C extends ColliderStore
     throw new Error("Snapshot requires matching world algorithms");
   let bodies!: B, colliders!: C;
   const register = (ecs: World) => {
-    bodies = ecs.register(Body);
-    colliders = ecs.register(Collider, phase);
+    ecs.reserveEntities(memory.settings.initialEntityCapacity);
+    bodies = ecs.register(Body, memory.columns(memory.settings.initialBodyCapacity));
+    colliders = ecs.register(
+      Collider,
+      phase,
+      memory.columns(memory.settings.initialColliderCapacity),
+    );
     if (algorithms.collisionHooks) {
       colliders.hooks = algorithms.collisionHooks;
       colliders.materials.mixer = algorithms.collisionHooks.material;
@@ -152,7 +177,7 @@ export function rigidContext<B extends ComponentStorage, C extends ColliderStore
         },
       }
     : undefined;
-  return { ecs, bodies, colliders, solver, raw, algorithmState };
+  return { ecs, bodies, colliders, solver, raw, algorithmState, configuration, memory };
 }
 export function decodeRuntime(s: Record<string, unknown>) {
   return {

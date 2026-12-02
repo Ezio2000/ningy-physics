@@ -30,6 +30,7 @@
     "@ningy/physics-dynamics": "workspace:*",
     "@ningy/physics-constraints": "workspace:*",
     "@ningy/physics-solver": "workspace:*",
-    "@ningy/physics-compute": "workspace:*"
+    "@ningy/physics-compute": "workspace:*",
+    "@ningy/physics-memory": "workspace:*"
   }
 }
