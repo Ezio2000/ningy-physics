@@ -1,0 +1,12 @@
+export * from "@ningy/physics-config";
+export {
+  WorldConfiguration,
+  type WorldOptions,
+  type WorldPreset,
+  type WorldSettings,
+} from "@ningy/physics-world";
+export { bodyParameters } from "@ningy/physics-dynamics";
+export { materialParameters, ccdParameters } from "@ningy/physics-collision";
+export { solverParameters } from "@ningy/physics-solver";
+export { particleParameters } from "@ningy/physics-particles";
+export { fluidParameters } from "@ningy/physics-fluid";

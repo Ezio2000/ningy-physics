@@ -11,6 +11,10 @@
 "@ningy/physics-constraints": minor
 "@ningy/physics-solver": minor
 "@ningy/physics-world": minor
+"@ningy/physics-particles": minor
+"@ningy/physics-softbody": minor
+"@ningy/physics-fluid": minor
+"@ningy/physics-diagnostics": minor
 ---
 
-Introduce fixed-step planar and spatial rigid-body simulation and the public foundation packages.
+Introduce fixed-step rigid-body simulation, continuous round-shape collision, distance joints, diagnostics and coupled particle, soft-body and fluid domains.

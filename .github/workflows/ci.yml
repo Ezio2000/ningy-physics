@@ -11,3 +11,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - run: pnpm test:pack
+      - run: pnpm test:minigames
+      - run: pnpm test:browser
+      - run: pnpm test:lab

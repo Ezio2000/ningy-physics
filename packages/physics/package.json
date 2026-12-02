@@ -38,6 +38,14 @@
     "./diagnostics": {
       "types": "./dist/diagnostics/index.d.ts",
       "import": "./dist/diagnostics/index.js"
+    },
+    "./configuration": {
+      "types": "./dist/configuration/index.d.ts",
+      "import": "./dist/configuration/index.js"
+    },
+    "./rigidbody": {
+      "types": "./dist/rigidbody/index.d.ts",
+      "import": "./dist/rigidbody/index.js"
     }
   },
   "scripts": {

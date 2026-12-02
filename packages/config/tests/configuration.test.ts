@@ -1,13 +1,4 @@
 import { expect, it } from "vitest";
-
-it("rejects non-record snapshot overrides without clearing existing values", () => {
-  const config = new Configuration(schema, "world");
-  config.update({ iterations: 19 });
-  for (const overrides of [new Map(), new Date(), [], null]) {
-    expect(() => config.restore({ version: 1, scope: "world", overrides })).toThrow();
-    expect(config.get("iterations")).toBe(19);
-  }
-});
 import {
   Configuration,
   PresetRegistry,
@@ -72,4 +63,13 @@ it("composes validated presets in priority order", () => {
   presets.register("precision", { iterations: 32 }, "base");
   expect(presets.compose("precision", "base")).toEqual({ iterations: 4 });
   expect(() => presets.register("invalid", { iterations: 0 })).toThrow();
+});
+
+it("rejects non-record snapshot overrides without clearing existing values", () => {
+  const config = new Configuration(schema, "world");
+  config.update({ iterations: 19 });
+  for (const overrides of [new Map(), new Date(), [], null]) {
+    expect(() => config.restore({ version: 1, scope: "world", overrides })).toThrow();
+    expect(config.get("iterations")).toBe(19);
+  }
 });
