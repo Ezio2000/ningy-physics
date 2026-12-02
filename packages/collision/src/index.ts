@@ -20,3 +20,10 @@ export * from "./material/material.js";
 export * from "./shared/filter.js";
 
 export * from "./ccd/motion-quality.js";
+
+export {
+  CollisionDispatch,
+  type DispatchShape,
+  type PairAlgorithm,
+  type PairWitness,
+} from "./narrowphase/dispatch.js";

@@ -5,7 +5,12 @@ import type { Transform2D } from "@ningy/physics-math";
 import { rigidContext, type WorldRestoration } from "../shared/snapshot.js";
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
 import { checkVector, type Vector2 } from "@ningy/physics-math";
-import type { Shape2D, ConvexShape2D } from "@ningy/physics-geometry";
+import {
+  ShapeRegistry,
+  RegisteredShape,
+  type Shape2D,
+  type ConvexShape2D,
+} from "@ningy/physics-geometry";
 import {
   massAtUnitDensity2D,
   unitShapeMass2D,
@@ -24,7 +29,7 @@ export interface BodyDefinition2D extends BodyOptions2D {
   readonly motionQuality?: import("@ningy/physics-collision").BodyMotionQuality;
   readonly centerOfMass?: Vector2;
   readonly density?: number;
-  readonly shape?: Shape2D;
+  readonly shape?: Shape2D | RegisteredShape<Shape2D>;
   readonly collider?: ColliderOptions;
 }
 export class PhysicsWorld2D extends PhysicsWorld<
@@ -36,6 +41,7 @@ export class PhysicsWorld2D extends PhysicsWorld<
 > {
   protected readonly bodies: Bodies2D;
   protected readonly colliders: Colliders2D;
+  readonly shapes = new ShapeRegistry<Shape2D>();
   readonly queries: WorldQueries<Vector2, ConvexShape2D, Transform2D>;
   protected readonly rowSolver: RigidRowSolver;
   protected readonly rowContacts: ContactRowSolver;
@@ -103,11 +109,12 @@ export class PhysicsWorld2D extends PhysicsWorld<
     return new PhysicsWorld2D({}, algorithms, extensions ? { snapshot, extensions } : { snapshot });
   }
   protected insert(key: number, o: BodyDefinition2D): void {
-    if (o.shape?.kind === "half-space" && o.type !== "static")
+    const tagged = o.shape?.kind === "registered" ? o.shape : undefined,
+      shape = o.shape?.kind === "registered" ? o.shape.geometry : o.shape;
+    if (shape?.kind === "half-space" && o.type !== "static")
       throw new RangeError("A half-space requires a static body");
     if (o.collider && !o.shape) throw new RangeError("Collider options require a shape");
-    const shape = o.shape,
-      mass = shape && shape.kind !== "half-space" ? unitShapeMass2D(shape) : undefined;
+    const mass = shape && shape.kind !== "half-space" ? unitShapeMass2D(shape) : undefined;
     const density =
       o.density ?? o.collider?.materialOverride?.density ?? o.collider?.material?.settings.density;
     if (density !== undefined) materialParameters.density.parse(density);
@@ -132,6 +139,7 @@ export class PhysicsWorld2D extends PhysicsWorld<
       (mass?.inertia ?? 1) + offset,
     );
     if (shape) this.colliders.add(key, shape, o.angle, o.collider, center);
+    if (tagged) this.colliders.tagShape(key, tagged.type, tagged.parameters);
     if (derived !== undefined && o.density === undefined) this.trackMaterialDensity(key, density!);
   }
   protected prepareMassEdit(key: number, p: MassTuning<Vector2, number>): () => void {

@@ -137,7 +137,9 @@ export function rigidContext<
     (archivedKind ? createBroadPhase(archivedKind, saved!.state) : new SweepAndPrune());
   const solver = algorithms.solveContacts ?? defaultSolver;
   const description =
-    solver === defaultSolver && !algorithms.collisionHooks ? describeBroadPhase(phase) : undefined;
+    solver === defaultSolver && !algorithms.collisionHooks && !algorithms.dispatch
+      ? describeBroadPhase(phase)
+      : undefined;
   const builtin = description ? "builtin/" + description.kind : undefined;
   const name = algorithms.state?.name ?? builtin;
   if (algorithms.state && (!name || name.startsWith("builtin/")))
@@ -153,6 +155,7 @@ export function rigidContext<
       phase,
       memory.columns(memory.settings.initialColliderCapacity),
     );
+    colliders.dispatch = algorithms.dispatch;
     if (algorithms.collisionHooks) {
       colliders.hooks = algorithms.collisionHooks;
       colliders.materials.mixer = algorithms.collisionHooks.material;

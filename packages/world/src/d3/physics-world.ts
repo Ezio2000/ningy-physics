@@ -5,7 +5,12 @@ import type { Transform3D } from "@ningy/physics-math";
 import { rigidContext, type WorldRestoration } from "../shared/snapshot.js";
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
 import { Vector3, Symmetric3, checkVector } from "@ningy/physics-math";
-import type { Shape3D, ConvexShape3D } from "@ningy/physics-geometry";
+import {
+  ShapeRegistry,
+  RegisteredShape,
+  type Shape3D,
+  type ConvexShape3D,
+} from "@ningy/physics-geometry";
 import {
   massAtUnitDensity3D,
   unitShapeMass3D,
@@ -32,7 +37,7 @@ export interface BodyDefinition3D extends BodyOptions3D {
   readonly motionQuality?: import("@ningy/physics-collision").BodyMotionQuality;
   readonly centerOfMass?: Vector3;
   readonly density?: number;
-  readonly shape?: Shape3D;
+  readonly shape?: Shape3D | RegisteredShape<Shape3D>;
   readonly collider?: ColliderOptions;
 }
 export class PhysicsWorld3D extends PhysicsWorld<
@@ -44,6 +49,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
 > {
   protected readonly bodies: Bodies3D;
   protected readonly colliders: Colliders3D;
+  readonly shapes = new ShapeRegistry<Shape3D>();
   readonly queries: WorldQueries<Vector3, ConvexShape3D, Transform3D>;
   protected readonly rowSolver: RigidRowSolver;
   protected readonly rowContacts: ContactRowSolver;
@@ -141,18 +147,19 @@ export class PhysicsWorld3D extends PhysicsWorld<
     this.bodies.rotateBy(row, ...spin);
   }
   protected insert(key: number, o: BodyDefinition3D): void {
-    if (o.shape?.kind === "half-space" && o.type !== "static")
+    const tagged = o.shape?.kind === "registered" ? o.shape : undefined,
+      shape = o.shape?.kind === "registered" ? o.shape.geometry : o.shape;
+    if (shape?.kind === "half-space" && o.type !== "static")
       throw new RangeError("A half-space requires a static body");
     if (o.collider && !o.shape) throw new RangeError("Collider options require a shape");
-    const shape = o.shape,
-      mass =
-        !shape || shape.kind === "half-space"
-          ? undefined
-          : shape.kind === "compound" || shape.kind === "mesh" || shape.kind === "heightfield"
-            ? o.type === "static" || o.type === "kinematic"
-              ? undefined
-              : unitAggregateMass(shape)
-            : unitShapeMass3D(shape);
+    const mass =
+      !shape || shape.kind === "half-space"
+        ? undefined
+        : shape.kind === "compound" || shape.kind === "mesh" || shape.kind === "heightfield"
+          ? o.type === "static" || o.type === "kinematic"
+            ? undefined
+            : unitAggregateMass(shape)
+          : unitShapeMass3D(shape);
     const density =
       o.density ?? o.collider?.materialOverride?.density ?? o.collider?.material?.settings.density;
     if (density !== undefined) materialParameters.density.parse(density);
@@ -177,6 +184,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
         : (mass?.inertia ?? 1);
     this.bodies.add(key, derived === undefined ? o : { ...o, mass: derived }, unit);
     if (shape) this.colliders.add(key, shape, o.orientation, o.collider, center);
+    if (tagged) this.colliders.tagShape(key, tagged.type, tagged.parameters);
     if (derived !== undefined && o.density === undefined) this.trackMaterialDensity(key, density!);
   }
   protected prepareMassEdit(key: number, p: MassTuning<Vector3, Symmetric3>): () => void {

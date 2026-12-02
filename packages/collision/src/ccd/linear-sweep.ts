@@ -1,3 +1,4 @@
+import { continuousRule } from "./dispatched-sweep.js";
 import type { RealArray } from "@ningy/physics-core";
 import { SupportSweep } from "./support-sweep.js";
 import { BoxSweep, type RotationPath, type SweepSettings, type ConvexImpact } from "./box-sweep.js";
@@ -239,6 +240,25 @@ export class LinearSweep {
       proxies.aggregateAt(a) ||
       proxies.aggregateAt(b);
     if (!usesSupport && proxies.hooks.subshape && !proxies.hooks.subshape(ka, 0, kb, 0)) return;
+    const custom =
+      !overrideA && !overrideB
+        ? proxies.dispatch?.match(proxies.shapeType(a), proxies.shapeType(b))
+        : undefined;
+    if (custom) {
+      const result = continuousRule(
+        custom,
+        proxies,
+        a,
+        b,
+        index,
+        bodies,
+        path,
+        Math.min(dt, this.hit.time),
+        settings,
+      );
+      if (result && this.earlier(result.time, ka, kb)) this.accept(proxies, ka, kb, result, false);
+      return;
+    }
     if (usesSupport || proxies.boxAt(a) || proxies.boxAt(b)) {
       const impact = (usesSupport ? this.support : this.convex).search(
         proxies,

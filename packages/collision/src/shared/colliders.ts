@@ -1,3 +1,4 @@
+import { CollisionDispatch, discreteRule, type DispatchShape } from "../narrowphase/dispatch.js";
 import type { RealArray } from "@ningy/physics-core";
 import {
   ColliderMaterials,
@@ -110,6 +111,10 @@ export abstract class ColliderStore {
   readonly policy: CollisionPolicy;
   readonly materials = new ColliderMaterials();
   hooks: CollisionHooks = {};
+  dispatch: CollisionDispatch | undefined;
+  private poseIndex: SparseIndex | undefined;
+  private poseFields: ColliderPose | undefined;
+  private tags = new Map<number, { type: string; parameters: StateValue }>();
   private groups: number[] = [];
   get convexQuery() {
     return this.policy.query;
@@ -165,6 +170,50 @@ export abstract class ColliderStore {
         orientation: pose.orientation,
       },
       bounds: boundsAt(f, row),
+    };
+  }
+  tagShape(key: number, type: string, parameters: StateValue): void {
+    if (!type || this.index.rowOf(key) < 0) throw new RangeError("Invalid custom shape tag");
+    this.tags.set(key, { type, parameters: copyStateValue(parameters) });
+  }
+  shapeType(row: number): string {
+    return (
+      this.tags.get(this.index.keyAt(row))?.type ??
+      this.aggregates[row]?.shape.kind ??
+      this.advanced[row]?.shape.kind ??
+      (this.boxes[row]
+        ? "box"
+        : this.data.fields.radius[row]
+          ? this.dimension === 2
+            ? "circle"
+            : "sphere"
+          : "half-space")
+    );
+  }
+  dispatchShape(row: number, pose?: Transform3D): DispatchShape {
+    const key = this.index.keyAt(row),
+      f = this.data.fields,
+      tag = this.tags.get(key);
+    if (!pose) {
+      const p = this.poseFields!,
+        i = this.poseIndex!.rowOf(key),
+        a = p.angle?.[i];
+      pose = {
+        position: [f.x[row]!, f.y[row]!, f.z[row]!],
+        orientation:
+          a === undefined
+            ? [p.qx?.[i] ?? 0, p.qy?.[i] ?? 0, p.qz?.[i] ?? 0, p.qw?.[i] ?? 1]
+            : [0, 0, Math.sin(a / 2), Math.cos(a / 2)],
+      };
+    }
+    const info = this.describe(row, pose);
+    return {
+      key,
+      type: this.shapeType(row),
+      center: pose.position,
+      shape: info.shape,
+      pose: info.pose,
+      ...(tag ? { parameters: copyStateValue(tag.parameters) } : {}),
     };
   }
   massGeometry(key: number) {
@@ -240,6 +289,9 @@ export abstract class ColliderStore {
       columns: this.data.captureState(),
       materials: this.materials.capture(),
       groups: [...this.groups],
+      ...(this.tags.size
+        ? { shapeTags: [...this.tags].map(([key, t]) => [key, t.type, t.parameters]) }
+        : {}),
       advanced: saveAdvanced(this.advanced),
       aggregates: saveAggregates(this.aggregates),
       boxes: this.boxes.map((box) =>
@@ -260,6 +312,12 @@ export abstract class ColliderStore {
     const n = this.data.size;
     this.index.restoreKeys(saved.keys, n, validate);
     this.materials.load(saved.materials, n);
+    for (const raw of stateArray(saved.shapeTags ?? [])) {
+      const [key, type, param] = stateArray(raw);
+      if (typeof key !== "number" || typeof type !== "string" || this.tags.has(key))
+        throw new RangeError("Invalid saved shape tag");
+      this.tagShape(key, type, copyStateValue(param));
+    }
     this.groups =
       saved.groups === undefined
         ? Array<number>(n).fill(0)
@@ -499,6 +557,7 @@ export abstract class ColliderStore {
     this.isDirty = true;
   }
   remove(key: number): void {
+    this.tags.delete(key);
     const row = this.index.remove(key);
     if (row >= 0) {
       this.materials.remove(row);
@@ -551,6 +610,8 @@ export abstract class ColliderStore {
   }
   sync(index: SparseIndex, p: ColliderPose, wake?: (key: number) => void): void {
     if (this.motions.length < this.index.size) this.motions = new Float64Array(this.data.capacity);
+    this.poseIndex = index;
+    this.poseFields = p;
     const f = this.data.fields,
       single = p.qw instanceof Float32Array;
     for (let i = 0; i < this.index.size; i++) {
@@ -587,7 +648,7 @@ export abstract class ColliderStore {
       }
       if (!box) continue;
       if (p.angle) box.setAngle(p.angle[row]!);
-      else if (p.qw) box.setQuaternion(qx, qy, qz, p.qw[row]!);
+      else if (p.qw) box.setQuaternion(qx, qy, qz, qw);
       this.updateBounds(i, box, f.radius[i]!);
     }
   }
@@ -663,6 +724,11 @@ export abstract class ColliderStore {
   ): void {
     const f = this.data.fields,
       c = this.scratch;
+    const rule = this.dispatch?.match(this.shapeType(a), this.shapeType(b));
+    if (rule) {
+      discreteRule(rule, this, a, b, c, generation, visit);
+      return;
+    }
     if (plane && this.boxes[a]) {
       this.manifolds.plane(
         this.boxes[a]!,

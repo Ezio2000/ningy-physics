@@ -80,3 +80,10 @@ export {
 } from "@ningy/physics-collision";
 
 export { AxisLock, motionLimitParameters, type BodyParameters } from "@ningy/physics-dynamics";
+
+export {
+  CollisionDispatch,
+  type DispatchShape,
+  type PairAlgorithm,
+  type PairWitness,
+} from "@ningy/physics-collision";
