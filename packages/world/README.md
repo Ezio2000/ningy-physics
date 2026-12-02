@@ -10,6 +10,7 @@
 - 物理岛与休眠：每步以并查集按接触分组；岛内全部刚体静止超过 `timeToSleep` 时整岛休眠，运动刚体接触休眠刚体时将其唤醒。
 - 运行时配置：`configure`、`applyPreset`、`configureSystem`、`configureBody`、`configureGroup`、`configureCollider`，变更在下一步开始（或按 `immediate` 策略立即）生效；内置预设见 `BUILTIN_PRESETS`。
 - 事件与查询：接触开始 / 结束事件（`contactBegan` / `contactEnded`，亦可从 ECS 事件队列读取）、射线、AABB 查询、统计信息。
+- 关节：`createJoint(descriptor)` 以世界坐标的锚点与轴创建关节（2D：`distance`、`revolute`、`prismatic`、`weld`、`mouse`；3D：`spherical`、`revolute`、`prismatic`、`fixed`、`distance`、`mouse`）。`limits`、`motor`、`spring` 出现即启用，运行时用 `setJointLimits` / `setJointMotor` / `setJointSpring` 修改；`getJointAngle`、`getJointTranslation`、`getJointForce`、`getJointTorque` 读取坐标与上一子步的约束反力；`setMouseTarget` 移动鼠标关节目标。相连物体默认不碰撞（`collideConnected: true` 保留碰撞）；关节参与物理岛与唤醒，随任一物体删除。距离关节没有弹簧与限制时为刚性杆，只有限制时为绳。设计见 [ADR-0005](../../docs/adr/0005-joint-solver.md)。
 
 模拟期间（扩展阶段内）不能直接创建或销毁刚体，应使用 `world.ecs.commands`。
 
