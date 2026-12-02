@@ -1,5 +1,45 @@
-import { booleanParameter, numberParameter } from "@ningy/physics-config";
+import {
+  booleanParameter,
+  numberParameter,
+  type Parameter,
+  type Values,
+} from "@ningy/physics-config";
+const compliance = numberParameter(0, 0, Number.MAX_VALUE, {
+  description: "Axial stretch compliance",
+  unit: "m/N",
+});
+function optionalCompliance<T extends string>(
+  mode: T,
+  description: string,
+  unit: string,
+): Parameter<number | T> {
+  return {
+    type: "compliance",
+    unit,
+    description,
+    defaultValue: mode,
+    parse: (v) => (v === mode ? mode : compliance.parse(v)),
+  };
+}
 export const shellParameters = {
+  stretchCompliance: compliance,
+  shearCompliance: optionalCompliance(
+    "stretch",
+    "Diagonal stretch compliance, or inherit axial stretch",
+    "m/N",
+  ),
+  bendingCompliance: optionalCompliance(
+    "disabled",
+    "Rope spanning-edge or surface dihedral compliance",
+    "m/N or rad/(N·m)",
+  ),
+  iterations: numberParameter(
+    8,
+    1,
+    256,
+    { description: "Constraint projection passes" },
+    "integer",
+  ),
   pressure: numberParameter(0, -1e9, 1e9, {
     description: "Pressure difference across oriented faces",
     unit: "Pa",
@@ -19,3 +59,5 @@ export const shellParameters = {
   }),
   fractureStrain: numberParameter(0.6, 0, 1e6, { description: "Tensile fracture threshold" }),
 };
+
+export type ShellSettings = Values<typeof shellParameters>;

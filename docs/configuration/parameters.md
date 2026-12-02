@@ -35,3 +35,5 @@ createBodyGroup 创建具名组，刚体定义的 group 选择所属组。config
 `world.configureIsland(anchor, { sleepDelay: 0.2, wakeImpulseThreshold: 0.1 })` 为动态锚点所在的整个物理岛设置休眠和唤醒规则。拆岛后覆盖随锚点移动。合岛时同一字段按锚点索引从小到大优先，其他字段独立继承。可以用 `getIslandParameters(body)` 查看有效规则，用 `resetIslandParameters(anchor, ...fields)` 取消覆盖。存档保留锚点，删除物体会清除其覆盖。
 
 粒子组的 `lifetime` 为后续创建的粒子指定寿命，单位为秒。默认值 `"unlimited"` 会持续模拟直至主动删除。单个粒子和发射器可覆盖组值。
+
+三维绳和布的 configuration 可在运行时修改 stretchCompliance、shearCompliance、bendingCompliance 和 iterations。剪切设为 `"stretch"` 时跟随拉伸柔度，弯曲设为 `"disabled"` 时停用。在下一个子步启用绳弯曲时，将按现存连续两段绳的参考形状重建跨段约束，断开的段之间不会重连。

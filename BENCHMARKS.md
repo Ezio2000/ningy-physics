@@ -45,3 +45,5 @@
 11 连杆、28 个自由度的人形关节树落到刚性地面后，以 120 Hz 推进。经过 600 步模拟和 12 步预热，40 次采样的每步 P50 为 1.002 ms，P95 为 1.152 ms。计时包含连杆窄相、整树点质量回代、摩擦和位置修正。[关节树接触采样](benchmarks/articulation/contact-baseline.json)
 
 另取 256 个二维 PBF 粒子、3 次密度迭代和最多 10 个对称邻居，在有直线壁、张力与涡量的场景中测量。Poly6、Wendland C2、三次样条每步 P50 分别为 2.025、2.212、1.967 ms。三组末帧最靠近地面的质心均为一个粒子半径 0.035 m。[二维液体材料对照](benchmarks/fluid/planar-material-baseline.json)
+
+12×12 顶点的三维布片、120 Hz、4 次投影下，关闭与启用二面角弯曲的每步 P50 分别为 0.117 和 0.631 ms。两组使用相同拉伸和剪切柔度。[布片材料采样](benchmarks/softbody/shell-material-baseline.json)

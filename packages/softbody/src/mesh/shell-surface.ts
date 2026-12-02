@@ -1,7 +1,6 @@
 import {
   copyStateValue,
   integer,
-  nonnegative,
   stateArray,
   stateRecord,
   type StateValue,
@@ -25,7 +24,6 @@ export class ShellSurface {
   constructor(
     private readonly rest: Vector3[],
     private faces: SurfaceTriangle[],
-    readonly bend: number | undefined,
     settings?: Patch<typeof shellParameters>,
   ) {
     for (const p of rest) checkVector(p, 3, "reference vertex");
@@ -40,16 +38,18 @@ export class ShellSurface {
       )
         throw new RangeError("Degenerate reference triangle");
     }
-    if (bend !== undefined) nonnegative(bend, "bending compliance");
     if (settings) this.configuration.update(settings);
     this.hinges = surfaceHinges(rest, faces);
     this.rebuildAdjacency();
+  }
+  reference(i: number): Vector3 {
+    return this.rest[i]!;
   }
   get triangles(): readonly SurfaceTriangle[] {
     return this.faces;
   }
   get hingeCount() {
-    return this.bend === undefined ? 0 : this.hinges.length;
+    return this.configuration.get("bendingCompliance") === "disabled" ? 0 : this.hinges.length;
   }
   private rebuildAdjacency() {
     this.adjacency.clear();
@@ -79,7 +79,8 @@ export class ShellSurface {
     members: readonly ParticleId[],
     constraints: DistanceConstraints,
     dt: number,
-  ): void {
+  ): boolean {
+    let fractured = false;
     const s = this.configuration.resolve(),
       f = p.data.fields,
       edges = constraints.data.fields;
@@ -97,6 +98,7 @@ export class ShellSurface {
           this.faces = this.faces.filter((t) => !(t.includes(u) && t.includes(v)));
           constraints.eraseRow(i);
           changed = true;
+          fractured = true;
         } else if (s.plasticRate && Math.abs(strain) > s.yieldStrain) {
           const target = length / (1 + Math.sign(strain) * Math.min(s.yieldStrain, 0.99));
           edges.length[i] = rest - Math.expm1(-s.plasticRate * dt) * (target - rest);
@@ -104,7 +106,7 @@ export class ShellSurface {
       }
       if (changed) this.rebuild();
     }
-    if (!s.pressure && !s.drag) return;
+    if (!s.pressure && !s.drag) return fractured;
     for (const t of this.faces) {
       const r = t.map((i) => p.row(members[i]!)),
         a = r[0]!,
@@ -128,10 +130,12 @@ export class ShellSurface {
         f.fz[i] = f.fz[i]! + factor * area[2];
       }
     }
+    return fractured;
   }
   project(p: ParticleSystem3D, members: readonly ParticleId[], dt: number, passes: number): void {
-    if (this.bend !== undefined) bendSurface(p, members, this.hinges, this.bend, dt, passes);
     const settings = this.configuration.resolve();
+    if (settings.bendingCompliance !== "disabled")
+      bendSurface(p, members, this.hinges, settings.bendingCompliance, dt, passes);
     if (settings.selfCollision) {
       const local = new Map(members.map((p, i) => [p.index, i]));
       this.contacts.solve(
@@ -160,20 +164,19 @@ export class ShellSurface {
     return copyStateValue({
       rest: this.rest,
       faces: this.faces,
-      bend: this.bend ?? null,
       configuration: this.configuration.snapshot(),
     });
   }
   static restore(value: unknown): ShellSurface {
     const s = stateRecord(value);
-    if (s.bend !== null && typeof s.bend !== "number")
+    if (s.bend !== undefined && s.bend !== null && typeof s.bend !== "number")
       throw new TypeError("Invalid saved bend compliance");
     const surf = new ShellSurface(
       (stateArray(s.rest) as readonly Vector3[]).map((v) => [...v] as Vector3),
       (stateArray(s.faces) as readonly SurfaceTriangle[]).map((t) => [...t] as SurfaceTriangle),
-      s.bend ?? undefined,
     );
     surf.configuration.restore(s.configuration);
+    if (typeof s.bend === "number") surf.configuration.update({ bendingCompliance: s.bend });
     return surf;
   }
 }
