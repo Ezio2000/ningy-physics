@@ -159,7 +159,7 @@ export class ArchetypeStorage<S extends Definitions> {
   remove(key: number): void {
     const slot = this.index.rowOf(key);
     if (slot < 0) return;
-    this.requireMutable();
+    this.requireMutable(key);
     this.detach(this.locations[slot]!);
     this.index.remove(key);
     this.locations[slot] = this.locations[this.locations.length - 1]!;
