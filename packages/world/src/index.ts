@@ -10,3 +10,4 @@ export type {
   WorldRestoration,
   SavedExtension,
 } from "./shared/snapshot.js";
+export * from "./shared/scene-queries.js";

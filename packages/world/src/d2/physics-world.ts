@@ -1,7 +1,10 @@
+import { WorldQueries } from "../shared/scene-queries.js";
+import { ConvexProxy } from "@ningy/physics-collision";
+import type { Transform2D } from "@ningy/physics-math";
 import { rigidContext, type WorldRestoration } from "../shared/snapshot.js";
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
 import type { Vector2 } from "@ningy/physics-math";
-import type { Shape2D } from "@ningy/physics-geometry";
+import type { Shape2D, ConvexShape2D } from "@ningy/physics-geometry";
 import {
   unitShapeMass2D,
   Bodies2D,
@@ -11,7 +14,7 @@ import {
 import { Colliders2D, type ColliderOptions } from "@ningy/physics-collision";
 import { solveContacts2D, type SolverSettings } from "@ningy/physics-solver";
 import type { ContactBatch } from "@ningy/physics-constraints";
-import { PhysicsWorld } from "../shared/physics-world.js";
+import { PhysicsWorld, type BodyId } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
 
 export interface BodyDefinition2D extends BodyOptions2D {
@@ -27,6 +30,7 @@ export class PhysicsWorld2D extends PhysicsWorld<
 > {
   protected readonly bodies: Bodies2D;
   protected readonly colliders: Colliders2D;
+  readonly queries: WorldQueries<Vector2, ConvexShape2D, Transform2D>;
   private readonly contactSolver: WorldContactSolver<Bodies2D>;
   constructor(
     options: WorldOptions<Vector2> = {},
@@ -45,6 +49,16 @@ export class PhysicsWorld2D extends PhysicsWorld<
     this.bodies = context.bodies;
     this.colliders = context.colliders;
     this.contactSolver = context.solver;
+    this.queries = new WorldQueries(
+      {
+        store: this.colliders,
+        sync: () => this.sync(),
+        body: (key) => this.entities.entityAt(key) as BodyId,
+        bodyType: (id) => this.getBodyType(id),
+      },
+      ConvexProxy.planar,
+      (x, y) => this.vector(x, y),
+    );
     if (context.raw)
       this.restoreRuntime(context.raw, (entries) => restore?.extensions?.(this, entries));
   }

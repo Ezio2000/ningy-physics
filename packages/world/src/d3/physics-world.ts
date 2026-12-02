@@ -1,7 +1,10 @@
+import { WorldQueries } from "../shared/scene-queries.js";
+import { ConvexProxy } from "@ningy/physics-collision";
+import type { Transform3D } from "@ningy/physics-math";
 import { rigidContext, type WorldRestoration } from "../shared/snapshot.js";
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
 import type { Vector3, Symmetric3 } from "@ningy/physics-math";
-import type { Shape3D } from "@ningy/physics-geometry";
+import type { Shape3D, ConvexShape3D } from "@ningy/physics-geometry";
 import {
   unitShapeMass3D,
   Bodies3D,
@@ -17,7 +20,7 @@ import {
   type SolverSettings,
 } from "@ningy/physics-solver";
 import type { ContactBatch } from "@ningy/physics-constraints";
-import { PhysicsWorld } from "../shared/physics-world.js";
+import { PhysicsWorld, type BodyId } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
 
 export interface BodyDefinition3D extends BodyOptions3D {
@@ -33,6 +36,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
 > {
   protected readonly bodies: Bodies3D;
   protected readonly colliders: Colliders3D;
+  readonly queries: WorldQueries<Vector3, ConvexShape3D, Transform3D>;
   private readonly contactSolver: WorldContactSolver<Bodies3D>;
   constructor(
     options: WorldOptions<Vector3> = {},
@@ -51,6 +55,16 @@ export class PhysicsWorld3D extends PhysicsWorld<
     this.bodies = context.bodies;
     this.colliders = context.colliders;
     this.contactSolver = context.solver;
+    this.queries = new WorldQueries(
+      {
+        store: this.colliders,
+        sync: () => this.sync(),
+        body: (key) => this.entities.entityAt(key) as BodyId,
+        bodyType: (id) => this.getBodyType(id),
+      },
+      ConvexProxy.spatial,
+      (x, y, z) => this.vector(x, y, z),
+    );
     if (context.raw)
       this.restoreRuntime(context.raw, (entries) => restore?.extensions?.(this, entries));
   }

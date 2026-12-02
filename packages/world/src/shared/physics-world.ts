@@ -1,3 +1,4 @@
+import { checkVector } from "@ningy/physics-math";
 import {
   ComputeDispatch,
   type PositionBackend,
@@ -28,7 +29,7 @@ import {
   type ContactGeometry,
   type RayHit,
 } from "@ningy/physics-collision";
-import type { BodyParameters } from "@ningy/physics-dynamics";
+import { STATIC, KINEMATIC, type BodyType, type BodyParameters } from "@ningy/physics-dynamics";
 import {
   ContactBatch,
   DistanceConstraints,
@@ -289,6 +290,27 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   getBody(body: BodyId): State {
     return this.bodies.state(this.row(body));
   }
+  getBodyType(body: BodyId): BodyType {
+    const motion = this.bodies.data.fields.motion[this.row(body)];
+    return motion === STATIC ? "static" : motion === KINEMATIC ? "kinematic" : "dynamic";
+  }
+  /** Rigid velocity v + ω × (point − COM), in world coordinates. */
+  velocityAtPoint(body: BodyId, point: V): V {
+    const i = this.row(body),
+      f = this.bodies.data.fields;
+    checkVector(point, f.z ? 3 : 2, "world point");
+    const x = point[0]! - f.x[i]!,
+      y = point[1]! - f.y[i]!,
+      z = (point[2] ?? 0) - (f.z?.[i] ?? 0),
+      wx = f.wx?.[i] ?? 0,
+      wy = f.wy?.[i] ?? 0,
+      wz = f.wz?.[i] ?? f.omega?.[i] ?? 0;
+    return this.vector(
+      f.vx[i]! + wy * z - wz * y,
+      f.vy[i]! + wz * x - wx * z,
+      (f.vz?.[i] ?? 0) + wx * y - wy * x,
+    );
+  }
   getBodyIds(): BodyId[] {
     const index = this.bodies.index;
     return Array.from(
@@ -467,6 +489,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       throw new Error("Register stateful stages with addExtension before snapshot");
     if (!this.algorithmState)
       throw new Error("Custom algorithms require a state participant for snapshots");
+    // Derived proxy poses must have the same representation before and after read-only queries.
+    this.sync();
     return {
       format: "ningy-physics",
       version: 3,
@@ -671,7 +695,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     }
     return { steps, alpha: this.accumulator / dt, droppedTime };
   }
-  private sync(): void {
+  protected sync(): void {
     const f = this.bodies.data.fields;
     this.colliders.sync(this.bodies.index, f);
   }
