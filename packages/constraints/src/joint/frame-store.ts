@@ -157,6 +157,18 @@ export class FrameConstraints {
     const s = this.states[this.require(id)]!;
     return [s.keyA, s.keyB];
   }
+  shiftCenter(key: number, delta: Vector3): void {
+    const shifted = (r: Vector3): Vector3 => [r[0] - delta[0], r[1] - delta[1], r[2] - delta[2]];
+    for (const s of this.states) {
+      if (s.keyA !== key && s.keyB !== key) continue;
+      const d = s.definition;
+      s.definition = {
+        ...d,
+        ...(s.keyA === key ? { anchorA: shifted(d.anchorA) } : { anchorB: shifted(d.anchorB) }),
+      };
+      s.impulses.fill(0);
+    }
+  }
   localFrames(id: JointHandle) {
     const s = this.states[this.require(id)]!,
       d = s.definition;

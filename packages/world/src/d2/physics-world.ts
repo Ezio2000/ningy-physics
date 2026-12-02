@@ -4,7 +4,7 @@ import { materialParameters, ConvexProxy } from "@ningy/physics-collision";
 import type { Transform2D } from "@ningy/physics-math";
 import { rigidContext, type WorldRestoration } from "../shared/snapshot.js";
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
-import type { Vector2 } from "@ningy/physics-math";
+import { checkVector, type Vector2 } from "@ningy/physics-math";
 import type { Shape2D, ConvexShape2D } from "@ningy/physics-geometry";
 import {
   massAtUnitDensity2D,
@@ -16,12 +16,13 @@ import {
 import { Colliders2D, type ColliderOptions } from "@ningy/physics-collision";
 import { solveContacts2D, type SolverSettings } from "@ningy/physics-solver";
 import type { ContactBatch } from "@ningy/physics-constraints";
-import { PhysicsWorld, type BodyId } from "../shared/physics-world.js";
+import { PhysicsWorld, type MassTuning, type BodyId } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
 
 export interface BodyDefinition2D extends BodyOptions2D {
   readonly group?: string;
   readonly motionQuality?: import("@ningy/physics-collision").BodyMotionQuality;
+  readonly centerOfMass?: Vector2;
   readonly density?: number;
   readonly shape?: Shape2D;
   readonly collider?: ColliderOptions;
@@ -121,8 +122,55 @@ export class PhysicsWorld2D extends PhysicsWorld<
       o.type !== "kinematic"
         ? massAtUnitDensity2D(shape) * density
         : undefined;
-    this.bodies.add(key, derived === undefined ? o : { ...o, mass: derived }, mass?.inertia ?? 1);
-    if (shape) this.colliders.add(key, shape, o.angle, o.collider, mass?.center);
+    const center = o.centerOfMass ?? mass?.center ?? [0, 0];
+    checkVector(center, 2, "local center of mass");
+    if (o.centerOfMass && !mass) throw new RangeError("Center of mass requires finite geometry");
+    const offset = mass ? (center[0] - mass.center[0]) ** 2 + (center[1] - mass.center[1]) ** 2 : 0;
+    this.bodies.add(
+      key,
+      derived === undefined ? o : { ...o, mass: derived },
+      (mass?.inertia ?? 1) + offset,
+    );
+    if (shape) this.colliders.add(key, shape, o.angle, o.collider, center);
+    if (derived !== undefined && o.density === undefined) this.trackMaterialDensity(key, density!);
+  }
+  protected prepareMassEdit(key: number, p: MassTuning<Vector2, number>): () => void {
+    const i = this.bodies.row(key),
+      im = this.bodies.data.fields.invMass[i]!,
+      geo = this.colliders.massGeometry(key),
+      shape = geo?.shape as ConvexShape2D | undefined,
+      old = geo?.center ?? [0, 0, 0];
+    if (!im) throw new RangeError("Mass changes require a dynamic body");
+    if (p.mass !== undefined && p.density !== undefined)
+      throw new RangeError("Specify mass or density");
+    if ((p.centerOfMass || p.density !== undefined) && !shape)
+      throw new RangeError("Density and center require finite geometry");
+    const m =
+        p.mass ??
+        (p.density === undefined
+          ? 1 / im
+          : materialParameters.density.parse(p.density) * massAtUnitDensity2D(shape!)),
+      c = p.centerOfMass ?? [old[0], old[1]];
+    checkVector(c, 2, "center of mass");
+    const dx = c[0] - old[0],
+      dy = c[1] - old[1],
+      natural = shape && (dx || dy) ? unitShapeMass2D(shape).center : old;
+    const correction =
+      (c[0] - natural[0]) ** 2 +
+      (c[1] - natural[1]) ** 2 -
+      (old[0] - natural[0]) ** 2 -
+      (old[1] - natural[1]) ** 2;
+    const commit = this.bodies.prepareMass(
+        i,
+        m,
+        p.inertia ?? m * (this.bodies.localInertia(i) * im + correction),
+      ),
+      geometry = dx || dy ? this.colliders.prepareCenter(key, [c[0], c[1], 0]) : undefined;
+    return () => {
+      commit();
+      geometry?.();
+      this.shiftMassCenter(key, [dx, dy, 0]);
+    };
   }
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number, dt: number) {
     if (

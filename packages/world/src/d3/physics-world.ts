@@ -9,6 +9,7 @@ import type { Shape3D, ConvexShape3D } from "@ningy/physics-geometry";
 import {
   massAtUnitDensity3D,
   unitShapeMass3D,
+  parallelAxis3D,
   unitAggregateMass,
   Bodies3D,
   type BodyOptions3D,
@@ -23,12 +24,13 @@ import {
   type SolverSettings,
 } from "@ningy/physics-solver";
 import type { ContactBatch } from "@ningy/physics-constraints";
-import { PhysicsWorld, type BodyId } from "../shared/physics-world.js";
+import { PhysicsWorld, type MassTuning, type BodyId } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
 
 export interface BodyDefinition3D extends BodyOptions3D {
   readonly group?: string;
   readonly motionQuality?: import("@ningy/physics-collision").BodyMotionQuality;
+  readonly centerOfMass?: Vector3;
   readonly density?: number;
   readonly shape?: Shape3D;
   readonly collider?: ColliderOptions;
@@ -165,8 +167,60 @@ export class PhysicsWorld3D extends PhysicsWorld<
       o.type !== "kinematic"
         ? massAtUnitDensity3D(shape) * density
         : undefined;
-    this.bodies.add(key, derived === undefined ? o : { ...o, mass: derived }, mass?.inertia ?? 1);
-    if (shape) this.colliders.add(key, shape, o.orientation, o.collider, mass?.center);
+    const center = o.centerOfMass ?? mass?.center ?? [0, 0, 0];
+    checkVector(center, 3, "local center of mass");
+    if (o.centerOfMass && (!shape || shape.kind === "half-space"))
+      throw new RangeError("Center of mass requires finite geometry");
+    const unit =
+      mass && o.centerOfMass
+        ? parallelAxis3D(mass.inertia, 1, Vector3.subtract(center, mass.center))
+        : (mass?.inertia ?? 1);
+    this.bodies.add(key, derived === undefined ? o : { ...o, mass: derived }, unit);
+    if (shape) this.colliders.add(key, shape, o.orientation, o.collider, center);
+    if (derived !== undefined && o.density === undefined) this.trackMaterialDensity(key, density!);
+  }
+  protected prepareMassEdit(key: number, p: MassTuning<Vector3, Symmetric3>): () => void {
+    const i = this.bodies.row(key),
+      im = this.bodies.data.fields.invMass[i]!,
+      geo = this.colliders.massGeometry(key),
+      shape = geo?.shape as Exclude<Shape3D, { kind: "half-space" }> | undefined,
+      old = geo?.center ?? [0, 0, 0];
+    if (!im) throw new RangeError("Mass changes require a dynamic body");
+    if (p.mass !== undefined && p.density !== undefined)
+      throw new RangeError("Specify mass or density");
+    if ((p.centerOfMass || p.density !== undefined) && !shape)
+      throw new RangeError("Density and center require finite geometry");
+    const m =
+        p.mass ??
+        (p.density === undefined
+          ? 1 / im
+          : materialParameters.density.parse(p.density) * massAtUnitDensity3D(shape!)),
+      c = p.centerOfMass ?? old;
+    checkVector(c, 3, "center of mass");
+    const delta = Vector3.subtract(c, old),
+      changed = delta.some((x) => x !== 0);
+    let tensor = p.inertia;
+    if (tensor === undefined) {
+      const previous = this.bodies.localInertia(i),
+        scaled = previous.map((x) => x * m * im) as unknown as Symmetric3;
+      if (changed && shape) {
+        const natural =
+          shape.kind === "compound" || shape.kind === "mesh" || shape.kind === "heightfield"
+            ? unitAggregateMass(shape).center
+            : unitShapeMass3D(shape).center;
+        const zero: Symmetric3 = [0, 0, 0, 0, 0, 0],
+          prior = parallelAxis3D(zero, m, Vector3.subtract(old, natural)),
+          shifted = parallelAxis3D(scaled, m, Vector3.subtract(c, natural));
+        tensor = shifted.map((x, j) => x - prior[j]!) as unknown as Symmetric3;
+      } else tensor = scaled;
+    }
+    const commit = this.bodies.prepareMass(i, m, tensor),
+      geometry = changed ? this.colliders.prepareCenter(key, c) : undefined;
+    return () => {
+      commit();
+      geometry?.();
+      this.shiftMassCenter(key, delta);
+    };
   }
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number, dt: number) {
     if (

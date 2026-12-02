@@ -92,6 +92,21 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
   inverseInertia(i: number): number {
     return this.data.fields.angularLock[i]! & 4 ? 0 : this.data.fields.invInertia[i]!;
   }
+  localInertia(i: number): number {
+    return this.data.fields.invInertia[i] ? 1 / this.data.fields.invInertia[i]! : 0;
+  }
+  prepareMass(i: number, mass: number, inertia: number): () => void {
+    const f = this.data.fields;
+    if (f.motion[i] !== DYNAMIC) throw new RangeError("Mass changes require a dynamic body");
+    const im = 1 / positive(mass, "mass"),
+      ii = 1 / positive(inertia, "inertia");
+    this.data.assertRepresentable("invMass", im, true);
+    this.data.assertRepresentable("invInertia", ii, true);
+    return () => {
+      f.invMass[i] = im;
+      f.invInertia[i] = ii;
+    };
+  }
   angularMomentum(i: number): number {
     const f = this.data.fields;
     return f.invInertia[i] ? f.omega[i]! / f.invInertia[i]! : 0;

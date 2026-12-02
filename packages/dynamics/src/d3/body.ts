@@ -1,6 +1,12 @@
 import { enforceVelocity } from "../shared/motion-limits.js";
 import { javascriptBackend, type PositionBackend } from "@ningy/physics-compute";
-import { copyStateValue, stateRecord, stateArray, type StateValue } from "@ningy/physics-core";
+import {
+  positive,
+  copyStateValue,
+  stateRecord,
+  stateArray,
+  type StateValue,
+} from "@ningy/physics-core";
 import {
   checkVector,
   unitQuaternion,
@@ -283,6 +289,44 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
       f.inverseXZ[i]!,
       f.inverseYZ[i]!,
     ];
+  }
+  localInertia(i: number): Symmetric3 {
+    const frame = this.principal[i],
+      f = this.data.fields;
+    if (!frame) {
+      const m = f.inertiaXX[i]!;
+      return [m, m, m, 0, 0, 0];
+    }
+    const a = frame.axes,
+      m = frame.moments,
+      at = (j: number, k: number) =>
+        a[j * 3]! * a[k * 3]! * m[0] +
+        a[j * 3 + 1]! * a[k * 3 + 1]! * m[1] +
+        a[j * 3 + 2]! * a[k * 3 + 2]! * m[2];
+    return [at(0, 0), at(1, 1), at(2, 2), at(0, 1), at(0, 2), at(1, 2)];
+  }
+  prepareMass(i: number, mass: number, tensor: number | Symmetric3): () => void {
+    const f = this.data.fields;
+    if (f.motion[i] !== DYNAMIC) throw new RangeError("Mass changes require a dynamic body");
+    const im = 1 / positive(mass, "mass"),
+      inertia = principalInertia(tensor);
+    this.data.assertRepresentable("invMass", im, true);
+    for (const m of typeof inertia === "number" ? [inertia] : inertia.moments) {
+      this.data.assertRepresentable("inertiaXX", m, true);
+      this.data.assertRepresentable("inverseXX", 1 / m, true);
+    }
+    return () => {
+      f.invMass[i] = im;
+      if (typeof inertia === "number") {
+        this.principal[i] = undefined;
+        for (const k of tensorFields) f[k][i] = 0;
+        f.inertiaXX[i] = f.inertiaYY[i] = f.inertiaZZ[i] = inertia;
+        f.inverseXX[i] = f.inverseYY[i] = f.inverseZZ[i] = 1 / inertia;
+      } else {
+        this.principal[i] = inertia;
+        updateWorldInertia(f, i, inertia, this.axisScratch);
+      }
+    };
   }
   angularMomentum(i: number): Vector3 {
     const f = this.data.fields,

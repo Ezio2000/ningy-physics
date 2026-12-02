@@ -20,13 +20,13 @@ export class Colliders2D extends ColliderStore {
     options: ColliderOptions = {},
     center: Vector2 = [0, 0],
   ): void {
-    if (shape.kind === "box") {
+    if (shape.kind === "box" && center.every((x) => x === 0)) {
       const box = new OrientedBox(shape.halfExtents);
       box.setAngle(finite(angle, "angle"));
       this.insert(key, Math.hypot(...shape.halfExtents), 0, 0, 0, options, box);
       return;
     }
-    if (shape.kind === "circle") {
+    if (shape.kind === "circle" && center.every((x) => x === 0)) {
       this.insert(key, this.radius(shape.radius), 0, 0, 0, options);
       return;
     }

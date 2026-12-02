@@ -10,7 +10,7 @@ import { bodyParameters } from "@ningy/physics-dynamics";
 import { WorldStorage } from "./storage.js";
 import { WorldEvents, type WorldEventStream } from "./events.js";
 import { SimulationPipeline, StageTimer, type StageSystem, type Stage } from "./pipeline.js";
-import { Transform3D, checkVector } from "@ningy/physics-math";
+import { Vector3, rotateVector, Transform3D, checkVector } from "@ningy/physics-math";
 import {
   ComputeDispatch,
   type PositionBackend,
@@ -27,6 +27,7 @@ import {
 import { IslandGraph, type IslandMotion } from "./islands.js";
 import { sampleContactArms, type ContactPose } from "@ningy/physics-constraints";
 import {
+  stateArray,
   copyStateValue,
   nonnegative,
   HandleTable,
@@ -73,6 +74,12 @@ import {
 declare const bodyKind: unique symbol;
 export type BodyId = EntityId & { readonly [bodyKind]: true };
 export type JointId = JointHandle;
+export interface MassTuning<V, I> {
+  readonly mass?: number;
+  readonly density?: number;
+  readonly centerOfMass?: V;
+  readonly inertia?: I | number;
+}
 export type JointOptions<V extends readonly number[]> = FrameJointOptions<V> & {
   readonly bodyA: BodyId;
   readonly bodyB: BodyId;
@@ -136,6 +143,7 @@ interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
   row(key: number): number;
   predictOrientation(row: number, time: number, out: Float64Array): void;
   angularSweepBound(row: number, dt: number): number;
+  localInertia(row: number): Inertia;
   inverseInertia(row: number): Inertia;
   angularMomentum(row: number): Spin;
   applyTorque(row: number, torque: Spin): void;
@@ -306,6 +314,7 @@ export abstract class PhysicsWorld<
   private sweep: { broadPhase: LinearSweep; impact: ContactBatch } | undefined;
   private readonly motionQualities: MotionQualities;
   private readonly bodyGroups: BodyGroups;
+  private readonly materialMass = new Map<number, number>();
   private predictionCount = 0;
   get speculativeContacts(): number {
     return this.predictionCount;
@@ -353,6 +362,55 @@ export abstract class PhysicsWorld<
     );
   }
   protected abstract insert(key: number, options: Definition): void;
+  protected abstract prepareMassEdit(key: number, patch: MassTuning<V, Inertia>): () => void;
+  protected trackMaterialDensity(key: number, density: number): void {
+    this.materialMass.set(key, density);
+  }
+  private prepareMaterialMass(key: number, density: number | undefined): (() => void) | undefined {
+    const previous = this.materialMass.get(key);
+    if (previous === undefined || density === undefined || previous === density) return;
+    const commit = this.prepareMassEdit(key, { density });
+    return () => {
+      commit();
+      this.materialMass.set(key, density);
+    };
+  }
+  private syncMaterialMass(key: number): void {
+    const previous = this.materialMass.get(key);
+    if (previous === undefined) return;
+    const row = this.colliders.index.rowOf(key),
+      density = this.colliders.materials.resolved(row, this.colliders.data.fields).density;
+    if (previous !== density) this.prepareMaterialMass(key, density)?.();
+  }
+  useMaterialDensity(body: BodyId): void {
+    this.requireWritable();
+    const row = this.colliderRow(body),
+      density = this.colliders.materials.resolved(row, this.colliders.data.fields).density;
+    this.prepareMassEdit(body.index, { density })();
+    this.materialMass.set(body.index, density);
+    this.wakeAffected(body.index);
+  }
+  protected shiftMassCenter(key: number, delta: Vector3): void {
+    const i = this.bodies.row(key),
+      f = this.bodies.data.fields;
+    if (delta.some((x) => x !== 0)) {
+      const world = rotateVector(this.rowSolver.bodyFrame(i).orientation, delta),
+        dv = Vector3.cross([f.wx?.[i] ?? 0, f.wy?.[i] ?? 0, f.wz?.[i] ?? f.omega?.[i] ?? 0], world);
+      f.x[i] = f.x[i]! + world[0];
+      f.y[i] = f.y[i]! + world[1];
+      f.vx[i] = f.vx[i]! + dv[0];
+      f.vy[i] = f.vy[i]! + dv[1];
+      if (f.z && f.vz) {
+        f.z[i] = f.z[i]! + world[2];
+        f.vz[i] = f.vz[i]! + dv[2];
+      }
+      this.frames.shiftCenter(key, delta);
+    }
+    this.wakeAffected(key);
+    this.contacts.forget(key);
+    this.trajectory.forget(key);
+    this.topologyDirty = true;
+  }
   protected abstract solve(
     batch: ContactBatch,
     settings: SolverSettings,
@@ -414,6 +472,7 @@ export abstract class PhysicsWorld<
       if (options.group !== undefined || Object.keys(tuning).length)
         this.bodyGroups.attach(entity.index, options.group, tuning);
     } catch (error) {
+      this.materialMass.delete(entity.index);
       this.bodyGroups.forget(entity.index);
       this.motionQualities.remove(entity.index);
       this.entities.destroy(entity);
@@ -433,6 +492,7 @@ export abstract class PhysicsWorld<
     this.trajectory.forget(key);
     this.motionQualities.remove(key);
     this.bodyGroups.forget(key);
+    this.materialMass.delete(key);
     this.joints.forget(key);
     this.frames.forget(key);
     this.entities.destroy(body);
@@ -644,6 +704,17 @@ export abstract class PhysicsWorld<
       (_, row) => this.entities.entityAt(index.keyAt(row)) as BodyId,
     );
   }
+  getMassDistribution(body: BodyId) {
+    const row = this.row(body),
+      im = this.bodies.data.fields.invMass[row]!,
+      center = this.colliders.massGeometry(body.index)?.center ?? ([0, 0, 0] as const);
+    return {
+      mass: im ? 1 / im : Infinity,
+      inertia: this.bodies.localInertia(row),
+      centerOfMass: this.vector(...center),
+      usesMaterialDensity: this.materialMass.has(body.index),
+    };
+  }
   getMassProperties(body: BodyId) {
     const row = this.row(body),
       f = this.bodies.data.fields;
@@ -731,7 +802,10 @@ export abstract class PhysicsWorld<
   configureCollider(body: BodyId, options: ColliderOptions): void {
     this.requireWritable();
     const key = this.entities.require(body);
+    const density = options.materialOverride?.density ?? options.material?.settings.density;
+    const commit = this.prepareMaterialMass(key, density);
     this.colliders.configure(key, options);
+    commit?.();
     this.wakeAffected(key);
   }
   setColliderMaterial(
@@ -741,10 +815,15 @@ export abstract class PhysicsWorld<
   ): void {
     this.requireWritable();
     const key = this.entities.require(body);
+    const commit = this.prepareMaterialMass(key, overrides.density ?? material.settings.density);
     this.colliders.setMaterial(key, material, overrides);
+    commit?.();
     this.wakeAffected(key);
   }
-  private readonly wakeMaterialContacts = (key: number) => this.wakeAffected(key);
+  private readonly wakeMaterialContacts = (key: number) => {
+    this.syncMaterialMass(key);
+    this.wakeAffected(key);
+  };
   configureMotion(body: BodyId, patch: BodyMotionQuality): void {
     this.requireWritable();
     const key = this.entities.require(body),
@@ -779,11 +858,23 @@ export abstract class PhysicsWorld<
   getBodyParameters(body: BodyId) {
     return this.bodyGroups.settings(this.entities.require(body));
   }
-  configureBody(body: BodyId, patch: BodyParameters): void {
+  configureBody(body: BodyId, patch: BodyParameters & MassTuning<V, Inertia>): void {
     this.requireWritable();
-    const key = this.entities.require(body);
-    this.bodyGroups.edit(key, patch);
-    this.wakeKey(body.index);
+    const key = this.entities.require(body),
+      { mass, density, inertia, centerOfMass, ...tuning } = patch;
+    const commit =
+      mass !== undefined ||
+      density !== undefined ||
+      inertia !== undefined ||
+      centerOfMass !== undefined
+        ? this.prepareMassEdit(key, patch)
+        : undefined;
+    if (Object.keys(tuning).length) this.bodyGroups.edit(key, tuning);
+    if (commit) {
+      commit();
+      if (mass !== undefined || density !== undefined) this.materialMass.delete(key);
+    }
+    this.wakeKey(key);
   }
   configure(options: WorldOptions<V>): void {
     this.configuration.update(options);
@@ -915,6 +1006,7 @@ export abstract class PhysicsWorld<
       version: 9,
       storage: this.memory.settings,
       bodyGroups: this.bodyGroups.capture(),
+      ...(this.materialMass.size ? { materialMass: [...this.materialMass] } : {}),
       motionQualities: this.motionQualities.capture(),
       predictions: this.predictionCount,
       ...(this.eventQueue ? { events: this.eventQueue.capture() } : {}),
@@ -986,6 +1078,26 @@ export abstract class PhysicsWorld<
       }
       this.bodyGroups.restore({ groups: [], members }, check);
     } else this.bodyGroups.restore(saved.bodyGroups, check);
+    if (saved.materialMass !== undefined) {
+      for (const item of stateArray(saved.materialMass)) {
+        const [key, value] = stateArray(item);
+        if (
+          typeof key !== "number" ||
+          typeof value !== "number" ||
+          !Number.isFinite(value) ||
+          value <= 0 ||
+          this.materialMass.has(key)
+        )
+          throw new RangeError("Invalid material-derived mass");
+        check(key);
+        if (
+          !this.colliders.massGeometry(key) ||
+          !this.bodies.data.fields.invMass[this.bodies.row(key)]
+        )
+          throw new RangeError("Invalid material mass owner");
+        this.materialMass.set(key, value);
+      }
+    }
     this.motionQualities.restore(saved.motionQualities, check);
     this.predictionCount = s.predictions;
     this.contacts.loadState(s.contacts, check);
@@ -1152,6 +1264,7 @@ export abstract class PhysicsWorld<
         }
       }
       this.previousSettings = settings;
+      for (const key of this.materialMass.keys()) this.syncMaterialMass(key);
       this.dispatch("before-step", settings.timeStep);
       for (let i = 0; i < slices; i++) {
         this.dispatch("before-substep", dt);

@@ -32,13 +32,13 @@ export class Colliders3D extends ColliderStore {
       this.insert(key, p.radius, 0, 0, 0, options, undefined, undefined, p);
       return;
     }
-    if (shape.kind === "box") {
+    if (shape.kind === "box" && center.every((x) => x === 0)) {
       const box = new OrientedBox(shape.halfExtents);
       box.setQuaternion(...unitQuaternion(orientation));
       this.insert(key, Math.hypot(...shape.halfExtents), 0, 0, 0, options, box);
       return;
     }
-    if (shape.kind === "sphere") {
+    if (shape.kind === "sphere" && center.every((x) => x === 0)) {
       this.insert(key, this.radius(shape.radius), 0, 0, 0, options);
       return;
     }

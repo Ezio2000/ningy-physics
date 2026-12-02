@@ -167,6 +167,55 @@ export abstract class ColliderStore {
       bounds: boundsAt(f, row),
     };
   }
+  massGeometry(key: number) {
+    const row = this.index.rowOf(key);
+    if (row < 0 || !this.data.fields.radius[row]) return;
+    return this.aggregates[row] ?? this.convexAt(row);
+  }
+  /** Build new support data before changing an installed collider. Its body transform is synchronized at the next query. */
+  prepareCenter(key: number, center: Vector3): () => void {
+    const row = this.index.rowOf(key),
+      geometry = this.massGeometry(key);
+    if (!geometry) throw new RangeError("A center override requires finite geometry");
+    const shape = geometry.shape,
+      centered = center.every((x) => x === 0);
+    let aggregate: CompoundCollider | undefined,
+      advanced: ConvexProxy | undefined,
+      box: OrientedBox | undefined,
+      radius: number;
+    if (shape.kind === "compound" || shape.kind === "mesh" || shape.kind === "heightfield") {
+      aggregate = new CompoundCollider(shape, center);
+      radius = aggregate.radius;
+    } else if (centered && shape.kind === "box") {
+      box = new OrientedBox(shape.halfExtents);
+      radius = Math.hypot(...shape.halfExtents);
+    } else if (centered && (shape.kind === "sphere" || shape.kind === "circle"))
+      radius = shape.radius;
+    else {
+      advanced =
+        this.dimension === 2
+          ? ConvexProxy.planar(
+              shape as import("@ningy/physics-geometry").ConvexShape2D,
+              undefined,
+              [center[0], center[1]],
+            )
+          : ConvexProxy.spatial(
+              shape as import("@ningy/physics-geometry").ConvexShape3D,
+              undefined,
+              center,
+            );
+      radius = advanced.radius;
+    }
+    return () => {
+      this.aggregates[row] = aggregate;
+      this.advanced[row] = advanced;
+      this.boxes[row] = box;
+      this.basic.delete(row);
+      this.data.fields.radius[row] = radius;
+      this.updateBounds(row, box, radius);
+      this.isDirty = true;
+    };
+  }
   planeAt(row: number): PlaneSurface {
     const f = this.data.fields;
     return {
