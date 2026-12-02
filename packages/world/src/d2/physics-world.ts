@@ -19,7 +19,13 @@ import {
   type BodyState2D,
 } from "@ningy/physics-dynamics";
 import { Colliders2D, type ColliderOptions } from "@ningy/physics-collision";
-import { solveContacts2D, type SolverSettings } from "@ningy/physics-solver";
+import {
+  couplePlanarContacts,
+  type PlanarContactBatch,
+  type ParticleSurface,
+  solveContacts2D,
+  type SolverSettings,
+} from "@ningy/physics-solver";
 import type { ContactBatch } from "@ningy/physics-constraints";
 import { PhysicsWorld, type MassTuning, type BodyId } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
@@ -109,6 +115,19 @@ export class PhysicsWorld2D extends PhysicsWorld<
     extensions?: WorldRestoration<PhysicsWorld2D>["extensions"],
   ): PhysicsWorld2D {
     return new PhysicsWorld2D({}, algorithms, extensions ? { snapshot, extensions } : { snapshot });
+  }
+  private readonly wakeContactBody = (key: number) => this.wakeKey(key);
+  resolveParticleContacts(group: PlanarContactBatch, surface: ParticleSurface): number {
+    this.requireWritable();
+    this.sync();
+    return couplePlanarContacts(
+      group,
+      this.bodies,
+      this.colliders,
+      surface,
+      this.effectiveSettings.restitutionThreshold,
+      this.wakeContactBody,
+    );
   }
   protected insert(key: number, o: BodyDefinition2D): void {
     const tagged = o.shape?.kind === "registered" ? o.shape : undefined,

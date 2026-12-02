@@ -11,3 +11,7 @@
 流体与布料分别使用独立粒子组。用 connectParticles 分别注册 name 为 water 和 cloth 的组，再用 connectParticleGroups(world, "water", "cloth") 连接，支持快照与回滚。移除任一组会解除组间耦合。边界由顶点半径覆盖，间距过大时会出现缝隙。
 
 ParticleEmitter 按固定时间累计每秒发射率。burst 可立即发射指定数量，spread 设置每轴均匀速度偏差。快照保留随机序列、累计发射数和不足一个粒子的余量。
+
+## 二维粒子、流体与弹性体
+
+ParticleSystem2D 以独立的 x、y 列保存点质量，PlanarEmitter 以确定性圆盘采样生成带寿命的粒子。SoftMesh2D 可创建绳索及受拉伸和有向面积约束的三角膜。Fluid2D 的 SPH/PBF 使用单位积分的二维三次样条和质量面积密度。connectParticles2D 接入刚体子步；connectPlanarBoundary 使用线段重心权重传递粒子与整条弹性边之间的冲量。openWorld 的 extensions2D 可传 restorePlanarExtensions，恢复带发射器、弹性体、液体及耦合边界的世界。

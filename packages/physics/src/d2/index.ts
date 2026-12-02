@@ -15,3 +15,8 @@ export {
 export { Vector2 } from "@ningy/physics-math";
 export { MassProperties2D } from "@ningy/physics-dynamics";
 export { capsule2D, convexHull2D, type ConvexShape2D } from "@ningy/physics-geometry";
+
+export { ParticleSystem2D, PlanarEmitter, SpatialHash2D } from "@ningy/physics-particles";
+export { SoftMesh2D } from "@ningy/physics-softbody";
+export { Fluid2D } from "@ningy/physics-fluid";
+export * from "../particles/planar.js";
