@@ -1,3 +1,4 @@
+import { boxCorners, rotatingPlaneTime } from "./rotating-plane.js";
 import { OrientedBox } from "@ningy/physics-geometry";
 import type { SparseIndex } from "@ningy/physics-core";
 import { BoxManifold } from "../box/manifold.js";
@@ -10,11 +11,15 @@ import type { SweepMotion } from "./linear-sweep.js";
 
 /** Forecasts the same rotation used when committing motion to the world. */
 export interface RotationPath {
+  hasConstantSpin?(row: number): boolean;
   predictOrientation(row: number, time: number, out: Float64Array): void;
   angularSweepBound(row: number, h: number): number;
 }
 export interface SweepSettings {
   readonly toiTolerance: number;
+  readonly ccdMotionThreshold?: number;
+  readonly ccdSlop?: number;
+  readonly angularSweepMode?: "continuous" | "linear";
   readonly toiIterations: number;
 }
 export interface ConvexImpact {
@@ -89,7 +94,22 @@ export class BoxSweep {
     p.b = kb;
     p.sensor = false;
     proxies.mixContact(a, b, p);
-    let t = 0;
+    let t = 0,
+      leaving = false;
+    if (plane && aa && angular && path.hasConstantSpin?.(ia)) {
+      const nx = f.nx[b]!,
+        ny = f.ny[b]!,
+        nz = f.nz[b]!;
+      t = rotatingPlaneTime(
+        boxCorners(aa),
+        [nx, ny, nz],
+        [motion.wx?.[ia] ?? 0, motion.wy?.[ia] ?? 0, motion.wz?.[ia] ?? motion.omega?.[ia] ?? 0],
+        -deltaX * nx - deltaY * ny - deltaZ * nz - (settings.ccdSlop ?? 0),
+        -vx * nx - vy * ny - vz * nz,
+        limit,
+      );
+      if (!Number.isFinite(t)) return;
+    }
     for (let iter = 0; iter < settings.toiIterations; iter++) {
       const boxA = this.predicted(aa, 0, ia, path, t),
         boxB = this.predicted(bb, 1, ib, path, t),
@@ -127,12 +147,44 @@ export class BoxSweep {
           hit.clamped = true;
           return hit;
         }
-        if (t === 0 && !approaching(hit.contacts, motion, ia, ib, vx, vy, vz)) return undefined;
+        if (leaving || (t === 0 && !approaching(hit.contacts, motion, ia, ib, vx, vy, vz))) {
+          if (!angular || t >= limit) return;
+          leaving = true;
+          hit.contacts.length = 0;
+          t = departureProbe(t, limit, angular, settings.toiTolerance);
+          continue;
+        }
         return hit;
       }
+      leaving = false;
       const speed = angular - (vx * nx + vy * ny + vz * nz);
       if (speed <= 0) return undefined;
-      const next = t + gap / speed;
+      let advance = gap / speed;
+      if (!plane && !!boxA !== !!boxB) {
+        const box = boxA ?? boxB!,
+          i = boxA ? ia : ib,
+          sign = boxA ? 1 : -1,
+          r = f.radius[boxA ? b : a]!;
+        if (path.hasConstantSpin?.(i))
+          advance = Math.max(
+            advance,
+            faceTravel(
+              box,
+              r,
+              sign * dx,
+              sign * dy,
+              sign * dz,
+              sign * vx,
+              sign * vy,
+              sign * vz,
+              motion.wx?.[i] ?? 0,
+              motion.wy?.[i] ?? 0,
+              motion.wz?.[i] ?? motion.omega?.[i] ?? 0,
+              limit - t,
+            ),
+          );
+      }
+      const next = t + advance;
       if (next > limit) return undefined;
       if (next === t) break;
       t = next;
@@ -141,6 +193,65 @@ export class BoxSweep {
     hit.clamped = true;
     return hit;
   }
+}
+/** A ball stays outside a rotating face while its signed gap is positive. Bound its curvature over the remaining step. */
+function faceTravel(
+  box: OrientedBox,
+  r: number,
+  x: number,
+  y: number,
+  z: number,
+  vx: number,
+  vy: number,
+  vz: number,
+  wx: number,
+  wy: number,
+  wz: number,
+  h: number,
+): number {
+  const spin = Math.hypot(wx, wy, wz),
+    speed = Math.hypot(vx, vy, vz),
+    curvature = spin * spin * (Math.hypot(x, y, z) + speed * h) + 2 * spin * speed;
+  let best = 0;
+  for (let i = 0; i < box.dimension; i++) {
+    const j = 3 * i,
+      ax = box.axes[j]!,
+      ay = box.axes[j + 1]!,
+      az = box.axes[j + 2]!,
+      d = ax * x + ay * y + az * z,
+      g = Math.abs(d) - box.half[i]! - r;
+    if (g <= 0) continue;
+    const v =
+      Math.sign(d) *
+      (ax * vx +
+        ay * vy +
+        az * vz +
+        (wy * az - wz * ay) * x +
+        (wz * ax - wx * az) * y +
+        (wx * ay - wy * ax) * z);
+    const root = Math.sqrt(v * v + 2 * curvature * g);
+    best = Math.max(
+      best,
+      curvature
+        ? v >= 0
+          ? (v + root) / curvature
+          : (2 * g) / (root - v)
+        : v < 0
+          ? -g / v
+          : Infinity,
+    );
+  }
+  return best;
+}
+/** Probe a touching pair outward until it separates enough for conservative advancement to resume. */
+export function departureProbe(
+  t: number,
+  limit: number,
+  angularSpeed: number,
+  tolerance: number,
+): number {
+  const first = Math.max(limit * 1e-6, (2 * tolerance) / angularSpeed);
+  return Math.min(limit, t + Math.min(Math.max(first, t), limit / 32));
 }
 export function approaching(
   points: readonly ContactGeometry[],

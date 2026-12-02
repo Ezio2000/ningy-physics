@@ -36,3 +36,5 @@
 36 个盒子的另一组对照中，PGS、Jacobi、TGS 单步 P50 分别为 0.879、1.628、0.868 ms。相同测量末帧的最大穿透分别为 0.00366、0.03982、0.00168 m。[求解器测量](benchmarks/solver/strategy-baseline.json)
 
 100 个球在平面上的 120 Hz 接触测试，标量材质、共享等向材质、带滚动与自旋的方向性材质每步 P50 分别为 0.268、0.258、1.711 ms。原始样本与环境见 [材质基准](benchmarks/solver/materials-baseline.json)。
+
+32 个半径 0.1 m 的球以 200 m/s 横穿 0.02 m 厚墙，50 Hz 下离散模式穿过 32 个，预测和 TOI 两种模式均为 0 个。每次重置位置后的整步 P50 为 0.051、0.411 和 2.091 ms。[连续碰撞原始测量](benchmarks/collision/ccd-baseline.json)

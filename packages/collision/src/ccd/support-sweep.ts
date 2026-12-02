@@ -25,10 +25,12 @@ import {
 import type { SweepMotion } from "./linear-sweep.js";
 import {
   approaching,
+  departureProbe,
   type RotationPath,
   type SweepSettings,
   type ConvexImpact,
 } from "./box-sweep.js";
+import { coreVertices, rotatingPlaneTime } from "./rotating-plane.js";
 class RigidPath {
   readonly q = new Float64Array(4);
   readonly initial: Quaternion;
@@ -99,6 +101,8 @@ export class SupportSweep {
     path: RotationPath,
     limit: number,
     settings: SweepSettings,
+    overrideA?: ConvexProxy,
+    overrideB?: ConvexProxy,
   ): ConvexImpact | undefined {
     const f = store.data.fields,
       keyA = store.index.keyAt(a),
@@ -154,8 +158,9 @@ export class SupportSweep {
       )
         earliest = result;
     };
-    visitCollider(store, a, initial, b, (first, ida) => {
+    const visitFirst = (first: ConvexProxy, ida: number) => {
       if (plane) scan(first, ida, undefined, 0);
+      else if (overrideB) scan(first, ida, overrideB, 0);
       else
         visitCollider(
           store,
@@ -164,7 +169,9 @@ export class SupportSweep {
           a,
           (second, idb) => scan(first, ida, second, idb),
         );
-    });
+    };
+    if (overrideA) visitFirst(overrideA, 0);
+    else visitCollider(store, a, initial, b, visitFirst);
     return earliest;
   }
   private leaves(
@@ -192,7 +199,26 @@ export class SupportSweep {
     out.subshapeA = idA;
     out.subshapeB = idB;
     store.mixContact(a, b, out);
-    let t = 0;
+    let t = 0,
+      leaving = false;
+    if (plane && angular && A.path.hasConstantSpin?.(A.row)) {
+      const vertices = coreVertices(first, A.center);
+      if (vertices) {
+        const n = plane.normal,
+          ia = A.row;
+        t = rotatingPlaneTime(
+          vertices,
+          n,
+          [motion.wx?.[ia] ?? 0, motion.wy?.[ia] ?? 0, motion.wz?.[ia] ?? motion.omega?.[ia] ?? 0],
+          Vector3.dot(Vector3.subtract(A.center, plane.position), n) -
+            first.margin -
+            (settings.ccdSlop ?? 0),
+          -Vector3.dot(rel, n),
+          limit,
+        );
+        if (!Number.isFinite(t)) return;
+      }
+    }
     for (let i = 0; i < settings.toiIterations; i++) {
       A.poseLeaf(first, pa, t);
       if (pb && second) B.poseLeaf(second, pb, t);
@@ -223,9 +249,15 @@ export class SupportSweep {
           contacts.length = n;
           if (!n) return;
         }
-        if (t === 0 && !approaching(contacts, motion, A.row, B.row, ...rel)) return;
+        if (leaving || (t === 0 && !approaching(contacts, motion, A.row, B.row, ...rel))) {
+          if (!angular || t >= limit) return;
+          leaving = true;
+          t = departureProbe(t, limit, angular, settings.toiTolerance);
+          continue;
+        }
         return { time: t, contacts, clamped: false };
       }
+      leaving = false;
       const closing = angular - Vector3.dot(rel, w.normal);
       if (closing <= 0) return;
       const h = w.lowerBound / closing;

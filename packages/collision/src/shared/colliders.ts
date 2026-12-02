@@ -281,6 +281,9 @@ export abstract class ColliderStore {
       this.boxes.push(frame);
     }
   }
+  motionAt(row: number): number {
+    return this.motions[row] ?? 2;
+  }
   proxyInfo(row: number): CollisionProxyInfo {
     const f = this.data.fields,
       m = this.motions[row];

@@ -1,4 +1,4 @@
-import { collisionParameters } from "@ningy/physics-collision";
+import { ccdParameters, collisionParameters } from "@ningy/physics-collision";
 import { advancedSolverParameters } from "@ningy/physics-solver";
 import { stateRecord, copyStateValue, type StateValue } from "@ningy/physics-core";
 import { PhysicsWorld2D, PhysicsWorld3D, type RigidWorldSnapshot } from "@ningy/physics-world";
@@ -45,7 +45,7 @@ export function saveWorld(world: RigidWorld, format: "binary" | "json" = "binary
 }
 export function openWorld(archive: Archive, options: RestoreOptions = {}): RigidWorld {
   let data = typeof archive === "string" ? decodeJson(archive) : decodeBinary(archive);
-  if (options.migrations) data = options.migrations.upgrade(data, 7);
+  if (options.migrations) data = options.migrations.upgrade(data, 8);
   else if (stateRecord(data).version === 1) {
     const s = stateRecord(data);
     if (s.format !== "ningy-physics" || !Array.isArray(s.extensions))
@@ -154,6 +154,25 @@ export function openWorld(archive: Archive, options: RestoreOptions = {}): Rigid
         s.previousSettings === null
           ? null
           : { integrator: "semi-implicit-euler", ...stateRecord(s.previousSettings) },
+    });
+  }
+  if (!options.migrations && stateRecord(data).version === 7) {
+    const s = stateRecord(data);
+    if (s.format !== "ningy-physics") throw new TypeError("Invalid v7 world archive");
+    data = copyStateValue({
+      ...s,
+      version: 8,
+      motionQualities: s.motionQualities ?? [],
+      predictions: s.predictions ?? 0,
+      previousSettings:
+        s.previousSettings === null
+          ? null
+          : {
+              ...Object.fromEntries(
+                Object.entries(ccdParameters).map(([k, p]) => [k, p.defaultValue]),
+              ),
+              ...stateRecord(s.previousSettings),
+            },
     });
   }
   const header = stateRecord(data);

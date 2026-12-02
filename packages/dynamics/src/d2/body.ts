@@ -62,6 +62,9 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
     f.omega[i] = omega;
     return i;
   }
+  hasConstantSpin(): boolean {
+    return true;
+  }
   angularSweepBound(i: number): number {
     return Math.abs(this.data.fields.omega[i]!);
   }

@@ -71,3 +71,10 @@ export {
   type ForceField,
   type MotionIntegrator,
 } from "@ningy/physics-dynamics";
+
+export {
+  motionParameters,
+  ccdParameters,
+  type BodyMotionQuality,
+  type CcdMode,
+} from "@ningy/physics-collision";

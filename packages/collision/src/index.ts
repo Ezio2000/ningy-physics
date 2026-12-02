@@ -18,3 +18,5 @@ export { convexBounds, type SubshapeFilter } from "./midphase/compound-collider.
 export * from "./shared/configuration.js";
 export * from "./material/material.js";
 export * from "./shared/filter.js";
+
+export * from "./ccd/motion-quality.js";

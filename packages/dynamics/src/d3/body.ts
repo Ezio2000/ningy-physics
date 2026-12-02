@@ -185,6 +185,16 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
     }
     return i;
   }
+  hasConstantSpin(i: number): boolean {
+    if (!this.principal[i]) return true;
+    const f = this.data.fields,
+      w: Vector3 = [f.wx[i]!, f.wy[i]!, f.wz[i]!],
+      l = this.angularMomentum(i);
+    const x = l[1] * w[2] - l[2] * w[1],
+      y = l[2] * w[0] - l[0] * w[2],
+      z = l[0] * w[1] - l[1] * w[0];
+    return Math.hypot(x, y, z) <= 1e-14 * Math.hypot(...l) * Math.hypot(...w);
+  }
   angularSweepBound(i: number, h: number): number {
     const f = this.data.fields,
       frame = this.principal[i];

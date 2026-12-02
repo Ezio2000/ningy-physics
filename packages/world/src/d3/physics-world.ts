@@ -27,6 +27,7 @@ import { PhysicsWorld, type BodyId } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
 
 export interface BodyDefinition3D extends BodyOptions3D {
+  readonly motionQuality?: import("@ningy/physics-collision").BodyMotionQuality;
   readonly density?: number;
   readonly shape?: Shape3D;
   readonly collider?: ColliderOptions;

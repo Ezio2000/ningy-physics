@@ -30,6 +30,8 @@ import {
 } from "@ningy/physics-core";
 import { World, type EntityId, type ComponentStorage } from "@ningy/physics-ecs";
 import {
+  MotionQualities,
+  type BodyMotionQuality,
   LinearSweep,
   PhysicsMaterial,
   type MaterialPatch,
@@ -140,7 +142,13 @@ interface QueryColliders<V> extends ColliderStore {
 }
 
 /** Shared clock and lifecycle. Dimensional storage and numerical kernels are supplied by each concrete world. */
-export abstract class PhysicsWorld<V extends readonly number[], Definition, State, Inertia, Spin> {
+export abstract class PhysicsWorld<
+  V extends readonly number[],
+  Definition extends { readonly motionQuality?: BodyMotionQuality },
+  State,
+  Inertia,
+  Spin,
+> {
   readonly configuration: WorldConfiguration<V>;
   readonly forceFields: ForceFields<V>;
   private readonly trajectory: RigidTrajectory<V>;
@@ -239,6 +247,11 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     return this.tickSettings ?? this.configuration.current();
   }
   private sweep: { broadPhase: LinearSweep; impact: ContactBatch } | undefined;
+  private readonly motionQualities: MotionQualities;
+  private predictionCount = 0;
+  get speculativeContacts(): number {
+    return this.predictionCount;
+  }
   private impactCount = 0;
   private clampedTime = 0;
   private readonly collect = (contact: Readonly<ContactGeometry>): void =>
@@ -253,6 +266,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     fieldRegistry?: ForceFieldRegistry,
     integrator?: MotionIntegrator,
   ) {
+    this.motionQualities = new MotionQualities(dimension);
     this.forceFields = new ForceFields<V>(
       dimension,
       () => {
@@ -323,6 +337,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     const entity = this.entities.create();
     try {
       this.insert(entity.index, options);
+      if (options.motionQuality) this.configureMotion(entity as BodyId, options.motionQuality);
     } catch (error) {
       this.entities.destroy(entity);
       throw error;
@@ -338,6 +353,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.wakeAffected(key);
     this.contacts.forget(key);
     this.trajectory.forget(key);
+    this.motionQualities.remove(key);
     this.joints.forget(key);
     this.frames.forget(key);
     this.entities.destroy(body);
@@ -580,6 +596,21 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.wakeAffected(key);
   }
   private readonly wakeMaterialContacts = (key: number) => this.wakeAffected(key);
+  configureMotion(body: BodyId, patch: BodyMotionQuality): void {
+    this.requireWritable();
+    const key = this.entities.require(body),
+      row = this.colliderRow(body);
+    if (patch.sweptRadius && !this.colliders.data.fields.radius[row])
+      throw new RangeError("A plane cannot have a swept radius");
+    this.motionQualities.set(key, patch);
+    this.wakeKey(key);
+  }
+  resetMotion(body: BodyId): void {
+    this.requireWritable();
+    const key = this.entities.require(body);
+    this.motionQualities.remove(key);
+    this.wakeKey(key);
+  }
   configureBody(body: BodyId, patch: BodyParameters): void {
     this.requireWritable();
     this.bodies.configure(this.row(body), patch);
@@ -720,7 +751,9 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.sync();
     return {
       format: "ningy-physics",
-      version: 7,
+      version: 8,
+      motionQualities: this.motionQualities.capture(),
+      predictions: this.predictionCount,
       trajectory: this.trajectory.capture(),
       dimension: this.dimension,
       ecs: this.entities.snapshot(),
@@ -770,6 +803,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     const check = (key: number) => {
       this.entities.entityAt(key);
     };
+    this.motionQualities.restore(saved.motionQualities, check);
+    this.predictionCount = s.predictions;
     this.contacts.loadState(s.contacts, check);
     this.restoringFields = true;
     try {
@@ -874,7 +909,12 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   }
   private *tick(settings: WorldSettings<V>): Generator<TickWork, void> {
     const temporal = settings.solverStrategy === "tgs" ? settings.temporalSubsteps : 1,
-      slices = settings.substeps * temporal,
+      ccd =
+        settings.ccdEnabled &&
+        (settings.ccdMode !== "discrete" ||
+          this.motionQualities.hasMode("sweep") ||
+          this.motionQualities.hasMode("speculative")),
+      slices = settings.substeps * temporal * (ccd ? settings.ccdSubsteps : 1),
       dt = settings.timeStep / slices;
     const solverSettings =
       temporal === 1
@@ -898,6 +938,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.entities.flush();
       this.phase = "stepping";
       this.impactCount = 0;
+      this.predictionCount = 0;
       this.clampedTime = 0;
       if (this.previousSettings && this.previousSettings !== settings) {
         const last = this.previousSettings;
@@ -929,7 +970,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         )
           this.bodies.integrateAngularVelocities(dt);
         else this.bodies.integrateVelocities(dt, settings.gravity);
-        if (settings.ccdMode === "sweep") yield* this.sweptMotion(dt, solverSettings);
+        if (ccd) yield* this.continuousMotion(dt, solverSettings);
         else yield { kind: "motion", dt };
         this.trajectory.finish(this.bodies.data.fields, this.bodies.index, dt);
         this.sync();
@@ -1019,6 +1060,57 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     const f = this.bodies.data.fields;
     this.colliders.sync(this.bodies.index, f, this.wakeMaterialContacts);
   }
+  private *continuousMotion(dt: number, settings: WorldSettings<V>): Generator<TickWork, void> {
+    const profiles = this.motionQualities;
+    if (settings.ccdMode !== "speculative" && !profiles.hasMode("speculative")) {
+      yield* this.sweptMotion(dt, settings);
+      return;
+    }
+    this.sync();
+    const sweep = (this.sweep ??= { broadPhase: new LinearSweep(), impact: new ContactBatch() }),
+      batch = sweep.impact;
+    let safe = dt;
+    batch.begin();
+    sweep.broadPhase.first(
+      this.colliders,
+      this.bodies.index,
+      this.bodies.data.fields,
+      dt,
+      this.bodies,
+      settings,
+      { global: settings.ccdMode, query: "speculative", qualities: profiles },
+      (hit) => {
+        if (hit.clamped) {
+          safe = Math.min(safe, hit.time);
+          return;
+        }
+        for (const point of hit.contacts) {
+          const p = {
+            ...point,
+            restGap: settings.speculativeContactDistance + settings.ccdSlop,
+            friction: 0,
+            restitution: 0,
+            depth: 0,
+          };
+          delete p.material;
+          this.wakeKey(p.a);
+          this.wakeKey(p.b);
+          batch.touch(p, this.bodies.index, this.bodies.data.fields);
+        }
+      },
+    );
+    batch.end();
+    this.predictionCount += batch.size;
+    if (batch.size) this.recordSolve(this.solve(batch, settings, 0, dt));
+    if (safe < dt) this.clampedTime += dt - safe;
+    if (
+      sweep.broadPhase.needsAngularSweep ||
+      settings.ccdMode === "sweep" ||
+      profiles.hasMode("sweep")
+    )
+      yield* this.sweptMotion(safe, settings);
+    else if (safe > 0) yield { kind: "motion", dt: safe };
+  }
   private *sweptMotion(dt: number, settings: WorldSettings<V>): Generator<TickWork, void> {
     const sweep = (this.sweep ??= { broadPhase: new LinearSweep(), impact: new ContactBatch() });
     let remaining = dt,
@@ -1032,6 +1124,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         remaining,
         this.bodies,
         settings,
+        { global: settings.ccdMode, query: "sweep", qualities: this.motionQualities },
       );
       if (!hit) {
         yield { kind: "motion", dt: remaining };

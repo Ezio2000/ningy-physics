@@ -59,6 +59,7 @@ export function sampleWorld(world: PhysicsWorld2D | PhysicsWorld3D) {
     angularMomentum: gravity.length === 2 ? angular[2]! : angular,
     maxPenetration,
     maxJointError: world.maxJointError(),
+    speculativeContacts: world.speculativeContacts,
     toiEvents: world.toiEvents,
     ccdClampedTime: world.ccdClampedTime,
   };

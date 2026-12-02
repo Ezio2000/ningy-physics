@@ -63,7 +63,9 @@ function solverMetrics(input: unknown): SolverMetrics {
 }
 export interface RigidWorldSnapshot {
   readonly format: "ningy-physics";
-  readonly version: 7;
+  readonly version: 8;
+  readonly motionQualities: StateValue;
+  readonly predictions: number;
   readonly trajectory: StateValue;
   readonly dimension: 2 | 3;
   readonly ecs: WorldSnapshot;
@@ -96,7 +98,7 @@ export function rigidContext<B extends ComponentStorage, C extends ColliderStore
   input: unknown,
 ) {
   const raw = input === undefined ? undefined : stateRecord(input);
-  if (raw && (raw.format !== "ningy-physics" || raw.version !== 7 || raw.dimension !== dimension))
+  if (raw && (raw.format !== "ningy-physics" || raw.version !== 8 || raw.dimension !== dimension))
     throw new TypeError("Incompatible rigid-world snapshot");
   const saved = raw ? stateRecord(raw.algorithms) : undefined;
   const archivedKind =
@@ -153,6 +155,7 @@ export function decodeRuntime(s: Record<string, unknown>) {
     ticks: readClock(s, "ticks", true),
     remainder: readClock(s, "remainder"),
     previousDt: readClock(s, "previousDt"),
+    predictions: readClock(s, "predictions", true),
     impacts: readClock(s, "impacts", true),
     solverMetrics: solverMetrics(s.solverMetrics),
     clamped: readClock(s, "clamped"),

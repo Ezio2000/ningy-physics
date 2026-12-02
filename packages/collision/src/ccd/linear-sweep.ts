@@ -1,7 +1,7 @@
 import { SupportSweep } from "./support-sweep.js";
 import { BoxSweep, type RotationPath, type SweepSettings, type ConvexImpact } from "./box-sweep.js";
 import type { SparseIndex } from "@ningy/physics-core";
-import { enumParameter, numberParameter } from "@ningy/physics-config";
+import { booleanParameter, enumParameter, numberParameter } from "@ningy/physics-config";
 import { Float64Columns } from "@ningy/physics-memory";
 import {
   createContactGeometry,
@@ -9,9 +9,28 @@ import {
   type ContactGeometry,
 } from "../shared/colliders.js";
 
+import { motionParameters, type MotionQualities, type CcdMode } from "./motion-quality.js";
 export const ccdParameters = {
-  ccdMode: enumParameter(["discrete", "sweep"] as const, "discrete", {
-    description: "Linear CCD strategy",
+  ccdMode: motionParameters.ccdMode,
+  ccdMotionThreshold: motionParameters.ccdMotionThreshold,
+  ccdEnabled: booleanParameter(true, { description: "Enable continuous collision processing" }),
+  ccdSlop: numberParameter(0, 0, 1e3, {
+    description: "Contact clearance for continuous impact",
+    unit: "m",
+  }),
+  speculativeContactDistance: numberParameter(0, 0, 1e3, {
+    description: "Additional normal clearance for a predicted impact",
+    unit: "m",
+  }),
+  ccdSubsteps: numberParameter(
+    1,
+    1,
+    64,
+    { description: "Continuous collision substeps per ordinary substep" },
+    "integer",
+  ),
+  angularSweepMode: enumParameter(["continuous", "linear"] as const, "continuous", {
+    description: "Include rotation in continuous casts",
   }),
   toiTolerance: numberParameter(1e-7, 1e-12, 1, {
     description: "Conservative advancement separation tolerance",
@@ -77,6 +96,10 @@ export class LinearSweep {
   private keyA = 0;
   private keyB = 0;
 
+  needsAngularSweep = false;
+  private collect: ((impact: ConvexImpact) => void) | undefined;
+  private selection:
+    { global: CcdMode; query: "sweep" | "speculative"; qualities: MotionQualities } | undefined;
   first(
     proxies: ColliderStore,
     index: SparseIndex,
@@ -84,7 +107,19 @@ export class LinearSweep {
     dt: number,
     path: RotationPath,
     settings: SweepSettings,
+    selection?: { global: CcdMode; query: "sweep" | "speculative"; qualities: MotionQualities },
+    collect?: (impact: ConvexImpact) => void,
   ): ConvexImpact | undefined {
+    this.needsAngularSweep = false;
+    this.collect = collect;
+    this.selection = selection;
+    if (settings.angularSweepMode === "linear") {
+      const source = path;
+      path = {
+        angularSweepBound: () => 0,
+        predictOrientation: (i, _t, q) => source.predictOrientation(i, 0, q),
+      };
+    }
     const f = proxies.data.fields;
     this.balls.length = 0;
     this.planes.length = 0;
@@ -102,7 +137,11 @@ export class LinearSweep {
       m.invMass[i] = bodies.invMass[b]!;
       const x = f.x[i]!,
         end = x + dt * m.vx[i]!,
-        r = f.radius[i]!;
+        r =
+          Math.max(
+            f.radius[i]!,
+            selection?.qualities.get(proxies.index.keyAt(i))?.sweptRadius ?? 0,
+          ) + (f.radius[i] ? (settings.ccdSlop ?? 0) : 0);
       m.minX[i] = Math.min(x, end) - r;
       m.maxX[i] = Math.max(x, end) + r;
       (r === 0 ? this.planes : this.balls).push(i);
@@ -120,6 +159,8 @@ export class LinearSweep {
       for (const b of this.planes)
         this.consider(proxies, a, b, true, dt, index, bodies, path, settings);
     }
+    this.collect = undefined;
+    this.selection = undefined;
     return this.hit.time === Infinity ? undefined : this.hit;
   }
   private consider(
@@ -138,7 +179,60 @@ export class LinearSweep {
     if (m.invMass[a]! + m.invMass[b]! === 0 || !proxies.pairAllowed(a, b)) return;
     const ka = proxies.index.keyAt(a),
       kb = proxies.index.keyAt(b);
+    const select = this.selection,
+      qa = select?.qualities.get(ka),
+      qb = select?.qualities.get(kb);
+    const ra = qa?.sweptRadius || f.radius[a]!,
+      rb = qb?.sweptRadius || f.radius[b]!;
+    const spinA =
+      !qa?.sweptRadius && (proxies.boxAt(a) || proxies.advancedAt(a) || proxies.aggregateAt(a))
+        ? path.angularSweepBound(index.rowOf(ka), dt) * ra
+        : 0;
+    const spinB =
+      !qb?.sweptRadius && (proxies.boxAt(b) || proxies.advancedAt(b) || proxies.aggregateAt(b))
+        ? path.angularSweepBound(index.rowOf(kb), dt) * rb
+        : 0;
+    const travel =
+      dt *
+      (Math.hypot(m.vx[b]! - m.vx[a]!, m.vy[b]! - m.vy[a]!, m.vz[b]! - m.vz[a]!) + spinA + spinB);
+    if (select) {
+      const ma =
+        proxies.motionAt(a) !== 0 &&
+        travel >= (qa?.ccdMotionThreshold ?? settings.ccdMotionThreshold ?? 0)
+          ? (qa?.ccdMode ?? select.global)
+          : "discrete";
+      const mb =
+        proxies.motionAt(b) !== 0 &&
+        travel >= (qb?.ccdMotionThreshold ?? settings.ccdMotionThreshold ?? 0)
+          ? (qb?.ccdMode ?? select.global)
+          : "discrete";
+      const mode =
+        ma === "sweep" || mb === "sweep"
+          ? "sweep"
+          : ma === "speculative" || mb === "speculative"
+            ? spinA + spinB > 0
+              ? "sweep"
+              : "speculative"
+            : "discrete";
+      if ((ma === "speculative" || mb === "speculative") && spinA + spinB > 0)
+        this.needsAngularSweep = true;
+      if (mode !== select.query) return;
+    }
+    const overrideA = select?.qualities.sphere(ka),
+      overrideB = select?.qualities.sphere(kb);
+    if (overrideA) {
+      overrideA.x = f.x[a]!;
+      overrideA.y = f.y[a]!;
+      overrideA.z = f.z[a]!;
+    }
+    if (overrideB) {
+      overrideB.x = f.x[b]!;
+      overrideB.y = f.y[b]!;
+      overrideB.z = f.z[b]!;
+    }
     const usesSupport =
+      !!overrideA ||
+      !!overrideB ||
       proxies.advancedAt(a) ||
       proxies.advancedAt(b) ||
       proxies.aggregateAt(a) ||
@@ -153,7 +247,11 @@ export class LinearSweep {
         bodies,
         path,
         Math.min(dt, this.hit.time),
-        settings,
+        settings.ccdSlop
+          ? { ...settings, toiTolerance: settings.ccdSlop + settings.toiTolerance }
+          : settings,
+        overrideA,
+        overrideB,
       );
       if (!impact || !this.earlier(impact.time, ka, kb)) return;
       this.accept(proxies, ka, kb, impact, !!usesSupport);
@@ -173,12 +271,12 @@ export class LinearSweep {
       nz = -f.nz[b]!;
       const vn = vx * nx + vy * ny + vz * nz;
       if (vn >= -1e-12) return;
-      const gap = dx * nx + dy * ny + dz * nz - f.radius[a]!;
+      const gap = dx * nx + dy * ny + dz * nz - ra - (settings.ccdSlop ?? 0);
       t = Math.max(0, -gap / vn);
       if (t > limit) return;
       depth = Math.max(0, -gap);
     } else {
-      const r = f.radius[a]! + f.radius[b]!;
+      const r = ra + rb + (settings.ccdSlop ?? 0);
       t = roundImpactTime(dx, dy, dz, vx, vy, vz, r, limit);
       if (!Number.isFinite(t)) return;
       const x = dx + vx * t,
@@ -201,8 +299,7 @@ export class LinearSweep {
     hit.ny = ny;
     hit.nz = nz;
     hit.depth = depth;
-    const ra = f.radius[a]!,
-      rb = f.radius[b]!;
+
     hit.rax = ra * nx;
     hit.ray = ra * ny;
     hit.raz = ra * nz;
@@ -241,6 +338,10 @@ export class LinearSweep {
     this.hit.time = impact.time;
     this.hit.clamped = impact.clamped;
     this.hit.contacts.length = n;
+    if (this.collect) {
+      this.collect(this.hit);
+      this.hit.time = Infinity;
+    }
   }
   private earlier(t: number, a: number, b: number): boolean {
     return (
