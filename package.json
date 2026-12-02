@@ -14,7 +14,8 @@
     "test": "pnpm build && vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "changeset": "changeset",
-    "benchmark": "pnpm build && node tools/benchmark/run.mjs"
+    "benchmark": "pnpm build && node tools/benchmark/run.mjs",
+    "test:configuration": "pnpm build && vitest run packages/config/tests tests/configuration"
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",
@@ -30,6 +31,7 @@
     "@ningy/physics-memory": "workspace:*",
     "@ningy/physics-math": "workspace:*",
     "@ningy/physics-geometry": "workspace:*",
-    "@ningy/physics-ecs": "workspace:*"
+    "@ningy/physics-ecs": "workspace:*",
+    "@ningy/physics-config": "workspace:*"
   }
 }

@@ -15,6 +15,9 @@
     },
     {
       "path": "./packages/ecs/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/config/tsconfig.build.json"
     }
   ]
 }
