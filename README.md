@@ -1,6 +1,6 @@
 # Ningy Physics
 
-Ningy Physics 是 TypeScript 物理引擎。当前公共入口可运行二维圆盘、三维球体和静态半空间的固定步长模拟。数值计算使用自研 ECS、Float64 连续存储、解析碰撞检测与顺序冲量求解器。所有运行时依赖都属于 `@ningy` 工作区。
+Ningy Physics 是使用 TypeScript 实现的物理引擎。当前版本可以运行二维及三维刚体、连续碰撞、距离关节、三维粒子、绳索、布料和流体。16 个 ESM 引擎包使用自研 ECS 与数值内核，运行时第三方依赖为零。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -19,6 +19,13 @@ for (let tick = 0; tick < 240; tick++) world.step();
 console.log(world.getBody(ball).position);
 ```
 
-`pnpm benchmark` 输出逐次采样，`pnpm test:pack` 离线验证 npm 包，`pnpm test:browser` 在后台 Chromium 运行两个世界。浏览器可执行路径可通过 `CHROME_BIN` 指定。开发环境使用 Node.js 24 或 25 与仓库锁定的 pnpm。
+| 入口                                              | 能做什么                                                             |
+| ------------------------------------------------- | -------------------------------------------------------------------- |
+| `@ningy/physics/d2`、`/d3`、`/rigidbody`          | 创建圆盘、球、静态半空间与世界，施力、碰撞、查询及连接距离关节       |
+| `@ningy/physics/particles`、`/softbody`、`/fluid` | 构建粒子组、XPBD 网格和 SPH/PBF 流体，与刚体或其他粒子组进行双向耦合 |
+| `@ningy/physics/configuration`、`/diagnostics`    | 解析分层参数、恢复配置、采样能量、动量、约束误差和时间分布           |
 
-[公共 API](docs/api/rigid-world.md) · [架构](ARCHITECTURE.md) · [开发进度](PROGRESS.md) · [基准](BENCHMARKS.md) · [路线图](ROADMAP.md)
+`pnpm lab` 启动浏览器调参实验室。用 `pnpm benchmark` 测常用规模，`pnpm benchmark --full` 测完整矩阵。开发环境使用 Node.js 24 或 25 与仓库锁定的 pnpm。运行条件与兼容性验收记录在项目文档中。
+
+- [刚体公共 API](docs/api/rigid-world.md) · [粒子、软体与流体 API](docs/api/multiphysics.md) · [小游戏接入](docs/guides/mini-games.md)
+- [架构](ARCHITECTURE.md) · [开发状态与限制](PROGRESS.md) · [性能数据](BENCHMARKS.md) · [路线图](ROADMAP.md)

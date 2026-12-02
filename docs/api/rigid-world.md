@@ -19,3 +19,11 @@
 `world.configure({gravity, timeStep, substeps, solver})` 在下一固定步采用新参数。`configureSystem("solver", patch)` 写入较高优先级的求解层。`configuration.resetWorld` 或 `resetSolver` 可恢复继承。世界的配置快照包含预设、世界和求解层。刚体运行时可调参数包含重力系数与线性、角阻尼。
 
 阶段回调抛出异常时步进会传播异常，并将世界标记为故障态，防止从部分完成的步继续模拟。
+
+## 距离关节、连续碰撞与策略
+
+`createDistanceJoint({bodyA, bodyB, length, compliance, damping, breakForce})` 在质心之间创建约束。省略 length 会使用当前中心距。`configureJoint` 可原子更新参数，`jointForce` 读取上个子步反力大小。删除端点会一起回收关节。
+
+`ccdMode: "sweep"` 启用线性连续碰撞。`maxToiEvents`、`toiEvents` 和 `ccdClampedTime` 分别对应求解预算、已处理事件和截断的运动时间。
+
+`createWorld3D(options, {broadPhase, solveContacts})` 接受该世界专属的宽相与接触求解策略。默认组合是 SweepAndPrune 与 PGS。额外力可在 before-step 加入；在子步回调内加入的力作用于清除前剩余的积分次数。
