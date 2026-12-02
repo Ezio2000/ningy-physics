@@ -55,10 +55,11 @@ export class Float64Columns<Field extends string> {
 
   private allocate(capacity: number): Record<Field, Float64Array> {
     const buffer = new ArrayBuffer(capacity * this.names.length * 8);
-    const fields = Object.create(null) as Record<Field, Float64Array>;
-    this.names.forEach((name, i) => {
-      fields[name] = new Float64Array(buffer, i * capacity * 8, capacity);
-    });
-    return fields;
+    // Create all named views with a stable property layout for the numerical kernels.
+    return Object.freeze(
+      Object.fromEntries(
+        this.names.map((name, i) => [name, new Float64Array(buffer, i * capacity * 8, capacity)]),
+      ),
+    ) as Record<Field, Float64Array>;
   }
 }
