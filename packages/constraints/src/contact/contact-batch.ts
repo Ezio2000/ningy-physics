@@ -1,3 +1,4 @@
+import { NormalBlock } from "./normal-block.js";
 import type { SparseIndex } from "@ningy/physics-core";
 import { Float64Columns } from "@ningy/physics-memory";
 import type { ContactGeometry } from "@ningy/physics-collision";
@@ -48,6 +49,18 @@ export type ContactFields = Readonly<Record<(typeof columns)[number], Float64Arr
 export class ContactBatch {
   readonly data = new Float64Columns(columns);
   private readonly pairs = new Map<number, Map<number, number[]>>();
+  private readonly memberships: number[][] = [];
+  private readonly blocks = new WeakMap<readonly number[], NormalBlock>();
+  blockAt(row: number): NormalBlock | undefined {
+    const rows = this.memberships[row]!;
+    if (rows.length < 2 || rows.length > 4) return undefined;
+    let block = this.blocks.get(rows);
+    if (!block) {
+      block = new NormalBlock(rows);
+      this.blocks.set(rows, block);
+    }
+    return block;
+  }
   private frame = 0;
   get size(): number {
     return this.data.size;
@@ -76,6 +89,7 @@ export class ContactBatch {
     if (i < 0) {
       i = this.data.append();
       points.push(i);
+      this.memberships[i] = points;
     }
     const f = this.data.fields,
       a = bodies.rowOf(c.a),
@@ -127,6 +141,8 @@ export class ContactBatch {
     if (!points.length) partners.delete(b);
     if (!partners.size) this.pairs.delete(a);
     const last = this.size - 1;
+    this.memberships[i] = this.memberships[last]!;
+    this.memberships.pop();
     this.data.remove(i);
     if (i < last) {
       const moved = this.pairs.get(f.keyA[i]!)!.get(f.keyB[i]!)!;

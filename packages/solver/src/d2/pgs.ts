@@ -1,3 +1,4 @@
+import { prepareNormalBlocks, solveBlockNormals } from "../shared/normal-block.js";
 import type { Bodies2D } from "@ningy/physics-dynamics";
 import {
   refreshContactArms,
@@ -72,6 +73,23 @@ export function solveContacts2D(
     if (c.normalMass[i]) c.tangentMass[i] = effective(f, c, i, a, b, -ny, nx);
     prepareImpulses(c, i, speed(f, c, i, a, b, nx, ny), s, dtRatio);
   }
+  const normalSpeed = (i: number) => speed(f, c, i, c.a[i]!, c.b[i]!, c.nx[i]!, c.ny[i]!);
+  const applyNormal = (i: number, j: number) =>
+    apply(f, c, i, c.a[i]!, c.b[i]!, j * c.nx[i]!, j * c.ny[i]!);
+  if (s.blockSolving)
+    prepareNormalBlocks(batch, (i, j) => {
+      const a = c.a[i]!,
+        b = c.b[i]!,
+        nx = c.nx[i]!,
+        ny = c.ny[i]!,
+        mx = c.nx[j]!,
+        my = c.ny[j]!;
+      return (
+        (f.invMass[a]! + f.invMass[b]!) * (nx * mx + ny * my) +
+        f.invInertia[a]! * (c.rax[i]! * ny - c.ray[i]! * nx) * (c.rax[j]! * my - c.ray[j]! * mx) +
+        f.invInertia[b]! * (c.rbx[i]! * ny - c.rby[i]! * nx) * (c.rbx[j]! * my - c.rby[j]! * mx)
+      );
+    });
   if (s.warmStarting)
     for (let i = 0; i < batch.size; i++)
       if (c.normalMass[i])
@@ -92,12 +110,15 @@ export function solveContacts2D(
         nx = c.nx[i]!,
         ny = c.ny[i]!,
         old = c.normalImpulse[i]!;
-      const normal = Math.max(
-        0,
-        old + (c.targetVelocity[i]! - speed(f, c, i, a, b, nx, ny)) * c.normalMass[i]!,
-      );
-      c.normalImpulse[i] = normal;
-      apply(f, c, i, a, b, (normal - old) * nx, (normal - old) * ny);
+      const block = s.blockSolving ? batch.blockAt(i) : undefined;
+      if (block) {
+        if (block.leader === i) solveBlockNormals(block, c, normalSpeed, applyNormal);
+      } else {
+        const next = Math.max(0, old + (c.targetVelocity[i]! - normalSpeed(i)) * c.normalMass[i]!);
+        c.normalImpulse[i] = next;
+        if (next !== old) applyNormal(i, next - old);
+      }
+      const normal = c.normalImpulse[i]!;
       const oldT = -ny * c.tx[i]! + nx * c.ty[i]!,
         limit = c.friction[i]! * normal;
       const tangent = Math.max(

@@ -1,3 +1,4 @@
+import { prepareNormalBlocks, solveBlockNormals } from "../shared/normal-block.js";
 import { applyAngularImpulse3D, inverseInertiaDot, type Bodies3D } from "@ningy/physics-dynamics";
 import {
   refreshContactArms,
@@ -192,6 +193,44 @@ export function solveContacts3D(
     } else c.normalMass[i] = 0;
     prepareImpulses(c, i, speed(f, c, i, a, b, nx, ny, nz), s, ratio);
   }
+  const normalSpeed = (i: number) => speed(f, c, i, c.a[i]!, c.b[i]!, c.nx[i]!, c.ny[i]!, c.nz[i]!);
+  const applyNormal = (i: number, j: number) =>
+    apply(f, c, i, c.a[i]!, c.b[i]!, j * c.nx[i]!, j * c.ny[i]!, j * c.nz[i]!);
+  if (s.blockSolving)
+    prepareNormalBlocks(batch, (i, j) => {
+      const a = c.a[i]!,
+        b = c.b[i]!,
+        nx = c.nx[i]!,
+        ny = c.ny[i]!,
+        mx = c.nx[j]!,
+        my = c.ny[j]!,
+        nz = c.nz[i]!,
+        mz = c.nz[j]!;
+      const angularBlock = (
+        row: number,
+        ax: number,
+        ay: number,
+        az: number,
+        bx: number,
+        by: number,
+        bz: number,
+      ) =>
+        inverseInertiaDot(
+          f,
+          row,
+          ay * nz - az * ny,
+          az * nx - ax * nz,
+          ax * ny - ay * nx,
+          by * mz - bz * my,
+          bz * mx - bx * mz,
+          bx * my - by * mx,
+        );
+      return (
+        (f.invMass[a]! + f.invMass[b]!) * (nx * mx + ny * my + nz * mz) +
+        angularBlock(a, c.rax[i]!, c.ray[i]!, c.raz[i]!, c.rax[j]!, c.ray[j]!, c.raz[j]!) +
+        angularBlock(b, c.rbx[i]!, c.rby[i]!, c.rbz[i]!, c.rbx[j]!, c.rby[j]!, c.rbz[j]!)
+      );
+    });
   if (s.warmStarting)
     for (let i = 0; i < batch.size; i++)
       if (c.normalMass[i])
@@ -214,13 +253,15 @@ export function solveContacts3D(
         ny = c.ny[i]!,
         nz = c.nz[i]!,
         old = c.normalImpulse[i]!;
-      const normal = Math.max(
-        0,
-        old + (c.targetVelocity[i]! - speed(f, c, i, a, b, nx, ny, nz)) * c.normalMass[i]!,
-      );
-      c.normalImpulse[i] = normal;
-      const dl = normal - old;
-      if (dl) apply(f, c, i, a, b, dl * nx, dl * ny, dl * nz);
+      const block = s.blockSolving ? batch.blockAt(i) : undefined;
+      if (block) {
+        if (block.leader === i) solveBlockNormals(block, c, normalSpeed, applyNormal);
+      } else {
+        const next = Math.max(0, old + (c.targetVelocity[i]! - normalSpeed(i)) * c.normalMass[i]!);
+        c.normalImpulse[i] = next;
+        if (next !== old) applyNormal(i, next - old);
+      }
+      const normal = c.normalImpulse[i]!;
       const ux = c.ux[i]!,
         uy = c.uy[i]!,
         uz = c.uz[i]!,

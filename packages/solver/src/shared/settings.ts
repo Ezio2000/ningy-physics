@@ -14,6 +14,10 @@ export const solverParameters = {
     { description: "Position iterations", updatePolicy: "next-step" },
     "integer",
   ),
+  blockSolving: booleanParameter(true, {
+    description: "Solve coupled manifold normal impulses",
+    updatePolicy: "next-step",
+  }),
   warmStarting: booleanParameter(true, {
     description: "Reuse contact impulses",
     updatePolicy: "next-step",
