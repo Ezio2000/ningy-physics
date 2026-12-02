@@ -3,6 +3,18 @@
   "references": [
     {
       "path": "./packages/core/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/memory/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/math/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/geometry/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/ecs/tsconfig.build.json"
     }
   ]
 }

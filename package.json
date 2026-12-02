@@ -13,7 +13,8 @@
     "format:check": "prettier --check .",
     "test": "pnpm build && vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
-    "changeset": "changeset"
+    "changeset": "changeset",
+    "benchmark": "pnpm build && node tools/benchmark/run.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",
@@ -25,6 +26,10 @@
     "prettier": "3.10.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0",
-    "vitest": "4.1.12"
+    "vitest": "4.1.12",
+    "@ningy/physics-memory": "workspace:*",
+    "@ningy/physics-math": "workspace:*",
+    "@ningy/physics-geometry": "workspace:*",
+    "@ningy/physics-ecs": "workspace:*"
   }
 }

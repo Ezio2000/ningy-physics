@@ -1,3 +1,3 @@
 # 开发状态
 
-Phase 0 已建立 pnpm 工作区、严格 TypeScript 构建、Vitest、ESLint、Prettier、Changesets 和 CI 配置。第一个独立包提供代际句柄。
+Phase 0 工程基础就绪。Phase 1 已接入代际身份、稀疏索引、Float64 列存储、对齐内存分配、固定种子随机数、向量和四元数、圆球及半空间、独立的 ECS 查询与延迟命令。验证覆盖随机增删、组件压缩、代际复用与万步旋转。

@@ -1,0 +1,49 @@
+/** Bidirectional sparse/dense mapping. Deletion swaps the last key into the vacated row. */
+export class SparseIndex {
+  private sparse = new Uint32Array(0);
+  private dense = new Uint32Array(0);
+  private count = 0;
+
+  get size(): number {
+    return this.count;
+  }
+
+  rowOf(key: number): number {
+    return (this.sparse[key] ?? 0) - 1;
+  }
+
+  keyAt(row: number): number {
+    if (!Number.isInteger(row) || row < 0 || row >= this.count)
+      throw new RangeError("Invalid dense row");
+    return this.dense[row]!;
+  }
+
+  add(key: number): number {
+    if (!Number.isInteger(key) || key < 0 || key >= 0xffffffff)
+      throw new RangeError("Invalid sparse key");
+    if (this.rowOf(key) !== -1) throw new Error("Duplicate sparse key");
+    this.sparse = this.grow(this.sparse, key + 1);
+    this.dense = this.grow(this.dense, this.count + 1);
+    const row = this.count++;
+    this.dense[row] = key;
+    this.sparse[key] = row + 1;
+    return row;
+  }
+
+  remove(key: number): number {
+    const row = this.rowOf(key);
+    if (row === -1) return -1;
+    const moved = this.dense[--this.count]!;
+    this.dense[row] = moved;
+    this.sparse[moved] = row + 1;
+    this.sparse[key] = 0;
+    return row;
+  }
+
+  private grow(array: Uint32Array<ArrayBuffer>, required: number): Uint32Array<ArrayBuffer> {
+    if (required <= array.length) return array;
+    const next = new Uint32Array(Math.max(required, 8, array.length * 2));
+    next.set(array);
+    return next;
+  }
+}

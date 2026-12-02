@@ -1,0 +1,64 @@
+import { integer } from "@ningy/physics-core";
+
+/** Dense SoA. Views are valid until capacity grows. Structural edits may change row identity. */
+export class Float64Columns<Field extends string> {
+  private readonly names: readonly Field[];
+  private rows = 0;
+  private storage: Record<Field, Float64Array>;
+  private reserved: number;
+
+  constructor(names: readonly Field[], capacity = 16) {
+    if (!names.length || new Set(names).size !== names.length)
+      throw new Error("Expected unique column names");
+    this.names = [...names];
+    this.reserved = integer(capacity, 1, 0x7fffffff, "capacity");
+    this.storage = this.allocate(capacity);
+  }
+
+  get fields(): Readonly<Record<Field, Float64Array>> {
+    return this.storage;
+  }
+  get size(): number {
+    return this.rows;
+  }
+  get capacity(): number {
+    return this.reserved;
+  }
+  get byteLength(): number {
+    return this.reserved * this.names.length * 8;
+  }
+
+  append(): number {
+    if (this.rows === this.reserved) {
+      const capacity = this.reserved * 2;
+      const next = this.allocate(capacity);
+      for (const name of this.names) next[name].set(this.storage[name]);
+      this.storage = next;
+      this.reserved = capacity;
+    }
+    const row = this.rows++;
+    for (const name of this.names) this.storage[name][row] = 0;
+    return row;
+  }
+
+  remove(row: number): void {
+    integer(row, 0, this.rows - 1, "row");
+    const last = --this.rows;
+    if (row !== last)
+      for (const name of this.names) this.storage[name][row] = this.storage[name][last]!;
+  }
+
+  /** Reuse capacity across transient batches. */
+  clear(): void {
+    this.rows = 0;
+  }
+
+  private allocate(capacity: number): Record<Field, Float64Array> {
+    const buffer = new ArrayBuffer(capacity * this.names.length * 8);
+    const fields = Object.create(null) as Record<Field, Float64Array>;
+    this.names.forEach((name, i) => {
+      fields[name] = new Float64Array(buffer, i * capacity * 8, capacity);
+    });
+    return fields;
+  }
+}

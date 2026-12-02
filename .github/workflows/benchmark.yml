@@ -1,0 +1,18 @@
+name: Benchmark
+on: workflow_dispatch
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node tools/benchmark/run.mjs --full > "$RUNNER_TEMP/benchmark.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark
+          path: ${{ runner.temp }}/benchmark.json
