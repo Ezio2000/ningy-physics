@@ -16,12 +16,24 @@ world.configure({ solver: { velocityIterations: 12 } }); // 运行时调参
 world.applyPreset("stable-stacking");
 ```
 
+2D 世界使用同一套配置、事件与生命周期：
+
+```ts
+import { Shapes2D, createWorld2D } from "@ningy/physics";
+
+const world = createWorld2D({ gravity: [0, -10] });
+const box = world.createBody({ position: [0, 4], angle: 0.3 });
+world.createCollider(box, { shape: Shapes2D.box(0.5), friction: 0.6 });
+world.step(1 / 60);
+```
+
 ## 开发
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm check       # 类型检查、Lint、格式检查与测试
-pnpm example     # 运行入门示例
+pnpm example     # 运行 3D 入门示例
+pnpm example:2d  # 运行 2D 金字塔示例
 pnpm benchmark   # 性能基准
 ```
 

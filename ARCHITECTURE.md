@@ -36,15 +36,15 @@ physics (公共入口)
 
 ## 多范式分工
 
-- **OOD**：`PhysicsWorld3D`（Facade）、`ContactSolver3` / `BroadPhase3`（Strategy）、`ContactDispatcher3`（分派表）、形状（Flyweight）、组件令牌（Factory Method）、预设（Prototype）、配置快照（Memento）、系统组（Composite）。
+- **OOD**：`PhysicsWorld3D` / `PhysicsWorld2D`（Facade），共享 `PhysicsWorldBase`（Template Method：生命周期、配置、管线、物理岛、事件只实现一次，维度相关的积分、约束、求解与质量合成由子类提供）；`ContactSolver3` / `ContactSolver2` / `BroadPhase`（Strategy）、`ContactDispatcher`（泛型分派表）、形状（Flyweight）、组件令牌（Factory Method）、预设（Prototype）、配置快照（Memento）、系统组（Composite）。
 - **ECS**：刚体与碰撞体是实体；`RigidBodyStore3`、`ColliderStore3` 作为组件存储注册到 ECS 世界，用户组件可与物理组件联合查询；模拟阶段是按名称约束排序的系统。
 - **DOD**：刚体、碰撞体、接触、约束、树节点均为 SoA 列，每种记录一个 64 字节对齐的 `ArrayBuffer`；内核以整数行索引遍历，热路径无对象分配。
 - **过程式 / 函数式**：数学、几何、积分与求解内核是显式写入输出缓冲区的函数。
 
 ## 数据所有权
 
-- 刚体状态唯一属于 `RigidBodyStore3`，碰撞体状态唯一属于 `ColliderStore3`，二者均按实体键控、交换删除。存储的 `onRemove` 钩子保证无论通过物理 API 还是 ECS 删除，依赖状态（碰撞体、代理、接触、配置覆盖）都会被释放。
-- 接触由 `ContactManager3` 持有，生命周期跟随 Broad Phase 的胖包围盒重叠；约束行每步重建，冲量写回接触用于热启动。
+- 刚体状态唯一属于 `RigidBodyStore3` / `RigidBodyStore2`，碰撞体状态唯一属于 `ColliderStore3` / `ColliderStore2`，二者均按实体键控、交换删除。存储的 `onRemove` 钩子保证无论通过物理 API 还是 ECS 删除，依赖状态（碰撞体、代理、接触、配置覆盖）都会被释放。
+- 接触由 `ContactManager3` / `ContactManager2`（共享泛型 `ContactManager`）持有，生命周期跟随 Broad Phase 的胖包围盒重叠；约束行每步重建，冲量写回接触用于热启动。
 - 外部代码只持有句柄（`BodyId`、`ColliderId` 均为实体句柄的品牌子类型），行号只在单步内使用。
 
 ## 模拟管线
@@ -70,7 +70,14 @@ physics (公共入口)
 
 ## 维度
 
-二维使用平面转角，三维使用单位四元数。两维共享生命周期、存储、配置与调度设施；当前只实现了 3D 世界，2D 已有几何与数学基础。
+二维使用平面转角（存为 cos、sin），三维使用单位四元数。两维共享：
+
+- `PhysicsWorldBase`：生命周期、ECS 注册、配置与预设、模拟管线、物理岛与休眠、事件、查询。
+- `DynamicAabbTree` / `TreeBroadPhase`：包围盒统一为 6 个浮点数（2D 时 z = 0），插入代价按维度取表面积或周长。
+- 泛型 `ContactDispatcher` 与 `ContactManager`：形状对分派、胖包围盒生命周期、特征 ID 与邻近匹配的冲量继承、开始 / 结束事件。
+- `solverSchema` 等参数 Schema 与预设。
+
+维度相关的部分各自实现：刚体与碰撞体存储、形状与接触生成、约束行、求解器（3D 补丁摩擦与对称扫描；2D 逐点摩擦与两点法向块求解）。
 
 ## 架构决策
 

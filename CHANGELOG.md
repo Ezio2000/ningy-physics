@@ -14,4 +14,8 @@
 - constraints / solver：接触约束与顺序冲量求解（补丁摩擦、对称扫描、恢复系数、位置修正）。
 - world：3D 物理世界外观、模拟管线、固定步长、物理岛与休眠、运行时配置与预设。
 - physics：统一入口、世界 / 形状 / 材质工厂、入门示例。
-- 基准测试工具与基线数据。
+- 2D：刚体存储与积分、均匀加速度力场；圆、凸多边形、胶囊及其全部形状对的接触生成；2D 射线；平面接触约束与两点法向块求解器（`solver.blockSolving`）；`PhysicsWorld2D`；入口 `createWorld2D`、`Shapes2D` 与 `@ningy/physics/d2` 子路径；2D 示例（`pnpm example:2d`）。
+- 共享设施：`DynamicAabbTree` / `TreeBroadPhase` 支持 2D 与 3D；泛型 `ContactDispatcher` 与 `ContactManager`；`PhysicsWorldBase` 模板基类。
+- `@ningy/physics` 的材质类型由 `Material3` 改名为 `Material`（两个维度共用）。
+- 性能：2D 速度求解在局部变量中保存行内刚体速度，2D 世界单步提速约 3 倍。
+- 基准测试工具与基线数据（含 2D 世界与 2D 窄相场景）。
