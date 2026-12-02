@@ -20,6 +20,7 @@
     "@eslint/js": "10.0.1",
     "@ningy/physics-collision": "workspace:*",
     "@ningy/physics-config": "workspace:*",
+    "@ningy/physics-constraints": "workspace:*",
     "@ningy/physics-core": "workspace:*",
     "@ningy/physics-dynamics": "workspace:*",
     "@ningy/physics-ecs": "workspace:*",
