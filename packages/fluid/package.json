@@ -23,6 +23,7 @@
   "dependencies": {
     "@ningy/physics-config": "workspace:*",
     "@ningy/physics-memory": "workspace:*",
-    "@ningy/physics-particles": "workspace:*"
+    "@ningy/physics-particles": "workspace:*",
+    "@ningy/physics-core": "workspace:*"
   }
 }

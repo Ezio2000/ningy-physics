@@ -2,6 +2,7 @@ import {
   decodeRuntime,
   type RigidWorldSnapshot,
   type PhysicsExtension,
+  type SavedExtension,
   type StateParticipant,
 } from "./snapshot.js";
 import { IslandGraph, type IslandMotion } from "./islands.js";
@@ -100,6 +101,7 @@ interface QueryColliders<V> extends ColliderStore {
 export abstract class PhysicsWorld<V extends readonly number[], Definition, State, Inertia, Spin> {
   readonly configuration: WorldConfiguration<V>;
   private readonly extensions = new Map<string, PhysicsExtension>();
+  private readonly disconnect = new Map<string, () => void>();
   private opaqueStages = 0;
   protected readonly contacts = new ContactBatch();
   private readonly joints = new DistanceConstraints<"distance-joint">();
@@ -343,21 +345,28 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.entities.defer(command);
   }
   /** Named stateful extensions can rejoin snapshots on a new world. */
+  getExtension(name: string): PhysicsExtension | undefined {
+    return this.extensions.get(name);
+  }
   addExtension(extension: PhysicsExtension): () => void {
     this.requireStructural();
     if (!extension.name || this.extensions.has(extension.name))
       throw new Error("Duplicate extension name");
+    for (const name of extension.dependencies ?? [])
+      if (!this.extensions.has(name)) throw new Error("Missing extension dependency " + name);
     const off = this.subscribeStage(extension.stage, (dt) => extension.step(dt));
     this.extensions.set(extension.name, extension);
-    let live = true;
-    return () => {
+    const dispose = () => {
       this.requireStructural();
-      if (live) {
-        live = false;
-        this.extensions.delete(extension.name);
-        off();
-      }
+      if (this.extensions.get(extension.name) !== extension) return;
+      for (const other of this.extensions.values())
+        if (other.dependencies?.includes(extension.name)) this.disconnect.get(other.name)!();
+      this.disconnect.delete(extension.name);
+      this.extensions.delete(extension.name);
+      off();
     };
+    this.disconnect.set(extension.name, dispose);
+    return dispose;
   }
   on(stage: Stage, listener: (dt: number) => void): () => void {
     const off = this.subscribeStage(stage, listener);
@@ -442,7 +451,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       throw new Error("Custom algorithms require a state participant for snapshots");
     return {
       format: "ningy-physics",
-      version: 1,
+      version: 2,
       dimension: this.dimension,
       ecs: this.entities.snapshot(),
       configuration: copyStateValue(this.configuration.snapshot()),
@@ -461,12 +470,16 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       },
       extensions: [...this.extensions.values()].map((e) => ({
         name: e.name,
+        kind: e.kind ?? e.name,
         stage: e.stage,
         state: copyStateValue(e.capture()),
       })),
     };
   }
-  protected restoreRuntime(saved: Record<string, unknown>, install: () => void): void {
+  protected restoreRuntime(
+    saved: Record<string, unknown>,
+    install: (entries: readonly SavedExtension[]) => void,
+  ): void {
     const s = decodeRuntime(saved);
     this.configuration.restore(saved.configuration);
     this.previousSettings =
@@ -485,14 +498,18 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.contacts.loadState(s.contacts, check);
     this.joints.loadState(s.joints, check);
     this.algorithmState!.restore(s.algorithm);
-    install();
+    install(s.extensions);
     const extensions = [...this.extensions.values()];
     if (this.opaqueStages || extensions.length !== s.extensions.length)
       throw new Error("Snapshot extension registry differs");
     for (let i = 0; i < extensions.length; i++) {
       const dest = extensions[i]!,
         entry = s.extensions[i]!;
-      if (dest.name !== entry.name || dest.stage !== entry.stage)
+      if (
+        dest.name !== entry.name ||
+        (dest.kind ?? dest.name) !== entry.kind ||
+        dest.stage !== entry.stage
+      )
         throw new Error("Snapshot extension order differs");
       dest.restore(entry.state);
     }

@@ -5,3 +5,5 @@
 `saveWorld(world)` 生成小端二进制；传入 `"json"` 可保留同样的特殊数值及字节列。`openWorld(archive)` 建立独立实例，调用方可用 `bodyAt(slot)` 和 `jointAt(slot)` 重新取得句柄。快照中的自定义策略与阶段需要注册相同标识和次序的实现，阶段通过 `addExtension` 声明保存与恢复行为。普通闭包命令应先在模拟边界执行。
 
 `createDelta` 与 `applyDelta` 保存并验证变动字节区间。`ReplayTimeline` 在指定的固定步之前投递输入，可从有界检查点重演。修改历史输入时，后续检查点自动失效。`MigrationRegistry` 要求迁移链逐版推进。确定性验收以同一运行时的后续状态和哈希逐位一致为准。
+
+标准入口可直接恢复具名粒子连接、发射器随机数及余量、XPBD 网格顶点与约束、流体配置和组间边界。使用 `connectedParticles(world, name)` 取得恢复后的组。标准格式 v2 为扩展增加独立类型标识，序列化包可迁移 v1 世界。

@@ -1,3 +1,4 @@
+import { copyStateValue, type StateValue } from "@ningy/physics-core";
 import { Configuration, type Patch } from "@ningy/physics-config";
 import type { ParticleSystem3D } from "@ningy/physics-particles";
 import { fluidParameters } from "./parameters.js";
@@ -17,6 +18,7 @@ export class Fluid3D {
     this.configuration.update(options);
     let settings = this.configuration.resolve();
     this.detach = particles.addStage({
+      archive: { kind: "fluid", capture: () => copyStateValue(this.configuration.snapshot()) },
       forces: () => {
         settings = this.configuration.resolve();
         accumulateFluidForces(particles, this.neighbors, settings);
@@ -25,6 +27,16 @@ export class Fluid3D {
         if (settings.method === "pbf") projectDensity(particles, this.neighbors, settings, h);
       },
     });
+  }
+  static fromSnapshot(particles: ParticleSystem3D, state: StateValue): Fluid3D {
+    const fluid = new Fluid3D(particles);
+    try {
+      fluid.configuration.restore(state);
+      return fluid;
+    } catch (error) {
+      fluid.dispose();
+      throw error;
+    }
   }
   /** Caller-owned density sample indexed by current dense particle row, in kg/m³. */
   densities(): Float64Array {

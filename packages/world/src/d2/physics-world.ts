@@ -40,12 +40,13 @@ export class PhysicsWorld2D extends PhysicsWorld<
     this.bodies = context.bodies;
     this.colliders = context.colliders;
     this.contactSolver = context.solver;
-    if (context.raw) this.restoreRuntime(context.raw, () => restore?.extensions?.(this));
+    if (context.raw)
+      this.restoreRuntime(context.raw, (entries) => restore?.extensions?.(this, entries));
   }
   static fromSnapshot(
     snapshot: unknown,
     algorithms: WorldAlgorithms<Bodies2D> = {},
-    extensions?: (world: PhysicsWorld2D) => void,
+    extensions?: WorldRestoration<PhysicsWorld2D>["extensions"],
   ): PhysicsWorld2D {
     return new PhysicsWorld2D({}, algorithms, extensions ? { snapshot, extensions } : { snapshot });
   }

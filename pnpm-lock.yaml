@@ -175,6 +175,9 @@ importers:
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
       '@ningy/physics-memory':
         specifier: workspace:*
         version: link:../memory
@@ -219,6 +222,9 @@ importers:
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
       '@ningy/physics-diagnostics':
         specifier: workspace:*
         version: link:../diagnostics

@@ -33,8 +33,8 @@ export interface RestoreOptions {
   readonly migrations?: MigrationRegistry;
   readonly algorithms2D?: Parameters<typeof PhysicsWorld2D.fromSnapshot>[1];
   readonly algorithms3D?: Parameters<typeof PhysicsWorld3D.fromSnapshot>[1];
-  readonly extensions2D?: (world: PhysicsWorld2D) => void;
-  readonly extensions3D?: (world: PhysicsWorld3D) => void;
+  readonly extensions2D?: Parameters<typeof PhysicsWorld2D.fromSnapshot>[2];
+  readonly extensions3D?: Parameters<typeof PhysicsWorld3D.fromSnapshot>[2];
 }
 export function saveWorld(world: RigidWorld, format: "json"): string;
 export function saveWorld(world: RigidWorld, format?: "binary"): Uint8Array;
@@ -43,7 +43,20 @@ export function saveWorld(world: RigidWorld, format: "binary" | "json" = "binary
 }
 export function openWorld(archive: Archive, options: RestoreOptions = {}): RigidWorld {
   let data = typeof archive === "string" ? decodeJson(archive) : decodeBinary(archive);
-  if (options.migrations) data = options.migrations.upgrade(data, 1);
+  if (options.migrations) data = options.migrations.upgrade(data, 2);
+  else if (stateRecord(data).version === 1) {
+    const s = stateRecord(data);
+    if (s.format !== "ningy-physics" || !Array.isArray(s.extensions))
+      throw new TypeError("Invalid v1 world archive");
+    data = copyStateValue({
+      ...s,
+      version: 2,
+      extensions: s.extensions.map((value) => {
+        const e = stateRecord(value);
+        return { ...e, kind: e.name };
+      }),
+    });
+  }
   const header = stateRecord(data);
   if (header.dimension === 2)
     return PhysicsWorld2D.fromSnapshot(data, options.algorithms2D, options.extensions2D);

@@ -8,4 +8,5 @@ export type {
   PhysicsExtension,
   StateParticipant,
   WorldRestoration,
+  SavedExtension,
 } from "./shared/snapshot.js";

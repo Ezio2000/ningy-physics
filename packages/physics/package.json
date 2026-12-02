@@ -68,6 +68,7 @@
     "@ningy/physics-softbody": "workspace:*",
     "@ningy/physics-fluid": "workspace:*",
     "@ningy/physics-diagnostics": "workspace:*",
-    "@ningy/physics-serialization": "workspace:*"
+    "@ningy/physics-serialization": "workspace:*",
+    "@ningy/physics-core": "workspace:*"
   }
 }

@@ -20,17 +20,25 @@ export interface StateParticipant {
   capture(): StateValue;
   restore(state: StateValue): void;
 }
+export interface SavedExtension {
+  readonly name: string;
+  readonly kind: string;
+  readonly stage: string;
+  readonly state: StateValue;
+}
 export interface PhysicsExtension extends StateParticipant {
+  readonly dependencies?: readonly string[];
+  readonly kind?: string;
   readonly stage: Stage;
   step(dt: number): void;
 }
 export interface WorldRestoration<W> {
   readonly snapshot: unknown;
-  readonly extensions?: (world: W) => void;
+  readonly extensions?: (world: W, entries: readonly SavedExtension[]) => void;
 }
 export interface RigidWorldSnapshot {
   readonly format: "ningy-physics";
-  readonly version: 1;
+  readonly version: 2;
   readonly dimension: 2 | 3;
   readonly ecs: WorldSnapshot;
   readonly configuration: StateValue;
@@ -44,11 +52,7 @@ export interface RigidWorldSnapshot {
   readonly contacts: StateValue;
   readonly joints: StateValue;
   readonly algorithms: { readonly name: string; readonly state: StateValue };
-  readonly extensions: readonly {
-    readonly name: string;
-    readonly stage: string;
-    readonly state: StateValue;
-  }[];
+  readonly extensions: readonly SavedExtension[];
 }
 function readClock(s: Record<string, unknown>, key: string, whole = false): number {
   const v = s[key];
@@ -65,7 +69,7 @@ export function rigidContext<B extends ComponentStorage, C extends ColliderStore
   input: unknown,
 ) {
   const raw = input === undefined ? undefined : stateRecord(input);
-  if (raw && (raw.format !== "ningy-physics" || raw.version !== 1 || raw.dimension !== dimension))
+  if (raw && (raw.format !== "ningy-physics" || raw.version !== 2 || raw.dimension !== dimension))
     throw new TypeError("Incompatible rigid-world snapshot");
   const saved = raw ? stateRecord(raw.algorithms) : undefined;
   const phase =
@@ -122,9 +126,9 @@ export function decodeRuntime(s: Record<string, unknown>) {
     algorithm: copyStateValue(stateRecord(s.algorithms).state),
     extensions: stateArray(s.extensions).map((entry) => {
       const e = stateRecord(entry);
-      if (typeof e.name !== "string" || typeof e.stage !== "string")
+      if (typeof e.name !== "string" || typeof e.kind !== "string" || typeof e.stage !== "string")
         throw new TypeError("Invalid extension state");
-      return { name: e.name, stage: e.stage, state: copyStateValue(e.state) };
+      return { name: e.name, kind: e.kind, stage: e.stage, state: copyStateValue(e.state) };
     }),
   };
 }

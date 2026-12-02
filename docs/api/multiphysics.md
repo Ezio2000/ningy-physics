@@ -8,4 +8,6 @@
 
 `connectParticles(world, particles)` 在每个刚体子步里推进粒子，然后处理与球体和半空间的接触。粒子组使用自身重力配置。法向和摩擦冲量对两侧等量反向，刚体可获得角速度。此耦合使用离散检测，每个刚体遍历该粒子组一次。
 
-流体与布料分别使用独立粒子组。把两组接入同一个世界后，通过 `world.on("after-substep", () => contacts.solve())` 调用 `new ParticleGroupContacts(fluidGroup, clothGroup)` 创建的接触器。边界由顶点的粒子半径覆盖，网格边长超过覆盖范围时会出现缝隙。
+流体与布料分别使用独立粒子组。用 connectParticles 分别注册 name 为 water 和 cloth 的组，再用 connectParticleGroups(world, "water", "cloth") 连接，支持快照与回滚。移除任一组会解除组间耦合。边界由顶点半径覆盖，间距过大时会出现缝隙。
+
+ParticleEmitter 按固定时间累计每秒发射率。burst 可立即发射指定数量，spread 设置每轴均匀速度偏差。快照保留随机序列、累计发射数和不足一个粒子的余量。

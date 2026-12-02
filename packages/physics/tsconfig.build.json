@@ -42,6 +42,9 @@
     },
     {
       "path": "../serialization/tsconfig.build.json"
+    },
+    {
+      "path": "../core/tsconfig.build.json"
     }
   ]
 }

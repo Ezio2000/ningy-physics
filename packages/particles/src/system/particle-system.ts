@@ -1,4 +1,13 @@
-import { HandleTable, SparseIndex, positive, type Handle } from "@ningy/physics-core";
+import {
+  HandleTable,
+  SparseIndex,
+  positive,
+  stateRecord,
+  stateArray,
+  copyStateValue,
+  type StateValue,
+  type Handle,
+} from "@ningy/physics-core";
 import { Float64Columns } from "@ningy/physics-memory";
 import { checkVector, type Vector3 } from "@ningy/physics-math";
 import { Configuration, numberParameter, vectorParameter, type Patch } from "@ningy/physics-config";
@@ -43,7 +52,14 @@ const columns = [
   "age",
   "lifetime",
 ] as const;
+export type ParticleStageLoader = (
+  group: ParticleSystem3D,
+  kind: string,
+  state: StateValue,
+) => void;
 export interface ParticleStage {
+  readonly archive?: { readonly kind: string; capture(): StateValue };
+  emit?(particles: ParticleSystem3D, dt: number): void;
   /** Accumulate forces before integrating the substep. */
   forces?(particles: ParticleSystem3D, dt: number): void;
   /** Apply constraints to predicted positions and velocities. */
@@ -58,7 +74,7 @@ export class ParticleSystem3D {
   readonly configuration = new Configuration(particleParameters, "system");
   private readonly ids = new HandleTable<"particle">();
   private stages: readonly ParticleStage[] = [];
-  private phase: "idle" | "stepping" | "faulted" = "idle";
+  private phase: "idle" | "emitting" | "stepping" | "faulted" = "idle";
   constructor(options: Patch<typeof particleParameters> = {}) {
     this.configuration.update(options);
   }
@@ -66,7 +82,8 @@ export class ParticleSystem3D {
     return this.data.size;
   }
   create(o: ParticleOptions): ParticleId {
-    this.requireIdle();
+    if (this.phase !== "idle" && this.phase !== "emitting")
+      throw new Error("Cannot create a particle in this stage");
     checkVector(o.position, 3, "position");
     const v = o.velocity ?? [0, 0, 0];
     checkVector(v, 3, "velocity");
@@ -90,6 +107,60 @@ export class ParticleSystem3D {
     f.radius[i] = radius;
     f.lifetime[i] = lifetime;
     return id;
+  }
+  at(slot: number): ParticleId | undefined {
+    return this.ids.at(slot);
+  }
+  snapshot(): StateValue {
+    this.requireIdle();
+    return {
+      format: "ningy-particles",
+      version: 1,
+      handles: copyStateValue(this.ids.snapshot()),
+      keys: this.index.keys(),
+      columns: this.data.captureState(),
+      configuration: copyStateValue(this.configuration.snapshot()),
+      stages: this.stages.map((stage) => {
+        if (!stage.archive) throw new Error("Particle stage requires an archive codec");
+        return { kind: stage.archive.kind, state: copyStateValue(stage.archive.capture()) };
+      }),
+    };
+  }
+  static fromSnapshot(input: unknown, loadStage?: ParticleStageLoader): ParticleSystem3D {
+    const s = stateRecord(input);
+    if (s.format !== "ningy-particles" || s.version !== 1)
+      throw new TypeError("Incompatible particle snapshot");
+    const p = new ParticleSystem3D();
+    p.configuration.restore(s.configuration);
+    p.ids.restore(s.handles);
+    p.data.loadState(
+      copyStateValue(s.columns),
+      (field, v) => Number.isFinite(v) || (field === "lifetime" && v === Infinity),
+    );
+    if (p.ids.size !== p.size) throw new RangeError("Particle identity count mismatch");
+    p.index.restoreKeys(s.keys, p.size, (k) => {
+      if (!p.ids.at(k)) throw new RangeError("Dead particle in snapshot");
+    });
+    const f = p.data.fields;
+    for (let i = 0; i < p.size; i++)
+      if (
+        f.mass[i]! <= 0 ||
+        f.radius[i]! <= 0 ||
+        (f.invMass[i] !== 0 && Math.abs(f.invMass[i]! * f.mass[i]! - 1) > 1e-12) ||
+        f.age[i]! < 0 ||
+        f.lifetime[i]! <= f.age[i]!
+      )
+        throw new RangeError("Invalid saved particle");
+    for (const raw of stateArray(s.stages)) {
+      const e = stateRecord(raw);
+      if (typeof e.kind !== "string" || !loadStage)
+        throw new Error("A matching particle stage loader is required");
+      const count = p.stages.length;
+      loadStage(p, e.kind, copyStateValue(e.state));
+      if (p.stages.length !== count + 1 || p.stages[count]?.archive?.kind !== e.kind)
+        throw new Error("Particle stage loader did not restore " + e.kind);
+    }
+    return p;
   }
   has(id: ParticleId): boolean {
     return this.ids.has(id);
@@ -130,8 +201,10 @@ export class ParticleSystem3D {
   step(dt: number): void {
     this.requireIdle();
     positive(dt, "particle step");
-    this.phase = "stepping";
+    this.phase = "emitting";
     try {
+      for (const stage of this.stages) stage.emit?.(this, dt);
+      this.phase = "stepping";
       const config = this.configuration.resolve(),
         f = this.data.fields;
       for (const stage of this.stages) stage.forces?.(this, dt);

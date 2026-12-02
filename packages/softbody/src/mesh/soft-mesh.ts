@@ -1,4 +1,12 @@
-import { integer, nonnegative, positive } from "@ningy/physics-core";
+import {
+  integer,
+  nonnegative,
+  positive,
+  stateRecord,
+  stateArray,
+  copyStateValue,
+  type StateValue,
+} from "@ningy/physics-core";
 import { checkVector, type Vector3 } from "@ningy/physics-math";
 import { ParticleSystem3D, type ParticleId } from "@ningy/physics-particles";
 import { DistanceConstraints } from "@ningy/physics-constraints";
@@ -27,17 +35,66 @@ export interface ClothOptions extends SoftMaterial {
 }
 /** One set of owned vertices and distance constraints inside an independently stepped particle system. */
 export class SoftMesh {
-  readonly vertices: readonly ParticleId[];
   private readonly detach: () => void;
-  private constraints = new DistanceConstraints();
   private disposed = false;
   private constructor(
     private readonly particles: ParticleSystem3D,
+    private readonly members: ParticleId[],
+    private constraints: DistanceConstraints,
+    private readonly passes: number,
+  ) {
+    this.detach = particles.addStage({
+      archive: { kind: "soft-mesh", capture: () => this.snapshot() },
+      project: (system, h) =>
+        solveDistances(this.constraints, system.index, system.data.fields, h, this.passes),
+      removed: (id) => {
+        this.constraints.forget(id.index);
+        const i = this.members.indexOf(id);
+        if (i >= 0) this.members.splice(i, 1);
+      },
+    });
+  }
+  get vertices(): readonly ParticleId[] {
+    return this.members;
+  }
+  snapshot(): StateValue {
+    return {
+      vertices: this.members.map((id) => [id.index, id.generation]),
+      iterations: this.passes,
+      constraints: this.constraints.captureState(),
+    };
+  }
+  static fromSnapshot(particles: ParticleSystem3D, value: StateValue): SoftMesh {
+    const s = stateRecord(value);
+    if (typeof s.iterations !== "number") throw new TypeError("Invalid soft body iterations");
+    const members = stateArray(s.vertices).map((raw) => {
+      const pair = stateArray(raw);
+      if (pair.length !== 2 || typeof pair[0] !== "number")
+        throw new RangeError("Invalid mesh vertex");
+      const id = particles.at(pair[0]);
+      if (!id || id.generation !== pair[1]) throw new RangeError("Stale mesh vertex");
+      return id;
+    });
+    const keys = new Set(members.map((id) => id.index));
+    if (keys.size !== members.length) throw new Error("Duplicate soft mesh vertex");
+    const constraints = new DistanceConstraints();
+    constraints.loadState(copyStateValue(s.constraints), (k) => {
+      if (!keys.has(k)) throw new RangeError("Invalid soft constraint endpoint");
+    });
+    return new SoftMesh(
+      particles,
+      members,
+      constraints,
+      integer(s.iterations, 1, 256, "iterations"),
+    );
+  }
+  private static build(
+    particles: ParticleSystem3D,
     positions: readonly Vector3[],
     edges: readonly (readonly [number, number, number])[],
     fixed: ReadonlySet<number>,
     material: SoftMaterial,
-  ) {
+  ): SoftMesh {
     const total = positive(material.mass ?? 1, "total mass"),
       mass = positive(total / positions.length, "vertex mass"),
       radius = positive(material.radius ?? 0.025, "vertex radius");
@@ -57,18 +114,14 @@ export class SoftMesh {
     const vertices = positions.map((position, i) =>
       particles.create({ position, mass, radius, fixed: fixed.has(i) }),
     );
-    this.vertices = Object.freeze(vertices);
+    const constraints = new DistanceConstraints();
     for (const [a, b, compliance] of edges) {
       const p = positions[a]!,
         q = positions[b]!,
         rest = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
-      this.constraints.create(vertices[a]!.index, vertices[b]!.index, rest, { compliance });
+      constraints.create(vertices[a]!.index, vertices[b]!.index, rest, { compliance });
     }
-    this.detach = particles.addStage({
-      project: (system, h) =>
-        solveDistances(this.constraints, system.index, system.data.fields, h, passes),
-      removed: (id) => this.constraints.forget(id.index),
-    });
+    return new SoftMesh(particles, vertices, constraints, passes);
   }
   get constraintCount(): number {
     return this.constraints.size;
@@ -104,7 +157,7 @@ export class SoftMesh {
     const pins = new Set<number>();
     if (o.pinStart ?? true) pins.add(0);
     if (o.pinEnd) pins.add(n);
-    return new SoftMesh(particles, points, edges, pins, o);
+    return SoftMesh.build(particles, points, edges, pins, o);
   }
   /** Rectangular cloth in the XY plane. Axial and diagonal edges resist stretch and shear. */
   static cloth(particles: ParticleSystem3D, o: ClothOptions): SoftMesh {
@@ -137,6 +190,6 @@ export class SoftMesh {
       pins.add(0);
       pins.add(width - 1);
     }
-    return new SoftMesh(particles, points, edges, pins, o);
+    return SoftMesh.build(particles, points, edges, pins, o);
   }
 }
