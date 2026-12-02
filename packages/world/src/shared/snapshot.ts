@@ -14,7 +14,7 @@ import {
   type ColliderStore,
 } from "@ningy/physics-collision";
 import type { WorldAlgorithms, WorldContactSolver } from "./algorithms.js";
-import type { Stage } from "./physics-world.js";
+import type { BodyId, Stage } from "./physics-world.js";
 export interface StateParticipant {
   readonly name: string;
   capture(): StateValue;
@@ -27,6 +27,8 @@ export interface SavedExtension {
   readonly state: StateValue;
 }
 export interface PhysicsExtension extends StateParticipant {
+  /** Destroying a required body disconnects the extension and its dependent stages. */
+  readonly bodies?: readonly BodyId[];
   readonly dependencies?: readonly string[];
   readonly kind?: string;
   readonly stage: Stage;

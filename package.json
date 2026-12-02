@@ -64,6 +64,7 @@
     "vitest": "4.1.12",
     "wabt": "1.0.39",
     "@ningy/physics-compute": "workspace:*",
-    "@ningy/physics-articulation": "workspace:*"
+    "@ningy/physics-articulation": "workspace:*",
+    "@ningy/physics-character": "workspace:*"
   }
 }

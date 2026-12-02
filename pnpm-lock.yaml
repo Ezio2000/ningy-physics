@@ -20,6 +20,9 @@ importers:
       '@ningy/physics-articulation':
         specifier: workspace:*
         version: link:packages/articulation
+      '@ningy/physics-character':
+        specifier: workspace:*
+        version: link:packages/character
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:packages/collision
@@ -125,6 +128,27 @@ importers:
       '@ningy/physics-math':
         specifier: workspace:*
         version: link:../math
+
+  packages/character:
+    dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
 
   packages/collision:
     dependencies:
@@ -270,6 +294,9 @@ importers:
       '@ningy/physics-articulation':
         specifier: workspace:*
         version: link:../articulation
+      '@ningy/physics-character':
+        specifier: workspace:*
+        version: link:../character
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:../collision

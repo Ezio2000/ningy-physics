@@ -1,9 +1,16 @@
+import { CapsuleCharacter } from "@ningy/physics-character";
 import { Articulation } from "@ningy/physics-articulation";
 import type { PhysicsWorld3D, SavedExtension } from "@ningy/physics-world";
 import { connectArticulation } from "../articulation/connect.js";
 import { restoreParticleConnection } from "../particles/connect.js";
 type Loader = (world: PhysicsWorld3D, entry: SavedExtension) => void;
 const factories: ReadonlyMap<string, Loader> = new Map<string, Loader>([
+  [
+    "character",
+    (world, e) => {
+      CapsuleCharacter.installSaved(world, e.name, e.state);
+    },
+  ],
   ["particle-group", restoreParticleConnection],
   ["group-contacts", restoreParticleConnection],
   [

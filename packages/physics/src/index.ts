@@ -33,3 +33,4 @@ export {
   type ConvexCastHit,
 } from "@ningy/physics-collision";
 export { portalIntersection } from "@ningy/physics-collision";
+export * from "./character/index.js";

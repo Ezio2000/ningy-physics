@@ -246,6 +246,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   destroyBody(body: BodyId): void {
     this.requireStructural();
     const key = this.entities.require(body);
+    for (const e of this.extensions.values())
+      if (e.bodies?.includes(body)) this.disconnect.get(e.name)!();
     this.wakeAffected(key);
     this.contacts.forget(key);
     this.joints.forget(key);
@@ -425,6 +427,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.requireStructural();
     if (!extension.name || this.extensions.has(extension.name))
       throw new Error("Duplicate extension name");
+    for (const body of extension.bodies ?? []) this.entities.require(body);
     for (const name of extension.dependencies ?? [])
       if (!this.extensions.has(name)) throw new Error("Missing extension dependency " + name);
     const off = this.subscribeStage(extension.stage, (dt) => extension.step(dt));

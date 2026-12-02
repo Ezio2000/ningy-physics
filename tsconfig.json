@@ -57,6 +57,9 @@
     },
     {
       "path": "./packages/articulation/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/character/tsconfig.build.json"
     }
   ]
 }
