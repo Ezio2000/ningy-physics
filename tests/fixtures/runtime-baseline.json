@@ -9,17 +9,17 @@
       "runtime": "Node v25.3.0",
       "scenes": {
         "axisAligned": {
-          "hash": "3604-287f2bfb-a9050d17",
+          "hash": "3664-eab6f9af-8765ff9b",
           "sameAsNode": true,
           "maxAbsoluteError": 0
         },
         "rotatingSolids": {
-          "hash": "428f-3403fda6-2bfc3e9a",
+          "hash": "42ef-9d8253c2-a4a14e76",
           "sameAsNode": true,
           "maxAbsoluteError": 0
         },
         "coupledPlanar": {
-          "hash": "4adf-43888cd1-886b73b5",
+          "hash": "4c30-abf2c61e-73b2ab7a",
           "sameAsNode": true,
           "maxAbsoluteError": 0
         }
@@ -29,17 +29,17 @@
       "runtime": "Node v24.23.0",
       "scenes": {
         "axisAligned": {
-          "hash": "3604-287f2bfb-a9050d17",
+          "hash": "3664-eab6f9af-8765ff9b",
           "sameAsNode": true,
           "maxAbsoluteError": 0
         },
         "rotatingSolids": {
-          "hash": "428f-3403fda6-2bfc3e9a",
+          "hash": "42ef-9d8253c2-a4a14e76",
           "sameAsNode": true,
           "maxAbsoluteError": 0
         },
         "coupledPlanar": {
-          "hash": "4adf-43888cd1-886b73b5",
+          "hash": "4c30-abf2c61e-73b2ab7a",
           "sameAsNode": true,
           "maxAbsoluteError": 0
         }
@@ -49,17 +49,17 @@
       "runtime": "Chromium 158.0.8127.91",
       "scenes": {
         "axisAligned": {
-          "hash": "3604-287f2bfb-a9050d17",
+          "hash": "3664-eab6f9af-8765ff9b",
           "sameAsNode": true,
           "maxAbsoluteError": 0
         },
         "rotatingSolids": {
-          "hash": "428f-3403fda6-2bfc3e9a",
+          "hash": "42ef-9d8253c2-a4a14e76",
           "sameAsNode": true,
           "maxAbsoluteError": 0
         },
         "coupledPlanar": {
-          "hash": "4adf-43888cd1-886b73b5",
+          "hash": "4c30-abf2c61e-73b2ab7a",
           "sameAsNode": true,
           "maxAbsoluteError": 0
         }
@@ -69,17 +69,17 @@
       "runtime": "WebKit 27.2",
       "scenes": {
         "axisAligned": {
-          "hash": "3604-287f2bfb-a9050d17",
+          "hash": "3664-eab6f9af-8765ff9b",
           "sameAsNode": true,
           "maxAbsoluteError": 0
         },
         "rotatingSolids": {
-          "hash": "428f-3b1b00e1-54ec8d6d",
+          "hash": "42ef-9c422841-2d5a266d",
           "sameAsNode": false,
           "maxAbsoluteError": 4.879722927814134e-16
         },
         "coupledPlanar": {
-          "hash": "4adf-64512cce-65c7cb3a",
+          "hash": "4c30-deefc6d5-2dd23849",
           "sameAsNode": false,
           "maxAbsoluteError": 2.220446049250313e-15
         }

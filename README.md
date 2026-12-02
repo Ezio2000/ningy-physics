@@ -1,6 +1,6 @@
 # Ningy Physics
 
-Ningy Physics 是自研 TypeScript 物理引擎。21 个 ESM 包提供二维与三维刚体、凸体与网格碰撞、关节、角色和车辆，以及三维粒子、有限元软体和 SPH/PBF 流体。引擎运行时的第三方依赖为零。
+Ningy Physics 是自研 TypeScript 物理引擎。21 个 ESM 包提供二维与三维刚体、凸体与网格碰撞、关节、角色和车辆，以及二维和三维的粒子、软体和 SPH/PBF 流体。三维还包含四面体有限元。引擎运行时的第三方依赖为零。当前本地候选版本为 `0.1.0-rc.0`。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -29,5 +29,7 @@ console.log(world.getBody(ball).position);
 
 - [刚体公共 API](docs/api/rigid-world.md) · [粒子、软体与流体 API](docs/api/multiphysics.md) · [小游戏接入](docs/guides/mini-games.md)
 - [架构](ARCHITECTURE.md) · [开发状态与限制](PROGRESS.md) · [性能数据](BENCHMARKS.md) · [路线图](ROADMAP.md)
+
+执行 `pnpm pack:release` 会在 `artifacts/npm/<版本>/<提交>/` 写入 21 个压缩包和 SHA-256 清单。在另一个项目里执行 `npm install --offline /绝对路径/到该目录/*.tgz` 即可引用示例中的包。每个子包也经过仅安装自身和必要内部依赖的验收。
 
 关节树、角色与车辆均可通过主入口或独立子路径使用。已提供可执行的[双连杆机械臂](examples/articulation/chain.mjs)、[台阶角色](examples/character/steps.mjs)和[四轮车辆](examples/vehicle/drive.mjs)。
