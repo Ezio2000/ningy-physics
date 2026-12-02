@@ -18,6 +18,9 @@ const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 export function packPackages(directory) {
   // A project-reference rebuild can leave outputs of deleted sources in dist.
   // Compile into a fresh workspace so the archives contain only current emissions.
+  const dirs = readdirSync("packages"),
+    manifests = dirs.map((dir) => json(join("packages", dir, "package.json"))),
+    versions = new Map(manifests.map((m) => [m.name, m.version]));
   const stage = mkdtempSync(join(tmpdir(), "ningy-source-pack-"));
   try {
     const { name, version, type, packageManager } = json("package.json");
@@ -39,6 +42,25 @@ export function packPackages(directory) {
       options,
     );
     execFileSync(resolve("node_modules/.bin/tsc"), ["-b"], options);
+    // pnpm resolves workspace ranges concurrently and can vary JSON key order.
+    // Write the declared workspace versions in a fixed order before packing.
+    for (const [i, dir] of dirs.entries()) {
+      const manifest = manifests[i];
+      if (!manifest.dependencies) continue;
+      const deps = Object.entries(manifest.dependencies).sort(([a], [b]) => a.localeCompare(b));
+      const resolved = Object.fromEntries(
+        deps.map(([name, range]) => {
+          const version = versions.get(name);
+          if (!version || range !== "workspace:*")
+            throw new Error("Unexpected internal dependency " + name + " " + range);
+          return [name, version];
+        }),
+      );
+      writeFileSync(
+        join(stage, "packages", dir, "package.json"),
+        JSON.stringify({ ...manifest, dependencies: resolved }, null, 2) + "\n",
+      );
+    }
     execFileSync(
       "pnpm",
       ["-r", "--filter", "./packages/*", "pack", "--pack-destination", resolve(directory)],
@@ -50,9 +72,7 @@ export function packPackages(directory) {
   const files = readdirSync(directory)
     .filter((n) => n.endsWith(".tgz"))
     .sort();
-  const expected = readdirSync("packages")
-    .map((d) => json(join("packages", d, "package.json")))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const expected = manifests.sort((a, b) => a.name.localeCompare(b.name));
   if (files.length !== expected.length) throw new Error("Incorrect packed package count");
   return expected.map((p) => {
     const file = p.name.replace("@", "").replace("/", "-") + "-" + p.version + ".tgz";
