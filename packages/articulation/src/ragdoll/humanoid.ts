@@ -1,3 +1,4 @@
+import { capsule3D } from "@ningy/physics-geometry";
 import { positive } from "@ningy/physics-core";
 import { MassProperties3D } from "@ningy/physics-dynamics";
 import { Vector3 } from "@ningy/physics-math";
@@ -32,6 +33,10 @@ export function createRagdoll(height = 1.75, mass = 72): Articulation {
         joint,
         frame: { position: Vector3.scale(offset, height), orientation: [0, 0, 0, 1] },
         properties: { ...p, center: [0, up * half, 0] },
+        collider: {
+          shape: capsule3D(rad, Math.max(0, half - rad)),
+          frame: { position: [0, up * half, 0], orientation: [0, 0, 0, 1] },
+        },
       }) - 1
     );
   }

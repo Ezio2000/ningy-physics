@@ -14,6 +14,7 @@ import {
 import {
   STATIC,
   massAtUnitDensity3D,
+  pointInverseMass3D,
   unitShapeMass3D,
   parallelAxis3D,
   unitAggregateMass,
@@ -133,7 +134,19 @@ export class PhysicsWorld3D extends PhysicsWorld<
       this.wakeContactBody,
     );
   }
-  /** Apply a split position impulse at a world-space offset from the rigid center of mass. */
+  /** World-space velocity change at a point per unit impulse, including the body locks. */
+  inverseMassAtPoint(body: BodyId, point: Vector3): Symmetric3 {
+    const i = this.row(body),
+      f = this.bodies.data.fields;
+    checkVector(point, 3, "world point");
+    return pointInverseMass3D(
+      f.invMass[i]!,
+      this.bodies.inverseInertia(i),
+      [point[0] - f.x[i]!, point[1] - f.y[i]!, point[2] - f.z[i]!],
+      f.linearLock[i]!,
+    );
+  }
+  /** Displace the rigid center and orientation without adding kinetic velocity. */
   applyPositionImpulse(id: BodyId, impulse: Vector3, offset: Vector3): void {
     this.requireWritable();
     checkVector(impulse, 3, "position impulse");

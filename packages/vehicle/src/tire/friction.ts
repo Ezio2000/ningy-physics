@@ -24,11 +24,7 @@ export function reaction(
     );
 }
 function inverseMass(world: PhysicsWorld3D, id: BodyId, point: Vector3, dir: Vector3): number {
-  const p = world.getMassProperties(id);
-  if (!p.inverseMass) return 0;
-  const arm = Vector3.subtract(point, world.getBody(id).position),
-    spin = Vector3.cross(arm, dir);
-  return p.inverseMass + Vector3.dot(spin, Symmetric3.apply(p.inverseInertia, spin));
+  return Vector3.dot(dir, Symmetric3.apply(world.inverseMassAtPoint(id, point), dir));
 }
 export interface TireResponse {
   readonly impulse: Vector3;

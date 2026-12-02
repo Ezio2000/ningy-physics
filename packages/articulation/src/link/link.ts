@@ -16,6 +16,7 @@ export type ReducedJoint =
       readonly limits?: readonly [number, number];
     };
 export interface ArticulationLink {
+  readonly collider?: import("./collider.js").LinkColliderOptions;
   readonly name: string;
   readonly parent: number;
   readonly joint: ReducedJoint;

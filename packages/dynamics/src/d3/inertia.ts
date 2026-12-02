@@ -1,5 +1,5 @@
 import type { RealArray } from "@ningy/physics-core";
-import { principalAxes, type Matrix3, type Symmetric3, type Vector3 } from "@ningy/physics-math";
+import { principalAxes, Symmetric3, type Matrix3, type Vector3 } from "@ningy/physics-math";
 import { positive } from "@ningy/physics-core";
 export const tensorFields = [
   "inertiaXX",
@@ -232,4 +232,25 @@ export function principalSweepBound(frame: PrincipalInertia, l: number, h: numbe
     bound = (1 + h * max) * bound + max;
   }
   return bound;
+}
+
+/** World-point inverse mass W + [r]× I⁻¹ [r]×ᵀ. Translational locks remove only the corresponding diagonal contribution. */
+export function pointInverseMass3D(
+  w: number,
+  inertia: Symmetric3,
+  arm: Vector3,
+  lock = 0,
+): Symmetric3 {
+  const [x, y, z] = arm,
+    a = Symmetric3.apply(inertia, [0, z, -y]),
+    b = Symmetric3.apply(inertia, [-z, 0, x]),
+    c = Symmetric3.apply(inertia, [y, -x, 0]);
+  return [
+    (lock & 1 ? 0 : w) + z * a[1] - y * a[2],
+    (lock & 2 ? 0 : w) - z * b[0] + x * b[2],
+    (lock & 4 ? 0 : w) + y * c[0] - x * c[1],
+    z * b[1] - y * b[2],
+    z * c[1] - y * c[2],
+    -z * c[0] + x * c[2],
+  ];
 }

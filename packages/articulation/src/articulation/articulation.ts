@@ -1,3 +1,5 @@
+import { ArticulatedPoint } from "../link/point-response.js";
+import { linkCollider, type ArticulationCollider } from "../link/collider.js";
 import {
   copyStateValue,
   positive,
@@ -31,6 +33,7 @@ function frameOf(link: LinkState): Transform3D {
 }
 /** Parent-before-child rigid tree. Generalized velocity uses body-frame angular rates at spherical and free joints. */
 export class Articulation {
+  readonly colliders: readonly ArticulationCollider[];
   readonly positions: Float64Array;
   readonly velocities: Float64Array;
   readonly efforts: Float64Array;
@@ -72,6 +75,9 @@ export class Articulation {
       qp += l.positionSize;
       vp += l.degrees;
     }
+    this.colliders = Object.freeze(
+      links.flatMap((l, i) => (l.collider ? [linkCollider(i, l.collider)] : [])),
+    );
     this.degrees = vp;
     this.positions = new Float64Array(qp);
     this.velocities = new Float64Array(vp);
@@ -198,8 +204,12 @@ export class Articulation {
     this.tree.frames(this.positions);
     return frameOf(l);
   }
-  private jacobianAt(link: LinkState, point: Vector3): Float64Array {
-    const jac = new Float64Array(3 * this.degrees);
+  private jacobianAt(
+    link: LinkState,
+    point: Vector3,
+    jac: Float64Array = new Float64Array(3 * this.degrees),
+  ): Float64Array {
+    jac.fill(0);
     let l: LinkState | undefined = link;
     while (l) {
       const t = frameOf(l),
@@ -214,6 +224,20 @@ export class Articulation {
       l = this.links[l.parent];
     }
     return jac;
+  }
+  /** Allocate reusable work for contact effective mass and equal-and-opposite impulses. */
+  createPointResponse(link: number | string, localPoint: Vector3): ArticulatedPoint {
+    return new ArticulatedPoint(
+      this.velocities,
+      (link, local, out) => {
+        const p = Transform3D.point(this.pose(link), local);
+        this.jacobianAt(this.link(link), p, out);
+      },
+      (load, out) => this.tree.impulse(this.positions, load, out),
+      (delta) => {
+        for (const l of this.links) retract(l, this.positions, delta, 1);
+      },
+    ).prepare(link, localPoint);
   }
   /** World-frame point velocity Jacobian, row-major 3 × degrees. */
   pointJacobian(link: number | string, localPoint: Vector3): Float64Array {

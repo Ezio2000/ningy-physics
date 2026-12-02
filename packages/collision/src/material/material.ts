@@ -109,7 +109,13 @@ export type MaterialMixer = (
   standard: MixedMaterial,
 ) => MixedMaterial;
 const defaults = new PhysicsMaterial().settings;
-function mix(a: number, b: number, one: CombineMode, two: CombineMode): number {
+/** Combine nonnegative coefficients under the two material priority rules. */
+export function mixMaterialCoefficient(
+  a: number,
+  b: number,
+  one: CombineMode,
+  two: CombineMode,
+): number {
   const mode = modes[Math.max(modes.indexOf(one), modes.indexOf(two))];
   switch (mode) {
     case "average":
@@ -283,7 +289,8 @@ export class ColliderMaterials {
     if (!ba?.flags && !bb?.flags && !this.mixer) return;
     const A = this.resolved(a, f),
       B = this.resolved(b, f),
-      fr = (x: number, y: number) => mix(x, y, A.frictionCombineMode, B.frictionCombineMode),
+      fr = (x: number, y: number) =>
+        mixMaterialCoefficient(x, y, A.frictionCombineMode, B.frictionCombineMode),
       ma = metric(A.anisotropicFriction, ba?.orientation ?? identity),
       mb = metric(B.anisotropicFriction, bb?.orientation ?? identity),
       va = this.surface(a),
@@ -296,7 +303,7 @@ export class ColliderMaterials {
       dynamicFriction: fr(A.dynamicFriction, B.dynamicFriction),
       rollingFriction: fr(A.rollingFriction, B.rollingFriction),
       spinningFriction: fr(A.spinningFriction, B.spinningFriction),
-      restitution: mix(
+      restitution: mixMaterialCoefficient(
         A.restitution,
         B.restitution,
         A.restitutionCombineMode,
