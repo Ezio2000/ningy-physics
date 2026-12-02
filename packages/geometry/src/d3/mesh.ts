@@ -78,12 +78,18 @@ export class TriangleMesh implements TriangleSurface {
   query(bounds: Aabb, visit: (id: number, triangle: TriangleVertices) => void | boolean): void {
     this.bvh.query(bounds, (id) => visit(id, this.triangle(id)));
   }
-  raycast(origin: Vector3, direction: Vector3, limit = Infinity): SurfaceRayHit | undefined {
+  raycast(
+    origin: Vector3,
+    direction: Vector3,
+    limit = Infinity,
+    accept?: (triangle: number) => boolean,
+  ): SurfaceRayHit | undefined {
     checkVector(origin, 3, "origin");
     const d = Vector3.normalize(direction);
     if (!(limit >= 0)) throw new RangeError("Invalid ray limit");
     let hit: SurfaceRayHit | undefined;
     this.bvh.raycast(origin, d, limit, (id, best) => {
+      if (accept && !accept(id)) return best;
       const tri = this.triangle(id),
         t = rayTriangle(origin, d, ...tri, best);
       if (t !== undefined && (t < best || !hit || id < hit.triangle)) {
@@ -99,11 +105,16 @@ export class TriangleMesh implements TriangleSurface {
     });
     return hit;
   }
-  nearest(point: Vector3, limit = Infinity): SurfaceNearest | undefined {
+  nearest(
+    point: Vector3,
+    limit = Infinity,
+    accept?: (id: number) => boolean,
+  ): SurfaceNearest | undefined {
     checkVector(point, 3, "point");
     if (!(limit >= 0)) throw new RangeError("Invalid distance limit");
     let hit: SurfaceNearest | undefined;
     this.bvh.nearest(point, limit * limit, (id, best) => {
+      if (accept && !accept(id)) return best;
       const tri = this.triangle(id),
         v = closestOnTriangle(...tri, point).point,
         delta = Vector3.subtract(v, point),

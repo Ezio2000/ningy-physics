@@ -1,3 +1,4 @@
+import { stateRecord, stateArray } from "@ningy/physics-core";
 import { expect, it } from "vitest";
 import {
   createWorld3D,
@@ -55,7 +56,17 @@ it("removes a boundary registration with its material group and migrates origina
   off();
   expect(w.getExtension("ab")).toBeUndefined();
   offB();
-  const v2 = w.snapshot(),
-    v1 = { ...v2, version: 1, extensions: [] };
-  expect(openWorld(encodeBinary(v1)).snapshot()).toEqual(v2);
+  const current = w.snapshot(),
+    contacts = stateRecord(current.contacts),
+    columns = stateRecord(contacts.columns);
+  const oldFields = stateArray(columns.fields).slice(0, -2),
+    rows = columns.rows as number,
+    bytes = (columns.bytes as Uint8Array).slice(0, oldFields.length * rows * 8);
+  const v1 = {
+    ...current,
+    version: 1,
+    extensions: [],
+    contacts: { ...contacts, columns: { ...columns, fields: oldFields, bytes } },
+  };
+  expect(openWorld(encodeBinary(v1)).snapshot()).toEqual(current);
 });

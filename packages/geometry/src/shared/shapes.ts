@@ -1,3 +1,6 @@
+import type { CompoundGeometry3D } from "../d3/compound.js";
+import type { TriangleMesh } from "../d3/mesh.js";
+import type { HeightField } from "../d3/heightfield.js";
 import type { ConvexShape2D, ConvexShape3D } from "./convex.js";
 import { Vector2, Vector3 } from "@ningy/physics-math";
 export interface Circle {
@@ -17,7 +20,7 @@ export interface HalfSpace3D {
   readonly normal: Vector3;
 }
 export type Shape2D = ConvexShape2D | HalfSpace2D;
-export type Shape3D = ConvexShape3D | HalfSpace3D;
+export type Shape3D = ConvexShape3D | HalfSpace3D | CompoundGeometry3D | TriangleMesh | HeightField;
 
 function radiusOf(radius: number): number {
   if (!(radius > 0) || !Number.isFinite(radius))

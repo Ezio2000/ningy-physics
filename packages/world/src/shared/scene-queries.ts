@@ -2,6 +2,9 @@ import { integer } from "@ningy/physics-core";
 import { Vector3, checkVector } from "@ningy/physics-math";
 import type { BodyType } from "@ningy/physics-dynamics";
 import {
+  aggregateDistance,
+  aggregateCast,
+  aggregateRay,
   PointSupport,
   castConvex,
   planeWitness,
@@ -17,10 +20,12 @@ export interface QueryFilter {
   readonly sensors?: "include" | "exclude" | "only";
   readonly bodyTypes?: readonly BodyType[];
   readonly exclude?: BodyId;
+  readonly acceptSubshape?: (body: BodyId, subshape: number) => boolean;
   readonly accept?: (body: BodyId) => boolean;
 }
 export interface SurfaceHit<V> {
   readonly body: BodyId;
+  readonly subshape: number;
   readonly separation: number;
   readonly normal: V;
   readonly point: V;
@@ -67,7 +72,7 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
   private collect<T extends { readonly body: BodyId }, M extends HitMode>(
     filter: QueryFilter,
     mode: M,
-    visit: (row: number, body: BodyId) => T | undefined,
+    visit: (row: number, body: BodyId) => T | T[] | undefined,
     rank: (hit: T) => number,
   ): Hits<T, M> {
     if (mode !== "closest" && mode !== "any" && mode !== "all")
@@ -95,8 +100,13 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
         (filter.accept && !filter.accept(id))
       )
         continue;
+      if (!store.aggregateAt(i) && filter.acceptSubshape && !filter.acceptSubshape(id, 0)) continue;
       const hit = visit(i, id);
       if (!hit) continue;
+      if (Array.isArray(hit)) {
+        for (const entry of hit) found.push(entry);
+        continue;
+      }
       if (mode === "any") return hit as Hits<T, M>;
       if (mode === "all") found.push(hit);
       else if (
@@ -110,8 +120,29 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
       mode === "all" ? found.sort((a, b) => rank(a) - rank(b) || a.body.index - b.body.index) : best
     ) as Hits<T, M>;
   }
-  private distanceRow(p: ConvexSupport, row: number): ConvexWitness {
+  private filterLeaves(filter: QueryFilter, body: BodyId) {
+    return {
+      ...(filter.mask !== undefined ? { mask: filter.mask } : {}),
+      ...(filter.acceptSubshape ? { accept: (i: number) => filter.acceptSubshape!(body, i) } : {}),
+    };
+  }
+  private distanceRow(
+    p: ConvexSupport,
+    row: number,
+    limit: number,
+    filter: QueryFilter,
+    body: BodyId,
+  ): ConvexWitness | undefined {
     const store = this.context.store;
+    const composite = store.aggregateAt(row);
+    if (composite)
+      return aggregateDistance(
+        p,
+        composite,
+        limit,
+        store.convexQuery,
+        this.filterLeaves(filter, body),
+      );
     return store.data.fields.radius[row]
       ? store.convexQuery.distance(p, store.convexAt(row))
       : planeWitness(p, store.planeAt(row));
@@ -120,6 +151,7 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
     const n = h.normal;
     return {
       body,
+      subshape: h.subshapeB ?? 0,
       separation: h.distance,
       normal: this.vector(-n[0], -n[1], -n[2]),
       point: this.vector(...h.pointB),
@@ -127,7 +159,13 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
       feature: h.featureB,
     };
   }
-  private castRow(p: ConvexSupport, row: number, delta: Vector3): ConvexCastHit | undefined {
+  private castRow(
+    p: ConvexSupport,
+    row: number,
+    delta: Vector3,
+    filter: QueryFilter,
+    body: BodyId,
+  ): ConvexCastHit | undefined {
     const store = this.context.store,
       f = store.data.fields;
     if (f.radius[row]) {
@@ -149,6 +187,15 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
         last = Math.min(last, Math.max(u, v));
         if (first > last) return;
       }
+      const composite = store.aggregateAt(row);
+      if (composite)
+        return aggregateCast(
+          p,
+          composite,
+          delta,
+          store.convexQuery,
+          this.filterLeaves(filter, body),
+        );
       return castConvex(p, store.convexAt(row), delta, store.convexQuery);
     }
     const plane = store.planeAt(row),
@@ -200,7 +247,30 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
             cap = height > 0 ? height / approach : 0;
           }
         }
-        const hit = this.castRow(point, row, Vector3.scale(d, cap));
+        const asset = s.aggregateAt(row);
+        if (asset && mode === "all") {
+          const results: RayQueryHit<V>[] = [];
+          aggregateRay(
+            [point.x, point.y, point.z],
+            d,
+            cap,
+            asset,
+            s.convexQuery,
+            this.filterLeaves(filter, body),
+            (h) => results.push({ ...this.surface(body, h.contact), distance: h.fraction * cap }),
+          );
+          return results;
+        }
+        const hit = asset
+          ? aggregateRay(
+              [point.x, point.y, point.z],
+              d,
+              cap,
+              asset,
+              s.convexQuery,
+              this.filterLeaves(filter, body),
+            )
+          : this.castRow(point, row, Vector3.scale(d, cap), filter, body);
         if (hit) return { ...this.surface(body, hit.contact), distance: hit.fraction * cap };
         return undefined;
       },
@@ -221,7 +291,25 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
       filter,
       mode,
       (row, body) => {
-        const hit = this.castRow(p, row, delta);
+        const asset = this.context.store.aggregateAt(row);
+        if (asset && mode === "all") {
+          const results: ShapeQueryHit<V>[] = [];
+          aggregateCast(
+            p,
+            asset,
+            delta,
+            this.context.store.convexQuery,
+            this.filterLeaves(filter, body),
+            (h) =>
+              results.push({
+                ...this.surface(body, h.contact),
+                fraction: h.fraction,
+                distance: h.fraction * length,
+              }),
+          );
+          return results;
+        }
+        const hit = this.castRow(p, row, delta, filter, body);
         if (hit)
           return {
             ...this.surface(body, hit.contact),
@@ -244,8 +332,21 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
       filter,
       mode,
       (row, body) => {
-        const h = this.distanceRow(p, row);
-        if (h.distance <= limit) return this.surface(body, h);
+        const asset = this.context.store.aggregateAt(row);
+        if (asset && mode === "all") {
+          const results: SurfaceHit<V>[] = [];
+          aggregateDistance(
+            p,
+            asset,
+            limit,
+            this.context.store.convexQuery,
+            this.filterLeaves(filter, body),
+            (h) => results.push(this.surface(body, h)),
+          );
+          return results;
+        }
+        const h = this.distanceRow(p, row, limit, filter, body);
+        if (h && h.distance <= limit) return this.surface(body, h);
         return undefined;
       },
       (h) => h.separation,
@@ -288,6 +389,19 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
               plane.normal[i]! * ((plane.normal[i]! >= 0 ? lo[i]! : hi[i]!) - plane.position[i]!);
           if (gap > 0) return;
         } else {
+          const aggregate = store.aggregateAt(row);
+          if (aggregate) {
+            let any = false;
+            aggregate.visit(
+              { minX: lo[0], minY: lo[1], minZ: lo[2], maxX: hi[0], maxY: hi[1], maxZ: hi[2] },
+              () => {
+                any = true;
+                return false;
+              },
+              this.filterLeaves(filter, body),
+            );
+            return any ? { body } : undefined;
+          }
           const p = store.convexAt(row),
             center = [p.x, p.y, p.z];
           for (let i = 0; i < store.dimension; i++) {

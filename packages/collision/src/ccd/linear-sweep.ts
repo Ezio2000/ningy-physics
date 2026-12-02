@@ -142,7 +142,11 @@ export class LinearSweep {
       return;
     const ka = proxies.index.keyAt(a),
       kb = proxies.index.keyAt(b);
-    const usesSupport = proxies.advancedAt(a) || proxies.advancedAt(b);
+    const usesSupport =
+      proxies.advancedAt(a) ||
+      proxies.advancedAt(b) ||
+      proxies.aggregateAt(a) ||
+      proxies.aggregateAt(b);
     if (usesSupport || proxies.boxAt(a) || proxies.boxAt(b)) {
       const impact = (usesSupport ? this.support : this.convex).search(
         proxies,

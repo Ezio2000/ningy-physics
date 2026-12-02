@@ -43,7 +43,7 @@ export function saveWorld(world: RigidWorld, format: "binary" | "json" = "binary
 }
 export function openWorld(archive: Archive, options: RestoreOptions = {}): RigidWorld {
   let data = typeof archive === "string" ? decodeJson(archive) : decodeBinary(archive);
-  if (options.migrations) data = options.migrations.upgrade(data, 3);
+  if (options.migrations) data = options.migrations.upgrade(data, 4);
   else if (stateRecord(data).version === 1) {
     const s = stateRecord(data);
     if (s.format !== "ningy-physics" || !Array.isArray(s.extensions))
@@ -67,6 +67,31 @@ export function openWorld(archive: Archive, options: RestoreOptions = {}): Rigid
         s.previousSettings === null
           ? null
           : { computeBackend: "javascript", ...stateRecord(s.previousSettings) },
+    });
+  }
+  if (!options.migrations && stateRecord(data).version === 3) {
+    const s = stateRecord(data),
+      contacts = stateRecord(s.contacts),
+      columns = stateRecord(contacts.columns);
+    if (
+      s.format !== "ningy-physics" ||
+      !Array.isArray(columns.fields) ||
+      typeof columns.rows !== "number" ||
+      !(columns.bytes instanceof Uint8Array) ||
+      !Number.isSafeInteger(columns.rows) ||
+      columns.rows < 0 ||
+      columns.bytes.length !== columns.fields.length * columns.rows * 8
+    )
+      throw new TypeError("Invalid v3 contact archive");
+    const bytes = new Uint8Array(columns.bytes.length + 16 * columns.rows);
+    bytes.set(columns.bytes);
+    data = copyStateValue({
+      ...s,
+      version: 4,
+      contacts: {
+        ...contacts,
+        columns: { ...columns, fields: [...columns.fields, "subshapeA", "subshapeB"], bytes },
+      },
     });
   }
   const header = stateRecord(data);

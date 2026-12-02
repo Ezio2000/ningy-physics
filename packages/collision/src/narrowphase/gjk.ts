@@ -11,6 +11,7 @@ export interface ConvexQueryOptions {
   readonly penetrationIterations?: number;
 }
 export interface ConvexWitness {
+  readonly subshapeB?: number;
   /** Positive separation, negative penetration. The normal points from A towards B. */
   readonly distance: number;
   readonly normal: Vector3;

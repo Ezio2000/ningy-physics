@@ -1,3 +1,6 @@
+import { compositeContacts } from "../midphase/aggregate-contact.js";
+import { aggregateRay } from "../midphase/aggregate-query.js";
+import { CompoundCollider, saveAggregates, loadAggregates } from "../midphase/compound-collider.js";
 import { convexContacts } from "../narrowphase/contact-patch.js";
 import { ConvexQuery } from "../narrowphase/gjk.js";
 import {
@@ -44,6 +47,8 @@ export interface ContactGeometry {
   nz: number;
   depth: number;
   feature: number;
+  subshapeA: number;
+  subshapeB: number;
   rax: number;
   ray: number;
   raz: number;
@@ -63,6 +68,8 @@ export function createContactGeometry(): ContactGeometry {
     nz: 0,
     depth: 0,
     feature: 0,
+    subshapeA: 0,
+    subshapeB: 0,
     rax: 0,
     ray: 0,
     raz: 0,
@@ -113,6 +120,10 @@ export interface RayHit {
 export abstract class ColliderStore {
   readonly index = new SparseIndex();
   abstract readonly dimension: 2 | 3;
+  private aggregates: (CompoundCollider | undefined)[] = [];
+  aggregateAt(row: number): CompoundCollider | undefined {
+    return this.aggregates[row];
+  }
   private advanced: (ConvexProxy | undefined)[] = [];
   private readonly basic = new Map<number, ConvexProxy>();
   private motions = new Float64Array(0);
@@ -168,6 +179,7 @@ export abstract class ColliderStore {
       keys: this.index.keys(),
       columns: this.data.captureState(),
       advanced: saveAdvanced(this.advanced),
+      aggregates: saveAggregates(this.aggregates),
       boxes: this.boxes.map((box) =>
         box
           ? { half: Array.from(box.half.subarray(0, box.dimension)), axes: Array.from(box.axes) }
@@ -185,6 +197,7 @@ export abstract class ColliderStore {
     this.data.loadState(copyStateValue(saved.columns));
     const n = this.data.size;
     this.index.restoreKeys(saved.keys, n, validate);
+    this.aggregates = loadAggregates(saved.aggregates, n);
     this.advanced = loadAdvanced(saved.advanced, this.dimension, n);
     const boxes = stateArray(saved.boxes);
     if (
@@ -217,6 +230,17 @@ export abstract class ColliderStore {
     const f = this.data.fields;
     for (let i = 0; i < n; i++) {
       const r = f.radius[i]!;
+      const surface = this.aggregates[i];
+      if (surface) {
+        if (
+          this.dimension !== 3 ||
+          this.advanced[i] ||
+          boxes[i] !== null ||
+          Math.abs(r - surface.radius) > r * 1e-10
+        )
+          throw new RangeError("Invalid aggregate row");
+        surface.setPose(f.x[i]!, f.y[i]!, f.z[i]!, ...surface.orientation);
+      }
       const shape = this.advanced[i];
       if (shape) {
         if (boxes[i] !== null || Math.abs(r - shape.radius) > shape.radius * 1e-10)
@@ -280,6 +304,7 @@ export abstract class ColliderStore {
     options: ColliderOptions,
     box?: OrientedBox,
     advanced?: ConvexProxy,
+    aggregate?: CompoundCollider,
   ): void {
     const friction = materialParameters.friction.parse(
       options.friction ?? materialParameters.friction.defaultValue,
@@ -297,6 +322,7 @@ export abstract class ColliderStore {
     f.radius[i] = radius;
     this.boxes.push(box);
     this.advanced.push(advanced);
+    this.aggregates.push(aggregate);
     this.updateBounds(i, box, radius);
     f.nx[i] = nx;
     f.ny[i] = ny;
@@ -315,6 +341,8 @@ export abstract class ColliderStore {
       this.boxes.pop();
       this.advanced[row] = this.advanced[this.advanced.length - 1];
       this.advanced.pop();
+      this.aggregates[row] = this.aggregates[this.aggregates.length - 1];
+      this.aggregates.pop();
       this.basic.delete(row);
       this.basic.delete(this.advanced.length);
       this.data.remove(row);
@@ -323,6 +351,14 @@ export abstract class ColliderStore {
   }
   private updateBounds(i: number, box: OrientedBox | undefined, radius: number): void {
     const f = this.data.fields;
+    const agg = this.aggregates[i];
+    if (agg) {
+      const b = agg.bounds;
+      f.extentX[i] = Math.max(agg.x - b.minX, b.maxX - agg.x);
+      f.extentY[i] = Math.max(agg.y - b.minY, b.maxY - agg.y);
+      f.extentZ[i] = Math.max(agg.z - b.minZ, b.maxZ - agg.z);
+      return;
+    }
     const p = this.advanced[i];
     if (p) {
       const w = this.supportWork;
@@ -355,6 +391,12 @@ export abstract class ColliderStore {
       f.x[i] = p.x[row]!;
       f.y[i] = p.y[row]!;
       if (p.z) f.z[i] = p.z[row]!;
+      const agg = this.aggregates[i];
+      if (agg) {
+        agg.setPose(f.x[i]!, f.y[i]!, f.z[i]!, p.qx![row]!, p.qy![row]!, p.qz![row]!, p.qw![row]!);
+        this.updateBounds(i, undefined, f.radius[i]!);
+        continue;
+      }
       const box = this.boxes[i];
       const shape = this.advanced[i];
       if (shape) {
@@ -401,11 +443,17 @@ export abstract class ColliderStore {
       c = this.scratch;
     if (!(f.layer[a]! & f.mask[b]!) || !(f.layer[b]! & f.mask[a]!)) return;
     this.candidateCount++;
+    c.subshapeA = 0;
+    c.subshapeB = 0;
     c.a = this.index.keyAt(a);
     c.b = this.index.keyAt(b);
     c.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
     c.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
     c.sensor = !!(f.sensor[a] || f.sensor[b]);
+    if (this.aggregates[a] || this.aggregates[b]) {
+      compositeContacts(this, a, b, plane, c, visit);
+      return;
+    }
     if (this.advanced[a] || this.advanced[b]) {
       const first = this.convexAt(a);
       if (plane) {
@@ -483,7 +531,22 @@ export abstract class ColliderStore {
         r = f.radius[i]!;
       let distance = 0;
       const box = this.boxes[i];
-      if (this.advanced[i]) {
+      if (this.aggregates[i]) {
+        const cap = Math.min(
+          best,
+          Math.max(0, -x * dx - y * dy - z * dz + r) + this.convexQuery.tolerance,
+        );
+        const hit = aggregateRay(
+          [ox, oy, oz],
+          [dx, dy, dz],
+          cap,
+          this.aggregates[i]!,
+          this.convexQuery,
+          { mask },
+        );
+        if (!hit) continue;
+        distance = hit.fraction * cap;
+      } else if (this.advanced[i]) {
         const cap = Math.min(
           best,
           Math.max(0, -x * dx - y * dy - z * dz + r) + this.convexQuery.tolerance,

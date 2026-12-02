@@ -49,6 +49,8 @@ const columns = [
   "tx",
   "ty",
   "tz",
+  "subshapeA",
+  "subshapeB",
 ] as const;
 export type ContactFields = Readonly<Record<(typeof columns)[number], Float64Array>>;
 
@@ -106,14 +108,14 @@ export class ContactBatch {
       }
       if (partners.has(b)) throw new RangeError("Duplicate contact group");
       const rows: number[] = [],
-        features = new Set<number>();
+        features = new Set<string>();
       partners.set(b, rows);
       for (const member of stateArray(group[2])) {
         if (typeof member !== "number") throw new TypeError("Invalid contact row");
         const i = integer(member, 0, this.size - 1, "contact row");
         if (
           seen.has(i) ||
-          features.has(f.feature[i]!) ||
+          features.has(f.subshapeA[i] + "/" + f.subshapeB[i] + "/" + f.feature[i]) ||
           f.keyA[i] !== a ||
           f.keyB[i] !== b ||
           f.stamp[i] !== this.frame ||
@@ -122,7 +124,9 @@ export class ContactBatch {
         )
           throw new RangeError("Inconsistent contact state");
         seen.add(i);
-        features.add(f.feature[i]!);
+        integer(f.subshapeA[i]!, 0, Number.MAX_SAFE_INTEGER, "subshape A");
+        integer(f.subshapeB[i]!, 0, Number.MAX_SAFE_INTEGER, "subshape B");
+        features.add(f.subshapeA[i] + "/" + f.subshapeB[i] + "/" + f.feature[i]);
         rows.push(i);
         this.memberships[i] = rows;
       }
@@ -144,10 +148,14 @@ export class ContactBatch {
       points = [];
       partners.set(c.b, points);
     }
-    const features = this.data.fields.feature;
+    const fields = this.data.fields;
     let i = -1;
     for (const row of points)
-      if (features[row] === c.feature) {
+      if (
+        fields.feature[row] === c.feature &&
+        fields.subshapeA[row] === c.subshapeA &&
+        fields.subshapeB[row] === c.subshapeB
+      ) {
         i = row;
         break;
       }
@@ -170,6 +178,8 @@ export class ContactBatch {
     f.a[i] = a;
     f.b[i] = b;
     f.feature[i] = c.feature;
+    f.subshapeA[i] = c.subshapeA;
+    f.subshapeB[i] = c.subshapeB;
     f.stamp[i] = this.frame;
     f.nx[i] = c.nx;
     f.ny[i] = c.ny;

@@ -1,3 +1,4 @@
+import { CompoundCollider } from "../midphase/compound-collider.js";
 import { ConvexProxy } from "../narrowphase/support.js";
 import {
   Vector3,
@@ -25,6 +26,12 @@ export class Colliders3D extends ColliderStore {
     options: ColliderOptions = {},
     center: Vector3 = [0, 0, 0],
   ): void {
+    if (shape.kind === "mesh" || shape.kind === "heightfield" || shape.kind === "compound") {
+      const p = new CompoundCollider(shape, center);
+      p.setPose(0, 0, 0, ...unitQuaternion(orientation));
+      this.insert(key, p.radius, 0, 0, 0, options, undefined, undefined, p);
+      return;
+    }
     if (shape.kind === "box") {
       const box = new OrientedBox(shape.halfExtents);
       box.setQuaternion(...unitQuaternion(orientation));

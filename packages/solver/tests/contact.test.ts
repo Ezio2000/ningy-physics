@@ -11,6 +11,8 @@ const geometry = {
   ny: 0,
   nz: 0,
   feature: 0,
+  subshapeA: 0,
+  subshapeB: 0,
   rax: 1,
   ray: 0,
   raz: 0,

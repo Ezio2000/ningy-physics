@@ -39,7 +39,12 @@ export class ConvexProxy implements ConvexSupport {
     readonly dimension: 2 | 3,
     readonly center: Vector3,
   ) {
-    this.radius = supportRadius(shape) + Math.hypot(...center);
+    if ("vertices" in shape) {
+      let r = 0;
+      for (const v of shape.vertices)
+        r = Math.max(r, Math.hypot(v[0] - center[0], v[1] - center[1], (v[2] ?? 0) - center[2]));
+      this.radius = r;
+    } else this.radius = supportRadius(shape) + Math.hypot(...center);
     this.margin =
       shape.kind === "sphere" || shape.kind === "circle" || shape.kind === "capsule"
         ? shape.radius

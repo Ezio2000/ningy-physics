@@ -42,7 +42,7 @@ export interface WorldRestoration<W> {
 }
 export interface RigidWorldSnapshot {
   readonly format: "ningy-physics";
-  readonly version: 3;
+  readonly version: 4;
   readonly dimension: 2 | 3;
   readonly ecs: WorldSnapshot;
   readonly configuration: StateValue;
@@ -73,7 +73,7 @@ export function rigidContext<B extends ComponentStorage, C extends ColliderStore
   input: unknown,
 ) {
   const raw = input === undefined ? undefined : stateRecord(input);
-  if (raw && (raw.format !== "ningy-physics" || raw.version !== 3 || raw.dimension !== dimension))
+  if (raw && (raw.format !== "ningy-physics" || raw.version !== 4 || raw.dimension !== dimension))
     throw new TypeError("Incompatible rigid-world snapshot");
   const saved = raw ? stateRecord(raw.algorithms) : undefined;
   const archivedKind =

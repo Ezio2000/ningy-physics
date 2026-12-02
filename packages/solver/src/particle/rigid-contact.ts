@@ -1,6 +1,11 @@
 import { integer } from "@ningy/physics-core";
 import { applyAngularImpulse3D, inverseInertiaDot, type Bodies3D } from "@ningy/physics-dynamics";
-import { PointSupport, materialParameters, type Colliders3D } from "@ningy/physics-collision";
+import {
+  aggregateDistance,
+  PointSupport,
+  materialParameters,
+  type Colliders3D,
+} from "@ningy/physics-collision";
 
 export interface ParticleContactBatch {
   readonly size: number;
@@ -70,7 +75,33 @@ export function coupleParticleContacts(
         y = p.y[i]! - b.y[row]!,
         z = p.z[i]! - b.z[row]!;
       let nx: number, ny: number, nz: number, depth: number, rx: number, ry: number, rz: number;
-      if (advanced) {
+      const composite = colliders.aggregateAt(j);
+      if (composite) {
+        composite.setPose(
+          b.x[row]!,
+          b.y[row]!,
+          b.z[row]!,
+          b.qx[row]!,
+          b.qy[row]!,
+          b.qz[row]!,
+          b.qw[row]!,
+        );
+        point.x = p.x[i]!;
+        point.y = p.y[i]!;
+        point.z = p.z[i]!;
+        const w = aggregateDistance(point, composite, p.radius[i]!, colliders.convexQuery, {
+          mask: surface.mask,
+          layer: surface.layer,
+        });
+        if (!w) continue;
+        depth = p.radius[i]! - w.distance;
+        nx = -w.normal[0];
+        ny = -w.normal[1];
+        nz = -w.normal[2];
+        rx = w.pointB[0] - composite.x;
+        ry = w.pointB[1] - composite.y;
+        rz = w.pointB[2] - composite.z;
+      } else if (advanced) {
         advanced.x = b.x[row]!;
         advanced.y = b.y[row]!;
         advanced.z = b.z[row]!;

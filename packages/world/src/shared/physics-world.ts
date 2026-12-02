@@ -67,6 +67,8 @@ export interface WorldContact<V> {
   readonly pointA: V;
   readonly pointB: V;
   readonly feature: number;
+  readonly subshapeA: number;
+  readonly subshapeB: number;
   readonly penetrationBeforeProjection: number;
   readonly penetration: number;
   readonly normalImpulse: number;
@@ -494,6 +496,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         a: this.entities.entityAt(f.keyA[i]!) as BodyId,
         b: this.entities.entityAt(f.keyB[i]!) as BodyId,
         feature: f.feature[i]!,
+        subshapeA: f.subshapeA[i]!,
+        subshapeB: f.subshapeB[i]!,
         pointA: this.vector(
           motion.x[a]! + arms[0]!,
           motion.y[a]! + arms[1]!,
@@ -529,7 +533,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.sync();
     return {
       format: "ningy-physics",
-      version: 3,
+      version: 4,
       dimension: this.dimension,
       ecs: this.entities.snapshot(),
       configuration: copyStateValue(this.configuration.snapshot()),

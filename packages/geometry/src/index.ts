@@ -19,3 +19,4 @@ export * from "./d3/mesh.js";
 export * from "./d3/heightfield.js";
 export * from "./d3/decomposition.js";
 export * from "./d3/compound.js";
+export * from "./d3/asset-codec.js";

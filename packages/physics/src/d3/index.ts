@@ -22,3 +22,9 @@ export {
   triangle3D,
   type ConvexShape3D,
 } from "@ningy/physics-geometry";
+export {
+  TriangleMesh,
+  HeightField,
+  CompoundGeometry3D,
+  decomposeMesh3D,
+} from "@ningy/physics-geometry";

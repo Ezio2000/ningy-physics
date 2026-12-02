@@ -7,6 +7,7 @@ import type { Vector3, Symmetric3 } from "@ningy/physics-math";
 import type { Shape3D, ConvexShape3D } from "@ningy/physics-geometry";
 import {
   unitShapeMass3D,
+  unitAggregateMass,
   Bodies3D,
   type BodyOptions3D,
   type BodyState3D,
@@ -93,7 +94,14 @@ export class PhysicsWorld3D extends PhysicsWorld<
       throw new RangeError("A half-space requires a static body");
     if (o.collider && !o.shape) throw new RangeError("Collider options require a shape");
     const shape = o.shape,
-      mass = shape && shape.kind !== "half-space" ? unitShapeMass3D(shape) : undefined;
+      mass =
+        !shape || shape.kind === "half-space"
+          ? undefined
+          : shape.kind === "compound" || shape.kind === "mesh" || shape.kind === "heightfield"
+            ? o.type === "static" || o.type === "kinematic"
+              ? undefined
+              : unitAggregateMass(shape)
+            : unitShapeMass3D(shape);
     this.bodies.add(key, o, mass?.inertia ?? 1);
     if (shape) this.colliders.add(key, shape, o.orientation, o.collider, mass?.center);
   }

@@ -69,7 +69,12 @@ export class HeightField implements TriangleSurface {
           if (intersectsAabb(bounds, boundsOf(t)) && visit(id, t) === false) return;
         }
   }
-  raycast(origin: Vector3, direction: Vector3, limit = Infinity): SurfaceRayHit | undefined {
+  raycast(
+    origin: Vector3,
+    direction: Vector3,
+    limit = Infinity,
+    accept?: (triangle: number) => boolean,
+  ): SurfaceRayHit | undefined {
     checkVector(origin, 3, "origin");
     const d = Vector3.normalize(direction);
     if (!(limit >= 0)) throw new RangeError("Invalid ray limit");
@@ -90,7 +95,10 @@ export class HeightField implements TriangleSurface {
       for (let j = 0; j < 2; j++) {
         const id = 2 * (z * (this.columns - 1) + x) + j,
           tri = this.triangle(id),
-          dist = rayTriangle(origin, d, ...tri, hit?.distance ?? limit);
+          dist =
+            !accept || accept(id)
+              ? rayTriangle(origin, d, ...tri, hit?.distance ?? limit)
+              : undefined;
         if (
           dist !== undefined &&
           (!hit || dist < hit.distance || (id < hit.triangle && dist === hit.distance))
@@ -115,7 +123,11 @@ export class HeightField implements TriangleSurface {
     }
     return hit;
   }
-  nearest(point: Vector3, limit = Infinity): SurfaceNearest | undefined {
+  nearest(
+    point: Vector3,
+    limit = Infinity,
+    accept?: (id: number) => boolean,
+  ): SurfaceNearest | undefined {
     checkVector(point, 3, "point");
     if (!(limit >= 0)) throw new RangeError("Invalid distance limit");
     let best = limit,
@@ -127,6 +139,7 @@ export class HeightField implements TriangleSurface {
         )
       : this.bounds;
     this.query(b, (id, tri) => {
+      if (accept && !accept(id)) return;
       const v = closestOnTriangle(...tri, point).point,
         d = Vector3.length(Vector3.subtract(v, point));
       if (d < best || (d === best && (!hit || id < hit.triangle))) {
