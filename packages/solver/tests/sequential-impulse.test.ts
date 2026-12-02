@@ -36,6 +36,7 @@ const SETTINGS: ContactSolverSettings = {
   maxCorrection: 0.2,
   restitutionThreshold: 1,
   frictionModel: "cone",
+  blockSolving: true,
 };
 
 /** Minimal step pipeline wiring the stores, contact manager and solver. */

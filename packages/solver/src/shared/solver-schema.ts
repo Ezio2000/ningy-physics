@@ -58,6 +58,11 @@ export const solverSchema = defineSchema("solver", {
     unit: "m/s",
     description: "Approach speed below which collisions are treated as inelastic.",
   }),
+  blockSolving: boolean({
+    default: true,
+    description:
+      "2D: solve the two normal constraints of a two-point manifold together as an exact 2×2 block.",
+  }),
   frictionModel: enumeration(["cone", "pyramid"], {
     default: "cone",
     description:
@@ -74,4 +79,5 @@ export interface ContactSolverSettings {
   readonly maxCorrection: number;
   readonly restitutionThreshold: number;
   readonly frictionModel: "cone" | "pyramid";
+  readonly blockSolving: boolean;
 }

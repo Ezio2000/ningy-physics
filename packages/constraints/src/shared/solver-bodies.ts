@@ -12,3 +12,13 @@ export interface SolverBodyColumns3 {
   readonly inverseMass: Float64Array;
   readonly inverseInertiaWorld: Float64Array;
 }
+
+/** 2D body columns read and written by planar constraint kernels; `RigidBodyStore2` columns satisfy it. */
+export interface SolverBodyColumns2 {
+  readonly position: Float64Array;
+  readonly rotation: Float64Array;
+  readonly linearVelocity: Float64Array;
+  readonly angularVelocity: Float64Array;
+  readonly inverseMass: Float64Array;
+  readonly inverseInertia: Float64Array;
+}
