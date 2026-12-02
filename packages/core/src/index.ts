@@ -10,7 +10,21 @@ export {
   handleGeneration,
 } from "./handle/handle.js";
 export { HandleTable } from "./handle/handle-table.js";
+export { SparseSet } from "./collection/sparse-set.js";
 export { DenseArray, growTypedArray } from "./collection/dense-array.js";
+export { RingBuffer } from "./collection/ring-buffer.js";
+export { BinaryHeap, PriorityQueue, type Comparator } from "./collection/binary-heap.js";
+export { BitSet, popCount32 } from "./bitset/bit-set.js";
+export { bitMaskOf, bitMaskHas, bitMasksOverlap, ALL_BITS } from "./bitset/bit-mask.js";
+export {
+  mixInt32,
+  hashCombine,
+  fnv1a32,
+  unorderedPairKey,
+  pairKeyFirst,
+  pairKeySecond,
+} from "./hash/hash.js";
+export { SeededRandom } from "./random/seeded-random.js";
 export { ContractError, ValidationError, assert, unreachable } from "./assertion/assert.js";
 export type { Disposable } from "./lifecycle/disposable.js";
 export type { NumericTypedArray, TypedArrayConstructor, Mutable } from "./types/typed-array.js";
