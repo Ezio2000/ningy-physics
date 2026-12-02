@@ -11,7 +11,7 @@ export function benchmarkCollision(count) {
     c.add(i, shape);
     x[i] = i * 0.9;
   }
-  c.sync(c.index, x, y, z);
+  c.sync(c.index, { x, y, z });
   let contacts = 0;
   const visit = () => {
     contacts++;

@@ -11,4 +11,4 @@ for (let i = 0; i < 240; i++) world.step();
 const state = world.getBody(ball);
 ```
 
-The package exports `/d2`, `/d3`, `/rigidbody`, `/configuration`, `/diagnostics`, `/particles`, `/softbody` and `/fluid`. Rigid shapes currently include disks, spheres and static half-spaces. Distances are in metres and angles in radians. All runtime dependencies belong to the Ningy workspace.
+The package exports `/d2`, `/d3`, `/rigidbody`, `/configuration`, `/diagnostics`, `/particles`, `/softbody` and `/fluid`. Rigid shapes currently include disks, spheres, oriented boxes and static half-spaces. Distances are in metres and angles in radians. All runtime dependencies belong to the Ningy workspace.

@@ -1,12 +1,28 @@
+import { BoxSweep, type RotationPath, type SweepSettings, type ConvexImpact } from "./box-sweep.js";
 import type { SparseIndex } from "@ningy/physics-core";
 import { enumParameter, numberParameter } from "@ningy/physics-config";
 import { Float64Columns } from "@ningy/physics-memory";
-import type { ColliderStore, ContactGeometry } from "../shared/colliders.js";
+import {
+  createContactGeometry,
+  type ColliderStore,
+  type ContactGeometry,
+} from "../shared/colliders.js";
 
 export const ccdParameters = {
   ccdMode: enumParameter(["discrete", "sweep"] as const, "discrete", {
     description: "Linear CCD strategy",
   }),
+  toiTolerance: numberParameter(1e-7, 1e-12, 1, {
+    description: "Conservative advancement separation tolerance",
+    unit: "m",
+  }),
+  toiIterations: numberParameter(
+    128,
+    1,
+    4096,
+    { description: "Maximum conservative advancement iterations" },
+    "integer",
+  ),
   maxToiEvents: numberParameter(
     32,
     1,
@@ -20,12 +36,11 @@ export interface SweepMotion {
   readonly vy: Float64Array;
   readonly vz?: Float64Array;
   readonly invMass: Float64Array;
+  readonly omega?: Float64Array;
+  readonly wx?: Float64Array;
+  readonly wy?: Float64Array;
+  readonly wz?: Float64Array;
 }
-export interface LinearImpact {
-  readonly time: number;
-  readonly contact: Readonly<ContactGeometry>;
-}
-
 /** Solve |d + vt|² = r² for the earliest approaching contact in [0, limit]. */
 export function roundImpactTime(
   dx: number,
@@ -53,38 +68,26 @@ export class LinearSweep {
   private readonly motion = new Float64Columns(["vx", "vy", "vz", "invMass", "minX", "maxX"]);
   private readonly balls: number[] = [];
   private readonly planes: number[] = [];
-  private readonly hit = {
-    time: Infinity,
-    contact: {
-      a: 0,
-      b: 0,
-      nx: 0,
-      ny: 0,
-      nz: 0,
-      depth: 0,
-      feature: 0,
-      rax: 0,
-      ray: 0,
-      raz: 0,
-      rbx: 0,
-      rby: 0,
-      rbz: 0,
-      friction: 0,
-      restitution: 0,
-      sensor: false,
-    },
-  };
+  private readonly convex = new BoxSweep();
+  private readonly pool = Array.from({ length: 4 }, createContactGeometry);
+  private readonly hit = { time: Infinity, contacts: [] as ContactGeometry[], clamped: false };
+  private keyA = 0;
+  private keyB = 0;
 
   first(
     proxies: ColliderStore,
     index: SparseIndex,
     bodies: SweepMotion,
     dt: number,
-  ): LinearImpact | undefined {
+    path: RotationPath,
+    settings: SweepSettings,
+  ): ConvexImpact | undefined {
     const f = proxies.data.fields;
     this.balls.length = 0;
     this.planes.length = 0;
     this.hit.time = Infinity;
+    this.hit.contacts.length = 0;
+    this.hit.clamped = false;
     while (this.motion.size < proxies.index.size) this.motion.append();
     const m = this.motion.fields;
     for (let i = 0; i < proxies.index.size; i++) {
@@ -108,14 +111,25 @@ export class LinearSweep {
         const b = this.balls[j]!;
         if (m.minX[b]! > m.maxX[a]!) break;
         if (proxies.index.keyAt(a) < proxies.index.keyAt(b))
-          this.consider(proxies, a, b, false, dt);
-        else this.consider(proxies, b, a, false, dt);
+          this.consider(proxies, a, b, false, dt, index, bodies, path, settings);
+        else this.consider(proxies, b, a, false, dt, index, bodies, path, settings);
       }
-      for (const b of this.planes) this.consider(proxies, a, b, true, dt);
+      for (const b of this.planes)
+        this.consider(proxies, a, b, true, dt, index, bodies, path, settings);
     }
     return this.hit.time === Infinity ? undefined : this.hit;
   }
-  private consider(proxies: ColliderStore, a: number, b: number, plane: boolean, dt: number): void {
+  private consider(
+    proxies: ColliderStore,
+    a: number,
+    b: number,
+    plane: boolean,
+    dt: number,
+    index: SparseIndex,
+    bodies: SweepMotion,
+    path: RotationPath,
+    settings: SweepSettings,
+  ): void {
     const f = proxies.data.fields,
       m = this.motion.fields;
     if (
@@ -124,6 +138,29 @@ export class LinearSweep {
       !(f.layer[b]! & f.mask[a]!)
     )
       return;
+    const ka = proxies.index.keyAt(a),
+      kb = proxies.index.keyAt(b);
+    if (proxies.boxAt(a) || proxies.boxAt(b)) {
+      const impact = this.convex.search(
+        proxies,
+        a,
+        b,
+        index,
+        bodies,
+        path,
+        Math.min(dt, this.hit.time),
+        settings,
+      );
+      if (!impact || !this.earlier(impact.time, ka, kb)) return;
+      this.keyA = ka;
+      this.keyB = kb;
+      this.hit.time = impact.time;
+      this.hit.clamped = impact.clamped;
+      this.hit.contacts.length = impact.contacts.length;
+      for (let i = 0; i < impact.contacts.length; i++)
+        this.hit.contacts[i] = Object.assign(this.pool[i]!, impact.contacts[i]);
+      return;
+    }
     const dx = f.x[b]! - f.x[a]!,
       dy = f.y[b]! - f.y[a]!,
       dz = f.z[b]! - f.z[a]!;
@@ -157,11 +194,15 @@ export class LinearSweep {
       if (vx * nx + vy * ny + vz * nz >= -1e-12) return;
       depth = Math.max(0, r - length);
     }
-    const ka = proxies.index.keyAt(a),
-      kb = proxies.index.keyAt(b),
-      hit = this.hit.contact;
-    if (t === this.hit.time && (ka > hit.a || (ka === hit.a && kb >= hit.b))) return;
+    if (!this.earlier(t, ka, kb)) return;
+    this.keyA = ka;
+    this.keyB = kb;
     this.hit.time = t;
+    this.hit.clamped = false;
+    const hit = this.pool[0]!;
+    hit.feature = 0;
+    this.hit.contacts.length = 1;
+    this.hit.contacts[0] = hit;
     hit.a = ka;
     hit.b = kb;
     hit.nx = nx;
@@ -184,5 +225,11 @@ export class LinearSweep {
     }
     hit.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
     hit.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
+  }
+  private earlier(t: number, a: number, b: number): boolean {
+    return (
+      t < this.hit.time ||
+      (t === this.hit.time && (a < this.keyA || (a === this.keyA && b < this.keyB)))
+    );
   }
 }

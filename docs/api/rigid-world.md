@@ -1,6 +1,6 @@
 # 刚体世界
 
-`createWorld2D()` 使用 `[x,y]` 和弧度转角，`createWorld3D()` 使用 `[x,y,z]` 和 xyzw 单位四元数。长度、质量和时间单位是米、千克、秒。形状描述可以在多个刚体之间共享。当前每个刚体可以附带一个碰撞器，半空间只能附在静态物体上。动态圆盘默认惯量为 mR²/2，实心球为 2mR²/5；无形状刚体的默认惯量数值等于质量。二维 inertia 接受正标量，三维也可传入随体惯量 [xx, yy, zz, xy, xz, yz]。getAngularMomentum 返回世界坐标自旋角动量，applyAngularImpulse 和 applyTorque 分别施加角冲量及力矩。
+`createWorld2D()` 使用 `[x,y]` 和弧度转角，`createWorld3D()` 使用 `[x,y,z]` 和 xyzw 单位四元数。长度、质量和时间单位是米、千克、秒。形状描述可以在多个刚体之间共享。box2D([hx,hy]) 与 box3D([hx,hy,hz]) 使用局部半边长，并由形状和质量计算默认惯量。当前每个刚体可以附带一个碰撞器，半空间只能附在静态物体上。动态圆盘默认惯量为 mR²/2，实心球为 2mR²/5；无形状刚体的默认惯量数值等于质量。二维 inertia 接受正标量，三维也可传入随体惯量 [xx, yy, zz, xy, xz, yz]。getAngularMomentum 返回世界坐标自旋角动量，applyAngularImpulse 和 applyTorque 分别施加角冲量及力矩。
 
 | 操作                                                            | 语义                                                                         |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -10,7 +10,7 @@
 | `applyImpulse(id, impulse, offset?)`                            | 立即改变动量及角动量                                                         |
 | `step()` / `advance(seconds)`                                   | 前者推进一固定步，后者以累加器消化帧时间，返回步数、插值比例、丢弃的模拟秒数 |
 | `raycast(origin, direction, maxDistance?, mask?)`               | 返回最近命中的刚体和距离，射线起点在形状内时距离为零                         |
-| `getContacts()`                                                 | 返回最近子步的法线、位置校正前穿透、累计法向冲量及传感器状态                 |
+| `getContacts()`                                                 | 返回特征 ID、两个世界见证点、法线、校正前后穿透、累计法向冲量与传感器状态    |
 | `on(stage, callback)` / `defer(command)`                        | 注册固定步或子步两侧的扩展，结构修改排到下一步起点                           |
 | `destroyBody(id)`                                               | 同步移除实体、刚体、碰撞器与接触缓存，释放后旧句柄失效                       |
 

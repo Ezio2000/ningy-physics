@@ -1,3 +1,4 @@
+import type { Box2D, Box3D } from "./oriented-box.js";
 import { Vector2, Vector3 } from "@ningy/physics-math";
 export interface Circle {
   readonly kind: "circle";
@@ -15,8 +16,8 @@ export interface HalfSpace3D {
   readonly kind: "half-space";
   readonly normal: Vector3;
 }
-export type Shape2D = Circle | HalfSpace2D;
-export type Shape3D = Sphere | HalfSpace3D;
+export type Shape2D = Circle | Box2D | HalfSpace2D;
+export type Shape3D = Sphere | Box3D | HalfSpace3D;
 
 function radiusOf(radius: number): number {
   if (!(radius > 0) || !Number.isFinite(radius))

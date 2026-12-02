@@ -19,11 +19,11 @@ for (let tick = 0; tick < 240; tick++) world.step();
 console.log(world.getBody(ball).position);
 ```
 
-| 入口                                              | 能做什么                                                             |
-| ------------------------------------------------- | -------------------------------------------------------------------- |
-| `@ningy/physics/d2`、`/d3`、`/rigidbody`          | 创建圆盘、球、静态半空间与世界，施力、碰撞、查询及连接距离关节       |
-| `@ningy/physics/particles`、`/softbody`、`/fluid` | 构建粒子组、XPBD 网格和 SPH/PBF 流体，与刚体或其他粒子组进行双向耦合 |
-| `@ningy/physics/configuration`、`/diagnostics`    | 解析分层参数、恢复配置、采样能量、动量、约束误差和时间分布           |
+| 入口                                              | 能做什么                                                               |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| `@ningy/physics/d2`、`/d3`、`/rigidbody`          | 创建圆盘、球、旋转盒和静态半空间与世界，施力、碰撞、查询及连接距离关节 |
+| `@ningy/physics/particles`、`/softbody`、`/fluid` | 构建粒子组、XPBD 网格和 SPH/PBF 流体，与刚体或其他粒子组进行双向耦合   |
+| `@ningy/physics/configuration`、`/diagnostics`    | 解析分层参数、恢复配置、采样能量、动量、约束误差和时间分布             |
 
 `pnpm lab` 启动浏览器调参实验室。用 `pnpm benchmark` 测常用规模，`pnpm benchmark --full` 测完整矩阵。开发环境使用 Node.js 24 或 25 与仓库锁定的 pnpm。运行条件与兼容性验收记录在项目文档中。
 

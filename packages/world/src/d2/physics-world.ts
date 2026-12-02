@@ -31,13 +31,22 @@ export class PhysicsWorld2D extends PhysicsWorld<
     if (o.shape?.kind === "half-space" && o.type !== "static")
       throw new RangeError("A half-space requires a static body");
     if (o.collider && !o.shape) throw new RangeError("Collider options require a shape");
-    this.bodies.add(key, o, o.shape?.kind === "circle" ? 0.5 * o.shape.radius ** 2 : 1);
+    const h = o.shape?.kind === "box" ? o.shape.halfExtents : undefined;
+    this.bodies.add(
+      key,
+      o,
+      h
+        ? (h[0] * h[0] + h[1] * h[1]) / 3
+        : o.shape?.kind === "circle"
+          ? 0.5 * o.shape.radius ** 2
+          : 1,
+    );
     if (o.shape) this.colliders.add(key, o.shape, o.angle, o.collider);
   }
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void {
     this.contactSolver(this.bodies, batch, settings, dtRatio);
   }
-  protected normal(x: number, y: number): Vector2 {
+  protected vector(x: number, y: number): Vector2 {
     return [x, y];
   }
 }

@@ -3,22 +3,28 @@ export interface BroadPhaseBounds {
   readonly x: Float64Array;
   readonly y: Float64Array;
   readonly z: Float64Array;
-  readonly radius: Float64Array;
+  readonly extentX: Float64Array;
+  readonly extentY: Float64Array;
+  readonly extentZ: Float64Array;
 }
 export interface BroadPhase {
   pairs(bounds: BroadPhaseBounds, rows: number[], visit: (a: number, b: number) => void): void;
 }
 export class SweepAndPrune implements BroadPhase {
   pairs(f: BroadPhaseBounds, rows: number[], visit: (a: number, b: number) => void): void {
-    rows.sort((a, b) => f.x[a]! - f.radius[a]! - (f.x[b]! - f.radius[b]!) || a - b);
+    rows.sort((a, b) => f.x[a]! - f.extentX[a]! - (f.x[b]! - f.extentX[b]!) || a - b);
     for (let i = 0; i < rows.length; i++) {
       const a = rows[i]!,
-        right = f.x[a]! + f.radius[a]!;
+        right = f.x[a]! + f.extentX[a]!;
       for (let j = i + 1; j < rows.length; j++) {
         const b = rows[j]!;
-        if (f.x[b]! - f.radius[b]! > right) break;
-        const r = f.radius[a]! + f.radius[b]!;
-        if (Math.abs(f.y[b]! - f.y[a]!) <= r && Math.abs(f.z[b]! - f.z[a]!) <= r) visit(a, b);
+        if (f.x[b]! - f.extentX[b]! > right) break;
+
+        if (
+          Math.abs(f.y[b]! - f.y[a]!) <= f.extentY[a]! + f.extentY[b]! &&
+          Math.abs(f.z[b]! - f.z[a]!) <= f.extentZ[a]! + f.extentZ[b]!
+        )
+          visit(a, b);
       }
     }
   }

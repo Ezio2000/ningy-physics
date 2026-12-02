@@ -53,6 +53,16 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
     f.omega[i] = omega;
     return i;
   }
+  angularSweepBound(i: number): number {
+    return Math.abs(this.data.fields.omega[i]!);
+  }
+  predictOrientation(i: number, h: number, out: Float64Array): void {
+    const f = this.data.fields,
+      half = 0.5 * (f.angle[i]! + h * f.omega[i]!);
+    out[0] = out[1] = 0;
+    out[2] = Math.sin(half);
+    out[3] = Math.cos(half);
+  }
   inverseInertia(i: number): number {
     return this.data.fields.invInertia[i]!;
   }

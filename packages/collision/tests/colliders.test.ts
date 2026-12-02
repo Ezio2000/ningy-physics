@@ -17,7 +17,7 @@ it("matches a brute-force oracle for a randomized three-dimensional cloud", () =
     r[i] = 0.25 + rng.next();
     c.add(i, sphere(r[i]!));
   }
-  c.sync(c.index, x, y, z);
+  c.sync(c.index, { x, y, z });
   const hits: string[] = [];
   c.detect((k) => hits.push(k.a + "/" + k.b));
   const expected: string[] = [];
@@ -33,7 +33,7 @@ it("uses the correct normal for a rotated plane and filters layers in contacts a
   c.add(0, circle(1), 0, { layer: 2 });
   c.add(1, halfSpace2D([0, 1]), Math.PI / 2, { mask: 2 });
   c.add(2, circle(1), 0, { mask: 0 });
-  c.sync(c.index, Float64Array.of(-0.5, 0, -0.5), new Float64Array(3));
+  c.sync(c.index, { x: Float64Array.of(-0.5, 0, -0.5), y: new Float64Array(3) });
   const hits: ContactGeometry[] = [];
   c.detect((k) => hits.push({ ...k }));
   expect(hits).toHaveLength(1);

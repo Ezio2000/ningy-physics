@@ -39,11 +39,14 @@ export function coupleParticleContacts(
     b = bodies.data.fields,
     c = colliders.data.fields;
   let contacts = 0;
+  const witness = new Float64Array(6);
   for (let j = 0; j < colliders.index.size; j++) {
     if (c.sensor[j] || !(surface.mask & c.layer[j]!) || !(surface.layer & c.mask[j]!)) continue;
     const row = bodies.row(colliders.index.keyAt(j)),
       radius = c.radius[j]!,
       wr = b.invMass[row]!;
+    const box = colliders.boxAt(j);
+    if (box) box.setQuaternion(b.qx[row]!, b.qy[row]!, b.qz[row]!, b.qw[row]!);
     const mu = Math.sqrt(surface.friction) * Math.sqrt(c.friction[j]!),
       restitution = Math.max(surface.restitution, c.restitution[j]!);
     for (let i = 0; i < particles.size; i++) {
@@ -53,8 +56,19 @@ export function coupleParticleContacts(
       const x = p.x[i]! - b.x[row]!,
         y = p.y[i]! - b.y[row]!,
         z = p.z[i]! - b.z[row]!;
-      let nx: number, ny: number, nz: number, depth: number;
-      if (radius === 0) {
+      let nx: number, ny: number, nz: number, depth: number, rx: number, ry: number, rz: number;
+      if (box) {
+        const distance = box.surface(x, y, z, witness);
+        depth = p.radius[i]! - distance;
+        if (depth < 0) continue;
+        nx = witness[0]!;
+        ny = witness[1]!;
+        nz = witness[2]!;
+        rx = witness[3]!;
+        ry = witness[4]!;
+        rz = witness[5]!;
+      } else if (radius === 0) {
+        rx = ry = rz = 0;
         nx = c.nx[j]!;
         ny = c.ny[j]!;
         nz = c.nz[j]!;
@@ -69,6 +83,9 @@ export function coupleParticleContacts(
         ny = distance ? y / distance : 0;
         nz = distance ? z / distance : 0;
         depth = r - distance;
+        rx = radius * nx;
+        ry = radius * ny;
+        rz = radius * nz;
       }
       contacts++;
       const cp = (depth * wp) / total,
@@ -82,29 +99,39 @@ export function coupleParticleContacts(
       const wx = b.wx[row]!,
         wy = b.wy[row]!,
         wz = b.wz[row]!;
-      const vx = p.vx[i]! - b.vx[row]! - radius * (wy * nz - wz * ny),
-        vy = p.vy[i]! - b.vy[row]! - radius * (wz * nx - wx * nz),
-        vz = p.vz[i]! - b.vz[row]! - radius * (wx * ny - wy * nx);
+      let vx = p.vx[i]! - b.vx[row]! - wy * rz + wz * ry,
+        vy = p.vy[i]! - b.vy[row]! - wz * rx + wx * rz,
+        vz = p.vz[i]! - b.vz[row]! - wx * ry + wy * rx;
       const vn = vx * nx + vy * ny + vz * nz;
       if (vn >= 0) continue;
-      const normal = (-(1 + (vn < -threshold ? restitution : 0)) * vn) / total;
-      const tx = vx - vn * nx,
-        ty = vy - vn * ny,
-        tz = vz - vn * nz,
+      const ax = ry * nz - rz * ny,
+        ay = rz * nx - rx * nz,
+        az = rx * ny - ry * nx;
+      const normal =
+        (-(1 + (vn < -threshold ? restitution : 0)) * vn) /
+        (total + inverseInertiaDot(b, row, ax, ay, az, ax, ay, az));
+      applyAngularImpulse3D(b, row, -normal * ax, -normal * ay, -normal * az);
+      // The off-center normal impulse can change tangential slip. Use post-normal contact velocity.
+      const dwx = b.wx[row]! - wx,
+        dwy = b.wy[row]! - wy,
+        dwz = b.wz[row]! - wz;
+      vx += normal * total * nx - dwy * rz + dwz * ry;
+      vy += normal * total * ny - dwz * rx + dwx * rz;
+      vz += normal * total * nz - dwx * ry + dwy * rx;
+      const along = vx * nx + vy * ny + vz * nz,
+        tx = vx - along * nx,
+        ty = vy - along * ny,
+        tz = vz - along * nz,
         slip = Math.hypot(tx, ty, tz);
-      const ax = ny * tz - nz * ty,
-        ay = nz * tx - nx * tz,
-        az = nx * ty - ny * tx;
-      const tangent =
-        slip > 0
-          ? Math.min(
-              1 /
-                (total +
-                  (radius * radius * inverseInertiaDot(b, row, ax, ay, az, ax, ay, az)) /
-                    (slip * slip)),
-              (mu * normal) / slip,
-            )
-          : 0;
+      const ux = ry * tz - rz * ty,
+        uy = rz * tx - rx * tz,
+        uz = rx * ty - ry * tx;
+      const tangent = slip
+        ? Math.min(
+            1 / (total + inverseInertiaDot(b, row, ux, uy, uz, ux, uy, uz) / (slip * slip)),
+            (mu * normal) / slip,
+          )
+        : 0;
       const jx = normal * nx - tangent * tx,
         jy = normal * ny - tangent * ty,
         jz = normal * nz - tangent * tz;
@@ -114,13 +141,7 @@ export function coupleParticleContacts(
       b.vx[row] = b.vx[row]! - wr * jx;
       b.vy[row] = b.vy[row]! - wr * jy;
       b.vz[row] = b.vz[row]! - wr * jz;
-      applyAngularImpulse3D(
-        b,
-        row,
-        -radius * (ny * jz - nz * jy),
-        -radius * (nz * jx - nx * jz),
-        -radius * (nx * jy - ny * jx),
-      );
+      applyAngularImpulse3D(b, row, tangent * ux, tangent * uy, tangent * uz);
     }
   }
   return contacts;

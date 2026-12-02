@@ -1,3 +1,5 @@
+import { OrientedBox } from "@ningy/physics-geometry";
+import { BoxManifold } from "../box/manifold.js";
 import { SweepAndPrune, type BroadPhase } from "../broadphase/strategies.js";
 import { SparseIndex, integer, positive } from "@ningy/physics-core";
 import { numberParameter } from "@ningy/physics-config";
@@ -34,35 +36,8 @@ export interface ContactGeometry {
   restitution: number;
   sensor: boolean;
 }
-export type ContactVisitor = (contact: Readonly<ContactGeometry>) => void;
-const columns = [
-  "x",
-  "y",
-  "z",
-  "radius",
-  "nx",
-  "ny",
-  "nz",
-  "friction",
-  "restitution",
-  "layer",
-  "mask",
-  "sensor",
-] as const;
-export type ProxyFields = Readonly<Record<(typeof columns)[number], Float64Array>>;
-export interface RayHit {
-  readonly key: number;
-  readonly distance: number;
-}
-
-/** Cached world-space proxies. A radius of zero encodes an infinite static half-space. */
-export abstract class ColliderStore {
-  readonly index = new SparseIndex();
-  readonly data = new Float64Columns(columns);
-  private readonly finite: number[] = [];
-  private readonly planes: number[] = [];
-  private isDirty = true;
-  private readonly scratch: ContactGeometry = {
+export function createContactGeometry(): ContactGeometry {
+  return {
     a: 0,
     b: 0,
     nx: 0,
@@ -80,6 +55,54 @@ export abstract class ColliderStore {
     restitution: 0,
     sensor: false,
   };
+}
+export type ContactVisitor = (contact: Readonly<ContactGeometry>) => void;
+const columns = [
+  "x",
+  "y",
+  "z",
+  "radius",
+  "extentX",
+  "extentY",
+  "extentZ",
+  "nx",
+  "ny",
+  "nz",
+  "friction",
+  "restitution",
+  "layer",
+  "mask",
+  "sensor",
+] as const;
+export type ProxyFields = Readonly<Record<(typeof columns)[number], Float64Array>>;
+export interface ColliderPose {
+  readonly x: Float64Array;
+  readonly y: Float64Array;
+  readonly z?: Float64Array;
+  readonly angle?: Float64Array;
+  readonly qx?: Float64Array;
+  readonly qy?: Float64Array;
+  readonly qz?: Float64Array;
+  readonly qw?: Float64Array;
+}
+export interface RayHit {
+  readonly key: number;
+  readonly distance: number;
+}
+
+/** Cached world-space proxies. A radius of zero encodes an infinite static half-space. */
+export abstract class ColliderStore {
+  readonly index = new SparseIndex();
+  private readonly boxes: (OrientedBox | undefined)[] = [];
+  private readonly manifolds = new BoxManifold();
+  boxAt(i: number): OrientedBox | undefined {
+    return this.boxes[i];
+  }
+  readonly data = new Float64Columns(columns);
+  private readonly finite: number[] = [];
+  private readonly planes: number[] = [];
+  private isDirty = true;
+  private readonly scratch = createContactGeometry();
   candidateCount = 0;
   constructor(private readonly broadPhase: BroadPhase = new SweepAndPrune()) {}
 
@@ -90,6 +113,7 @@ export abstract class ColliderStore {
     ny: number,
     nz: number,
     options: ColliderOptions,
+    box?: OrientedBox,
   ): void {
     const friction = materialParameters.friction.parse(
       options.friction ?? materialParameters.friction.defaultValue,
@@ -105,6 +129,8 @@ export abstract class ColliderStore {
     this.data.append();
     const f = this.data.fields;
     f.radius[i] = radius;
+    this.boxes.push(box);
+    this.updateBounds(i, box, radius);
     f.nx[i] = nx;
     f.ny[i] = ny;
     f.nz[i] = nz;
@@ -118,17 +144,30 @@ export abstract class ColliderStore {
   remove(key: number): void {
     const row = this.index.remove(key);
     if (row >= 0) {
+      this.boxes[row] = this.boxes[this.boxes.length - 1];
+      this.boxes.pop();
       this.data.remove(row);
       this.isDirty = true;
     }
   }
-  sync(index: SparseIndex, x: Float64Array, y: Float64Array, z?: Float64Array): void {
+  private updateBounds(i: number, box: OrientedBox | undefined, radius: number): void {
+    const f = this.data.fields;
+    f.extentX[i] = box ? box.projectionRadius(1, 0, 0) : radius;
+    f.extentY[i] = box ? box.projectionRadius(0, 1, 0) : radius;
+    f.extentZ[i] = box ? box.projectionRadius(0, 0, 1) : radius;
+  }
+  sync(index: SparseIndex, p: ColliderPose): void {
     const f = this.data.fields;
     for (let i = 0; i < this.index.size; i++) {
       const row = index.rowOf(this.index.keyAt(i));
-      f.x[i] = x[row]!;
-      f.y[i] = y[row]!;
-      if (z) f.z[i] = z[row]!;
+      f.x[i] = p.x[row]!;
+      f.y[i] = p.y[row]!;
+      if (p.z) f.z[i] = p.z[row]!;
+      const box = this.boxes[i];
+      if (!box) continue;
+      if (p.angle) box.setAngle(p.angle[row]!);
+      else if (p.qw) box.setQuaternion(p.qx![row]!, p.qy![row]!, p.qz![row]!, p.qw[row]!);
+      this.updateBounds(i, box, f.radius[i]!);
     }
   }
   /** Finite intervals are sorted by their left endpoint. Half-spaces stay outside the sort. */
@@ -154,6 +193,24 @@ export abstract class ColliderStore {
       c = this.scratch;
     if (!(f.layer[a]! & f.mask[b]!) || !(f.layer[b]! & f.mask[a]!)) return;
     this.candidateCount++;
+    c.a = this.index.keyAt(a);
+    c.b = this.index.keyAt(b);
+    c.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
+    c.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
+    c.sensor = !!(f.sensor[a] || f.sensor[b]);
+    const boxA = this.boxes[a],
+      boxB = this.boxes[b];
+    if (boxA || boxB) {
+      const dx = f.x[b]! - f.x[a]!,
+        dy = f.y[b]! - f.y[a]!,
+        dz = f.z[b]! - f.z[a]!;
+      if (boxA && boxB) this.manifolds.boxes(boxA, boxB, dx, dy, dz, c, visit);
+      else if (boxA && plane)
+        this.manifolds.plane(boxA, dx, dy, dz, f.nx[b]!, f.ny[b]!, f.nz[b]!, c, visit);
+      else if (boxA) this.manifolds.round(boxA, f.radius[b]!, dx, dy, dz, false, c, visit);
+      else this.manifolds.round(boxB!, f.radius[a]!, -dx, -dy, -dz, true, c, visit);
+      return;
+    }
     if (plane) {
       c.nx = -f.nx[b]!;
       c.ny = -f.ny[b]!;
@@ -163,8 +220,7 @@ export abstract class ColliderStore {
       c.depth = f.radius[a]! - distance;
       if (c.depth < 0) return;
     } else if (!this.roundPair(f, a, b, c)) return;
-    c.a = this.index.keyAt(a);
-    c.b = this.index.keyAt(b);
+
     c.feature = 0;
     const ra = f.radius[a]!,
       rb = f.radius[b]!;
@@ -180,9 +236,7 @@ export abstract class ColliderStore {
       c.rby = -rb * c.ny;
       c.rbz = -rb * c.nz;
     }
-    c.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
-    c.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
-    c.sensor = !!(f.sensor[a] || f.sensor[b]);
+
     visit(c);
   }
   protected cast(
@@ -207,7 +261,11 @@ export abstract class ColliderStore {
         z = oz - f.z[i]!,
         r = f.radius[i]!;
       let distance = 0;
-      if (r === 0) {
+      const box = this.boxes[i];
+      if (box) {
+        distance = box.rayDistance(x, y, z, dx, dy, dz);
+        if (distance === Infinity) continue;
+      } else if (r === 0) {
         const s = x * f.nx[i]! + y * f.ny[i]! + z * f.nz[i]!;
         if (s > 0) {
           const approach = dx * f.nx[i]! + dy * f.ny[i]! + dz * f.nz[i]!;

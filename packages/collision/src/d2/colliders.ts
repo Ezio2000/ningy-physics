@@ -1,5 +1,5 @@
 import { Vector2, checkVector } from "@ningy/physics-math";
-import { type Shape2D } from "@ningy/physics-geometry";
+import { OrientedBox, type Shape2D } from "@ningy/physics-geometry";
 import { finite } from "@ningy/physics-core";
 import {
   ColliderStore,
@@ -11,6 +11,12 @@ import {
 
 export class Colliders2D extends ColliderStore {
   add(key: number, shape: Shape2D, angle = 0, options: ColliderOptions = {}): void {
+    if (shape.kind === "box") {
+      const box = new OrientedBox(shape.halfExtents);
+      box.setAngle(finite(angle, "angle"));
+      this.insert(key, Math.hypot(...shape.halfExtents), 0, 0, 0, options, box);
+      return;
+    }
     if (shape.kind === "circle") {
       this.insert(key, this.radius(shape.radius), 0, 0, 0, options);
       return;

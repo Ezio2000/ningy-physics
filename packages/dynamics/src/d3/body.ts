@@ -11,6 +11,8 @@ import { BodyStore, DYNAMIC, STATIC, type BodyOptions } from "../shared/body.js"
 import {
   tensorFields,
   principalInertia,
+  predictPrincipalOrientation,
+  principalSweepBound,
   driftPrincipalFrame,
   applyAngularImpulse3D,
   updateWorldInertia,
@@ -96,6 +98,55 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
       f.inverseXX[i] = f.inverseYY[i] = f.inverseZZ[i] = 1 / inertia;
     }
     return i;
+  }
+  angularSweepBound(i: number, h: number): number {
+    const f = this.data.fields,
+      frame = this.principal[i];
+    if (!frame) return Math.hypot(f.wx[i]!, f.wy[i]!, f.wz[i]!);
+    const x = f.wx[i]!,
+      y = f.wy[i]!,
+      z = f.wz[i]!;
+    return principalSweepBound(
+      frame,
+      Math.hypot(
+        f.inertiaXX[i]! * x + f.inertiaXY[i]! * y + f.inertiaXZ[i]! * z,
+        f.inertiaXY[i]! * x + f.inertiaYY[i]! * y + f.inertiaYZ[i]! * z,
+        f.inertiaXZ[i]! * x + f.inertiaYZ[i]! * y + f.inertiaZZ[i]! * z,
+      ),
+      h,
+    );
+  }
+  predictOrientation(i: number, h: number, out: Float64Array): void {
+    const f = this.data.fields,
+      frame = this.principal[i],
+      x = f.wx[i]!,
+      y = f.wy[i]!,
+      z = f.wz[i]!;
+    if (frame) {
+      predictPrincipalOrientation(
+        f,
+        i,
+        frame,
+        h,
+        f.inertiaXX[i]! * x + f.inertiaXY[i]! * y + f.inertiaXZ[i]! * z,
+        f.inertiaXY[i]! * x + f.inertiaYY[i]! * y + f.inertiaYZ[i]! * z,
+        f.inertiaXZ[i]! * x + f.inertiaYZ[i]! * y + f.inertiaZZ[i]! * z,
+        out,
+      );
+      return;
+    }
+    const speed = Math.hypot(x, y, z),
+      half = 0.5 * h * speed,
+      k = speed ? Math.sin(half) / speed : 0,
+      c = Math.cos(half),
+      a = f.qx[i]!,
+      b = f.qy[i]!,
+      d = f.qz[i]!,
+      w = f.qw[i]!;
+    out[0] = c * a + k * (x * w + y * d - z * b);
+    out[1] = c * b + k * (y * w + z * a - x * d);
+    out[2] = c * d + k * (z * w + x * b - y * a);
+    out[3] = c * w - k * (x * a + y * b + z * d);
   }
   inverseInertia(i: number): Symmetric3 {
     const f = this.data.fields;

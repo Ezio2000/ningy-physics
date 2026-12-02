@@ -112,20 +112,16 @@ export function inverseInertiaDot(
 }
 const splitAxes = [0, 1, 2, 1, 0] as const;
 /** Symmetric splitting of the three principal-axis rotational energies. Each subflow preserves spatial L. */
-export function driftPrincipalFrame(
-  f: TensorFields & Pose & Spin,
+export function predictPrincipalOrientation(
+  f: Pose,
   i: number,
   frame: PrincipalInertia,
   dt: number,
-  scratch: Float64Array,
+  lx: number,
+  ly: number,
+  lz: number,
+  out: Float64Array,
 ): void {
-  const wx = f.wx[i]!,
-    wy = f.wy[i]!,
-    wz = f.wz[i]!;
-  if (wx === 0 && wy === 0 && wz === 0) return;
-  const lx = f.inertiaXX[i]! * wx + f.inertiaXY[i]! * wy + f.inertiaXZ[i]! * wz;
-  const ly = f.inertiaXY[i]! * wx + f.inertiaYY[i]! * wy + f.inertiaYZ[i]! * wz;
-  const lz = f.inertiaXZ[i]! * wx + f.inertiaYZ[i]! * wy + f.inertiaZZ[i]! * wz;
   let x = f.qx[i]!,
     y = f.qy[i]!,
     z = f.qz[i]!,
@@ -153,12 +149,42 @@ export function driftPrincipalFrame(
     z = nz;
   }
   const scale = 1 / Math.hypot(x, y, z, w);
-  f.qx[i] = x * scale;
-  f.qy[i] = y * scale;
-  f.qz[i] = z * scale;
-  f.qw[i] = w * scale;
+  out[0] = x * scale;
+  out[1] = y * scale;
+  out[2] = z * scale;
+  out[3] = w * scale;
+}
+export function driftPrincipalFrame(
+  f: TensorFields & Pose & Spin,
+  i: number,
+  frame: PrincipalInertia,
+  dt: number,
+  scratch: Float64Array,
+): void {
+  const wx = f.wx[i]!,
+    wy = f.wy[i]!,
+    wz = f.wz[i]!;
+  if (wx === 0 && wy === 0 && wz === 0) return;
+  const lx = f.inertiaXX[i]! * wx + f.inertiaXY[i]! * wy + f.inertiaXZ[i]! * wz;
+  const ly = f.inertiaXY[i]! * wx + f.inertiaYY[i]! * wy + f.inertiaYZ[i]! * wz;
+  const lz = f.inertiaXZ[i]! * wx + f.inertiaYZ[i]! * wy + f.inertiaZZ[i]! * wz;
+  predictPrincipalOrientation(f, i, frame, dt, lx, ly, lz, scratch);
+  f.qx[i] = scratch[0]!;
+  f.qy[i] = scratch[1]!;
+  f.qz[i] = scratch[2]!;
+  f.qw[i] = scratch[3]!;
   updateWorldInertia(f, i, frame, scratch);
   f.wx[i] = f.inverseXX[i]! * lx + f.inverseXY[i]! * ly + f.inverseXZ[i]! * lz;
   f.wy[i] = f.inverseXY[i]! * lx + f.inverseYY[i]! * ly + f.inverseYZ[i]! * lz;
   f.wz[i] = f.inverseXZ[i]! * lx + f.inverseYZ[i]! * ly + f.inverseZZ[i]! * lz;
+}
+
+/** Bound the speed of q(t) for the five split rotations over [0,h]. A later axis depends on the orientation from preceding subflows. */
+export function principalSweepBound(frame: PrincipalInertia, l: number, h: number): number {
+  let bound = 0;
+  for (const axis of splitAxes) {
+    const max = l * frame.inverse[axis] * (axis === 2 ? 1 : 0.5);
+    bound = (1 + h * max) * bound + max;
+  }
+  return bound;
 }

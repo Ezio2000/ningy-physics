@@ -5,5 +5,11 @@ export {
   type BodyId,
   type WorldOptions,
 } from "@ningy/physics-world";
-export { circle, halfSpace2D, signedDistance2D, type Shape2D } from "@ningy/physics-geometry";
+export {
+  box2D,
+  circle,
+  halfSpace2D,
+  signedDistance2D,
+  type Shape2D,
+} from "@ningy/physics-geometry";
 export { Vector2 } from "@ningy/physics-math";

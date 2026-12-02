@@ -16,4 +16,4 @@ export {
   type JointId,
   type DistanceJointOptions,
 } from "@ningy/physics-world";
-export { circle, sphere, halfSpace2D, halfSpace3D } from "@ningy/physics-geometry";
+export { box2D, box3D, circle, sphere, halfSpace2D, halfSpace3D } from "@ningy/physics-geometry";

@@ -5,7 +5,7 @@ import {
   unitQuaternion,
   type Quaternion,
 } from "@ningy/physics-math";
-import type { Shape3D } from "@ningy/physics-geometry";
+import { OrientedBox, type Shape3D } from "@ningy/physics-geometry";
 import {
   ColliderStore,
   type ColliderOptions,
@@ -21,6 +21,12 @@ export class Colliders3D extends ColliderStore {
     orientation: Quaternion = [0, 0, 0, 1],
     options: ColliderOptions = {},
   ): void {
+    if (shape.kind === "box") {
+      const box = new OrientedBox(shape.halfExtents);
+      box.setQuaternion(...unitQuaternion(orientation));
+      this.insert(key, Math.hypot(...shape.halfExtents), 0, 0, 0, options, box);
+      return;
+    }
     if (shape.kind === "sphere") {
       this.insert(key, this.radius(shape.radius), 0, 0, 0, options);
       return;

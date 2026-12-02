@@ -47,13 +47,29 @@ export class PhysicsWorld3D extends PhysicsWorld<
     if (o.shape?.kind === "half-space" && o.type !== "static")
       throw new RangeError("A half-space requires a static body");
     if (o.collider && !o.shape) throw new RangeError("Collider options require a shape");
-    this.bodies.add(key, o, o.shape?.kind === "sphere" ? 0.4 * o.shape.radius ** 2 : 1);
+    const h = o.shape?.kind === "box" ? o.shape.halfExtents : undefined;
+    this.bodies.add(
+      key,
+      o,
+      h
+        ? ([
+            (h[1] ** 2 + h[2] ** 2) / 3,
+            (h[0] ** 2 + h[2] ** 2) / 3,
+            (h[0] ** 2 + h[1] ** 2) / 3,
+            0,
+            0,
+            0,
+          ] as const)
+        : o.shape?.kind === "sphere"
+          ? 0.4 * o.shape.radius ** 2
+          : 1,
+    );
     if (o.shape) this.colliders.add(key, o.shape, o.orientation, o.collider);
   }
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void {
     this.contactSolver(this.bodies, batch, settings, dtRatio);
   }
-  protected normal(x: number, y: number, z: number): Vector3 {
+  protected vector(x: number, y: number, z: number): Vector3 {
     return [x, y, z];
   }
 }

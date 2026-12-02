@@ -55,7 +55,7 @@ const groups: Record<string, readonly Key[]> = {
     "maxCorrection",
     "restitutionThreshold",
   ],
-  连续碰撞: ["ccdMode", "maxToiEvents"],
+  连续碰撞: ["ccdMode", "toiTolerance", "toiIterations", "maxToiEvents"],
 };
 const names: Record<Key, string> = {
   gravity: "重力",
@@ -74,6 +74,8 @@ const names: Record<Key, string> = {
   maxCorrection: "单次校正上限",
   restitutionThreshold: "反弹速度阈值",
   ccdMode: "连续碰撞模式",
+  toiTolerance: "撞击距离容差",
+  toiIterations: "撞击迭代上限",
   maxToiEvents: "碰撞事件上限",
 };
 const ranges: Partial<Record<Key, [number, number, number]>> = {

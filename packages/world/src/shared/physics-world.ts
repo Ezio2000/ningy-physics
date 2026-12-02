@@ -47,6 +47,9 @@ export interface WorldContact<V> {
   readonly a: BodyId;
   readonly b: BodyId;
   readonly normal: V;
+  readonly pointA: V;
+  readonly pointB: V;
+  readonly feature: number;
   readonly penetrationBeforeProjection: number;
   readonly penetration: number;
   readonly normalImpulse: number;
@@ -65,6 +68,8 @@ interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
   };
   readonly index: SparseIndex;
   row(key: number): number;
+  predictOrientation(row: number, time: number, out: Float64Array): void;
+  angularSweepBound(row: number, dt: number): number;
   inverseInertia(row: number): Inertia;
   angularMomentum(row: number): Spin;
   applyTorque(row: number, torque: Spin): void;
@@ -115,7 +120,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   }
   protected abstract insert(key: number, options: Definition): void;
   protected abstract solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void;
-  protected abstract normal(x: number, y: number, z: number): V;
+  protected abstract vector(x: number, y: number, z: number): V;
 
   get time(): number {
     return this.elapsed;
@@ -283,7 +288,18 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       result.push({
         a: this.entities.entityAt(f.keyA[i]!) as BodyId,
         b: this.entities.entityAt(f.keyB[i]!) as BodyId,
-        normal: this.normal(f.nx[i]!, f.ny[i]!, f.nz[i]!),
+        feature: f.feature[i]!,
+        pointA: this.vector(
+          motion.x[a]! + f.rax[i]!,
+          motion.y[a]! + f.ray[i]!,
+          (motion.z?.[a] ?? 0) + f.raz[i]!,
+        ),
+        pointB: this.vector(
+          motion.x[b]! + f.rbx[i]!,
+          motion.y[b]! + f.rby[i]!,
+          (motion.z?.[b] ?? 0) + f.rbz[i]!,
+        ),
+        normal: this.vector(f.nx[i]!, f.ny[i]!, f.nz[i]!),
         penetrationBeforeProjection: f.depth[i]!,
         penetration: Math.max(0, f.targetSeparation[i]! - separation),
         normalImpulse: f.normalImpulse[i]!,
@@ -363,7 +379,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   }
   private sync(): void {
     const f = this.bodies.data.fields;
-    this.colliders.sync(this.bodies.index, f.x, f.y, f.z);
+    this.colliders.sync(this.bodies.index, f);
   }
   private integrateSwept(dt: number, settings: WorldSettings<V>): void {
     const sweep = (this.sweep ??= { broadPhase: new LinearSweep(), impact: new ContactBatch() });
@@ -376,6 +392,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         this.bodies.index,
         this.bodies.data.fields,
         remaining,
+        this.bodies,
+        settings,
       );
       if (!hit) {
         this.bodies.integratePositions(remaining);
@@ -383,12 +401,13 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       }
       if (hit.time > 0) this.bodies.integratePositions(hit.time);
       remaining -= hit.time;
-      if (events === settings.maxToiEvents) {
+      if (hit.clamped || events === settings.maxToiEvents) {
         this.clampedTime += remaining;
         return;
       }
       sweep.impact.begin();
-      sweep.impact.touch(hit.contact, this.bodies.index, this.bodies.data.fields);
+      for (const point of hit.contacts)
+        sweep.impact.touch(point, this.bodies.index, this.bodies.data.fields);
       sweep.impact.end();
       this.solve(sweep.impact, settings, 0);
       events++;
