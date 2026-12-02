@@ -5,6 +5,6 @@ const executablePath =
   (process.platform === "darwin"
     ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     : execFileSync("which", ["google-chrome"], { encoding: "utf8" }).trim());
-export function launchChromium() {
-  return chromium.launch({ executablePath, headless: true });
+export function launchChromium(args = []) {
+  return chromium.launch({ executablePath, headless: true, args });
 }

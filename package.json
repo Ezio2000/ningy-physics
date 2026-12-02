@@ -40,7 +40,9 @@
     "test:runtimes": "pnpm build && node tools/build/verify-runtimes.mjs",
     "pack:release": "pnpm build && node tools/release/pack.mjs",
     "test:stress": "pnpm build && vitest run tests/stress",
-    "test:compatibility": "pnpm build && vitest run tests/compatibility"
+    "test:compatibility": "pnpm build && vitest run tests/compatibility",
+    "test:wechat-preview": "pnpm build && node tools/build/verify-wechat-preview.mjs",
+    "test:douyin-compiler": "pnpm test:minigames && node tools/build/verify-douyin-compiler.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",
