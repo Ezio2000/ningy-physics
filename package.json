@@ -44,6 +44,8 @@
     "@ningy/physics-constraints": "workspace:*",
     "@ningy/physics-solver": "workspace:*",
     "@ningy/physics-world": "workspace:*",
-    "@ningy/physics": "workspace:*"
+    "@ningy/physics": "workspace:*",
+    "@ningy/physics-particles": "workspace:*",
+    "@ningy/physics-softbody": "workspace:*"
   }
 }

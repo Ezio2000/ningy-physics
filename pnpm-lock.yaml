@@ -44,6 +44,12 @@ importers:
       '@ningy/physics-memory':
         specifier: workspace:*
         version: link:packages/memory
+      '@ningy/physics-particles':
+        specifier: workspace:*
+        version: link:packages/particles
+      '@ningy/physics-softbody':
+        specifier: workspace:*
+        version: link:packages/softbody
       '@ningy/physics-solver':
         specifier: workspace:*
         version: link:packages/solver
@@ -145,6 +151,21 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/particles:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+
   packages/physics:
     dependencies:
       '@ningy/physics-collision':
@@ -162,12 +183,36 @@ importers:
       '@ningy/physics-math':
         specifier: workspace:*
         version: link:../math
+      '@ningy/physics-particles':
+        specifier: workspace:*
+        version: link:../particles
+      '@ningy/physics-softbody':
+        specifier: workspace:*
+        version: link:../softbody
       '@ningy/physics-solver':
         specifier: workspace:*
         version: link:../solver
       '@ningy/physics-world':
         specifier: workspace:*
         version: link:../world
+
+  packages/softbody:
+    dependencies:
+      '@ningy/physics-constraints':
+        specifier: workspace:*
+        version: link:../constraints
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-particles':
+        specifier: workspace:*
+        version: link:../particles
+      '@ningy/physics-solver':
+        specifier: workspace:*
+        version: link:../solver
 
   packages/solver:
     dependencies:

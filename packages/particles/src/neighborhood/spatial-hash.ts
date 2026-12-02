@@ -1,0 +1,80 @@
+import { integer, positive } from "@ningy/physics-core";
+export interface PointPositions {
+  readonly x: Float64Array;
+  readonly y: Float64Array;
+  readonly z: Float64Array;
+}
+export type PairVisitor = (
+  a: number,
+  b: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  distanceSquared: number,
+) => void;
+function hash(x: number, y: number, z: number): number {
+  return Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+}
+
+/** One intrusive bucket chain per hash. Exact cell coordinates disambiguate hash collisions. */
+export class SpatialHash3D {
+  private heads = new Int32Array(0);
+  private next = new Int32Array(0);
+  private cx = new Float64Array(0);
+  private cy = new Float64Array(0);
+  private cz = new Float64Array(0);
+  private points: PointPositions | undefined;
+  private count = 0;
+  private radius = 0;
+  rebuild(points: PointPositions, count: number, radius: number): void {
+    positive(radius, "neighborhood radius");
+    integer(count, 0, Math.min(points.x.length, points.y.length, points.z.length), "point count");
+    if (count > this.next.length || !this.heads.length) {
+      const capacity = 2 ** Math.ceil(Math.log2(Math.max(8, count)));
+      this.next = new Int32Array(capacity);
+      this.cx = new Float64Array(capacity);
+      this.cy = new Float64Array(capacity);
+      this.cz = new Float64Array(capacity);
+      this.heads = new Int32Array(capacity * 2);
+    }
+    this.heads.fill(-1);
+    this.points = points;
+    this.count = count;
+    this.radius = radius;
+    const mask = this.heads.length - 1;
+    for (let i = 0; i < count; i++) {
+      const x = Math.floor(points.x[i]! / radius),
+        y = Math.floor(points.y[i]! / radius),
+        z = Math.floor(points.z[i]! / radius);
+      this.cx[i] = x;
+      this.cy[i] = y;
+      this.cz[i] = z;
+      const bucket = hash(x, y, z) & mask;
+      this.next[i] = this.heads[bucket]!;
+      this.heads[bucket] = i;
+    }
+  }
+  /** Enumerate each unordered pair once. Positions must stay fixed after rebuild. */
+  forEachPair(visit: PairVisitor): void {
+    const p = this.points;
+    if (!p) return;
+    const limit = this.radius ** 2,
+      mask = this.heads.length - 1;
+    for (let i = 0; i < this.count; i++)
+      for (let dz = -1; dz <= 1; dz++)
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const x = this.cx[i]! + dx,
+              y = this.cy[i]! + dy,
+              z = this.cz[i]! + dz;
+            for (let j = this.heads[hash(x, y, z) & mask]!; j !== -1; j = this.next[j]!) {
+              if (j <= i || this.cx[j] !== x || this.cy[j] !== y || this.cz[j] !== z) continue;
+              const rx = p.x[j]! - p.x[i]!,
+                ry = p.y[j]! - p.y[i]!,
+                rz = p.z[j]! - p.z[i]!,
+                d2 = rx * rx + ry * ry + rz * rz;
+              if (d2 <= limit) visit(i, j, rx, ry, rz, d2);
+            }
+          }
+  }
+}

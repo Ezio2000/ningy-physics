@@ -10,3 +10,5 @@ export {
 export { materialParameters, type ColliderOptions } from "@ningy/physics-collision";
 export { solverParameters, type SolverSettings } from "@ningy/physics-solver";
 export { Configuration, PresetRegistry } from "@ningy/physics-config";
+export * from "./particles/index.js";
+export * from "./softbody/index.js";

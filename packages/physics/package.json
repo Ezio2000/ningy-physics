@@ -22,6 +22,14 @@
     "./d3": {
       "types": "./dist/d3/index.d.ts",
       "import": "./dist/d3/index.js"
+    },
+    "./particles": {
+      "types": "./dist/particles/index.d.ts",
+      "import": "./dist/particles/index.js"
+    },
+    "./softbody": {
+      "types": "./dist/softbody/index.d.ts",
+      "import": "./dist/softbody/index.js"
     }
   },
   "scripts": {
@@ -35,6 +43,8 @@
     "@ningy/physics-dynamics": "workspace:*",
     "@ningy/physics-collision": "workspace:*",
     "@ningy/physics-solver": "workspace:*",
-    "@ningy/physics-config": "workspace:*"
+    "@ningy/physics-config": "workspace:*",
+    "@ningy/physics-particles": "workspace:*",
+    "@ningy/physics-softbody": "workspace:*"
   }
 }
