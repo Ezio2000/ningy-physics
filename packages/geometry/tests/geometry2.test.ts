@@ -9,8 +9,12 @@ import {
   closestPointOnSegment2,
   convexHull2,
   polygonMassProperties,
+  rayCapsule2,
   rayCircle,
+  rayPolygon,
   raySegment2,
+  SegmentDistance2,
+  segmentDistance2,
 } from "@ningy/physics-geometry";
 
 describe("convexHull2", () => {
@@ -102,5 +106,55 @@ describe("2D queries", () => {
     expect(
       raySegment2(new Vector2(0, -2), new Vector2(1, 0), new Vector2(-1, 0), new Vector2(1, 0), 10),
     ).toBe(NO_HIT);
+  });
+});
+
+describe("2D segment distance and ray casts", () => {
+  it("classifies vertex and edge configurations through fractions", () => {
+    const out = new SegmentDistance2();
+    segmentDistance2(
+      new Vector2(0, 0),
+      new Vector2(1, 0),
+      new Vector2(2, 1),
+      new Vector2(3, 2),
+      out,
+    );
+    expect([out.fraction1, out.fraction2]).toEqual([1, 0]);
+    expect(out.distanceSquared).toBeCloseTo(2, 12);
+    segmentDistance2(
+      new Vector2(0, 0),
+      new Vector2(2, 0),
+      new Vector2(1, 1),
+      new Vector2(1, 3),
+      out,
+    );
+    expect(out.fraction1).toBeCloseTo(0.5, 12);
+    expect(out.distanceSquared).toBeCloseTo(1, 12);
+  });
+
+  it("casts rays against polygons and capsules", () => {
+    const vertices = [-1, -1, 1, -1, 1, 1, -1, 1];
+    const normals = [0, -1, 1, 0, 0, 1, -1, 0];
+    const normal = new Vector2();
+    expect(
+      rayPolygon(new Vector2(-5, 0), new Vector2(1, 0), vertices, normals, 4, 100, normal),
+    ).toBe(4);
+    expect(normal.equals(new Vector2(-1, 0))).toBe(true);
+    expect(rayPolygon(new Vector2(-5, 3), new Vector2(1, 0), vertices, normals, 4, 100)).toBe(
+      NO_HIT,
+    );
+    expect(rayPolygon(new Vector2(0, 0), new Vector2(1, 0), vertices, normals, 4, 100)).toBe(0);
+    const a = new Vector2(0, -1);
+    const b = new Vector2(0, 1);
+    expect(rayCapsule2(new Vector2(-5, 0), new Vector2(1, 0), a, b, 0.5, 100, normal)).toBeCloseTo(
+      4.5,
+      12,
+    );
+    expect(normal.equals(new Vector2(-1, 0), 1e-12)).toBe(true);
+    expect(rayCapsule2(new Vector2(0, -5), new Vector2(0, 1), a, b, 0.5, 100, normal)).toBeCloseTo(
+      3.5,
+      12,
+    );
+    expect(normal.equals(new Vector2(0, -1), 1e-12)).toBe(true);
   });
 });

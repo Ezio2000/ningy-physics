@@ -43,5 +43,14 @@ export {
   polygonMassProperties,
   capsule2MassProperties,
 } from "./d2/primitive/mass-properties2.js";
-export { closestPointOnSegment2 } from "./d2/distance/closest-points2.js";
-export { rayCircle, raySegment2 } from "./d2/intersection/ray-intersections2.js";
+export {
+  closestPointOnSegment2,
+  SegmentDistance2,
+  segmentDistance2,
+} from "./d2/distance/closest-points2.js";
+export {
+  rayCircle,
+  raySegment2,
+  rayPolygon,
+  rayCapsule2,
+} from "./d2/intersection/ray-intersections2.js";

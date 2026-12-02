@@ -1,4 +1,4 @@
-import type { Vector2, Vector2Like } from "@ningy/physics-math";
+import { type Vector2, type Vector2Like, clamp } from "@ningy/physics-math";
 import { NO_HIT } from "../../d3/intersection/ray-intersections.js";
 
 /** Ray `o + t d`, `t ∈ [0, maxT]`, against a disc; same conventions as the 3D queries. */
@@ -55,4 +55,110 @@ export function raySegment2(
     if (normal.dot(direction) > 0) normal.negate();
   }
   return t;
+}
+
+/**
+ * Ray against a convex polygon given by counter-clockwise `vertices` and
+ * outward unit `normals` (packed xy, `count` of each), by clipping the ray
+ * parameter interval against every edge half-plane (Cyrus–Beck). A ray
+ * starting inside returns 0 with a zero normal.
+ */
+export function rayPolygon(
+  origin: Vector2Like,
+  direction: Vector2Like,
+  vertices: ArrayLike<number>,
+  normals: ArrayLike<number>,
+  count: number,
+  maxT: number,
+  normal?: Vector2,
+): number {
+  let lower = 0;
+  let upper = maxT;
+  let edge = -1;
+  for (let i = 0; i < count; i++) {
+    const nx = normals[2 * i]!;
+    const ny = normals[2 * i + 1]!;
+    // Half-plane n·(x − v) ≤ 0 along the ray: numerator − t·denominator ≥ 0.
+    const numerator = nx * (vertices[2 * i]! - origin.x) + ny * (vertices[2 * i + 1]! - origin.y);
+    const denominator = nx * direction.x + ny * direction.y;
+    if (denominator === 0) {
+      if (numerator < 0) return NO_HIT;
+      continue;
+    }
+    const t = numerator / denominator;
+    if (denominator < 0) {
+      if (t > lower) {
+        lower = t;
+        edge = i;
+      }
+    } else if (t < upper) {
+      upper = t;
+    }
+    if (upper < lower) return NO_HIT;
+  }
+  if (normal !== undefined) {
+    if (edge >= 0) normal.set(normals[2 * edge]!, normals[2 * edge + 1]!);
+    else normal.setZero();
+  }
+  return lower;
+}
+
+/**
+ * Ray against a 2D capsule (points within `radius` of segment `[a, b]`):
+ * the earliest of the two offset side segments and the two end discs.
+ */
+export function rayCapsule2(
+  origin: Vector2Like,
+  direction: Vector2Like,
+  a: Vector2Like,
+  b: Vector2Like,
+  radius: number,
+  maxT: number,
+  normal?: Vector2,
+): number {
+  const ex = b.x - a.x;
+  const ey = b.y - a.y;
+  const length = Math.hypot(ex, ey);
+  // Origin inside: distance to the core segment within the radius.
+  const along =
+    length > 0
+      ? clamp(((origin.x - a.x) * ex + (origin.y - a.y) * ey) / (length * length), 0, 1)
+      : 0;
+  const px = origin.x - (a.x + along * ex);
+  const py = origin.y - (a.y + along * ey);
+  if (px * px + py * py <= radius * radius) {
+    normal?.setZero();
+    return 0;
+  }
+  let best = NO_HIT;
+  if (length > 0) {
+    const nx = ey / length;
+    const ny = -ex / length;
+    for (const side of [1, -1]) {
+      const ox = side * nx * radius;
+      const oy = side * ny * radius;
+      const t = raySegment2(
+        origin,
+        direction,
+        { x: a.x + ox, y: a.y + oy },
+        { x: b.x + ox, y: b.y + oy },
+        maxT,
+      );
+      if (t >= 0 && (best < 0 || t < best)) {
+        best = t;
+        normal?.set(side * nx, side * ny);
+      }
+    }
+  }
+  for (const cap of [a, b]) {
+    const t = rayCircle(origin, direction, cap, radius, best >= 0 ? best : maxT);
+    if (t >= 0 && (best < 0 || t < best)) {
+      best = t;
+      normal?.set(
+        (origin.x + t * direction.x - cap.x) / radius,
+        (origin.y + t * direction.y - cap.y) / radius,
+      );
+    }
+  }
+  return best;
 }
