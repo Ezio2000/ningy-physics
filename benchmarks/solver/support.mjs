@@ -20,6 +20,8 @@ export function benchmarkSolver(count) {
         nz: 0,
         depth: 0,
         feature: 0,
+        subshapeA: 0,
+        subshapeB: 0,
         rax: 0,
         ray: -1,
         raz: 0,

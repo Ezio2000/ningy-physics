@@ -20,6 +20,20 @@ export function measure(name, parameters, operation, warmup = 12, repetitions = 
     operation();
     samples.push(performance.now() - begin);
   }
+  return summarize(name, parameters, samples, warmup);
+}
+export async function measureAsync(name, parameters, operation, warmup = 12, repetitions = 40) {
+  for (let i = 0; i < warmup; i++) await operation();
+  const samples = [];
+  for (let i = 0; i < repetitions; i++) {
+    const start = performance.now();
+    await operation();
+    samples.push(performance.now() - start);
+  }
+  return summarize(name, parameters, samples, warmup);
+}
+function summarize(name, parameters, samples, warmup) {
+  const repetitions = samples.length;
   const sorted = [...samples].sort((a, b) => a - b);
   const quantile = (p) => sorted[Math.ceil(p * sorted.length) - 1];
   return {
