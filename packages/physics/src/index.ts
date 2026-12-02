@@ -24,3 +24,12 @@ export {
   polyhedralMass,
 } from "@ningy/physics-dynamics";
 export * from "./articulation/index.js";
+export {
+  ConvexProxy,
+  ConvexQuery,
+  castConvex,
+  type ConvexSupport,
+  type ConvexWitness,
+  type ConvexCastHit,
+} from "@ningy/physics-collision";
+export { portalIntersection } from "@ningy/physics-collision";
