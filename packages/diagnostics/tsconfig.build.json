@@ -12,6 +12,12 @@
     },
     {
       "path": "../world/tsconfig.build.json"
+    },
+    {
+      "path": "../geometry/tsconfig.build.json"
+    },
+    {
+      "path": "../math/tsconfig.build.json"
     }
   ]
 }

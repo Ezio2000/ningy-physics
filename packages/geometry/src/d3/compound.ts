@@ -100,6 +100,9 @@ export class CompoundGeometry3D {
     );
     this.bounds = Object.freeze(this.tree.bounds!);
   }
+  nodes(visit: (bounds: Aabb, leaf: boolean) => void): void {
+    this.tree.nodes(visit);
+  }
   query(bounds: Aabb, visit: (id: number, leaf: CompoundLeaf) => void | boolean): void {
     this.tree.query(bounds, (i) => visit(i, this.leaves[i]!));
   }

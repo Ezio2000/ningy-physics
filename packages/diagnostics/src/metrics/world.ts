@@ -44,6 +44,10 @@ export function sampleWorld(world: PhysicsWorld2D | PhysicsWorld3D) {
   for (const contact of world.getContacts())
     if (!contact.sensor) maxPenetration = Math.max(maxPenetration, contact.penetration);
   return {
+    colliders: world.colliderCount,
+    buffers: world.bufferStatistics,
+    timings: world.stepTimings,
+    parameterChanges: world.configuration.parameters.committedTransactions,
     bodies: world.bodyCount,
     dynamicBodies,
     activeBodies: dynamicBodies - world.sleepingBodyCount,

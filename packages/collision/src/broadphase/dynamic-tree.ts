@@ -28,7 +28,7 @@ function cost(x: number, y: number, z: number): number {
 /** Incrementally refitted, height-balanced AABB tree. Fat leaves avoid reinsertion for small movements. */
 export class DynamicAabbTree implements BroadPhase {
   readonly margin: number;
-  private readonly nodes = new Float64Columns(fields);
+  private readonly nodesData = new Float64Columns(fields);
   private readonly free: number[] = [];
   private readonly leaves = new Map<number, { node: number; epoch: number }>();
   private epoch = 0;
@@ -39,25 +39,41 @@ export class DynamicAabbTree implements BroadPhase {
   constructor(margin = 0.05) {
     this.margin = nonnegative(margin, "fat AABB margin");
   }
+  nodes(visit: (bounds: Aabb, leaf: boolean) => void): void {
+    const f = this.nodesData.fields;
+    for (let i = 0; i < this.nodesData.size; i++)
+      if (f.height[i]! >= 0)
+        visit(
+          {
+            minX: f.minX[i]!,
+            minY: f.minY[i]!,
+            minZ: f.minZ[i]!,
+            maxX: f.maxX[i]!,
+            maxY: f.maxY[i]!,
+            maxZ: f.maxZ[i]!,
+          },
+          f.row[i]! >= 0,
+        );
+  }
   get height(): number {
-    return this.root < 0 ? 0 : this.nodes.fields.height[this.root]!;
+    return this.root < 0 ? 0 : this.nodesData.fields.height[this.root]!;
   }
   get size(): number {
     return this.leaves.size;
   }
   private allocate(): number {
-    const i = this.free.pop() ?? this.nodes.append(),
-      f = this.nodes.fields;
+    const i = this.free.pop() ?? this.nodesData.append(),
+      f = this.nodesData.fields;
     f.parent[i] = f.left[i] = f.right[i] = f.row[i] = -1;
     f.height[i] = 0;
     return i;
   }
   private release(i: number): void {
-    this.nodes.fields.height[i] = -1;
+    this.nodesData.fields.height[i] = -1;
     this.free.push(i);
   }
   private join(i: number, a: number, b: number): void {
-    const f = this.nodes.fields;
+    const f = this.nodesData.fields;
     for (const [lo, hi] of axes) {
       f[lo][i] = Math.min(f[lo][a]!, f[lo][b]!);
       f[hi][i] = Math.max(f[hi][a]!, f[hi][b]!);
@@ -65,7 +81,7 @@ export class DynamicAabbTree implements BroadPhase {
     f.height[i] = 1 + Math.max(f.height[a]!, f.height[b]!);
   }
   private replace(old: number, replacement: number): void {
-    const f = this.nodes.fields,
+    const f = this.nodesData.fields,
       p = f.parent[old]!;
     f.parent[replacement] = p;
     if (p < 0) this.root = replacement;
@@ -73,7 +89,7 @@ export class DynamicAabbTree implements BroadPhase {
     else f.right[p] = replacement;
   }
   private balance(i: number): number {
-    const f = this.nodes.fields,
+    const f = this.nodesData.fields,
       l = f.left[i]!,
       r = f.right[i]!;
     if (l < 0 || f.height[i]! < 2) return i;
@@ -102,7 +118,7 @@ export class DynamicAabbTree implements BroadPhase {
     return heavy;
   }
   private refit(i: number): void {
-    const f = this.nodes.fields;
+    const f = this.nodesData.fields;
     while (i >= 0) {
       if (f.left[i]! >= 0) this.join(i, f.left[i]!, f.right[i]!);
       i = this.balance(i);
@@ -110,7 +126,7 @@ export class DynamicAabbTree implements BroadPhase {
     }
   }
   private unionCost(a: number, b: number): number {
-    const f = this.nodes.fields;
+    const f = this.nodesData.fields;
     return cost(
       Math.max(f.maxX[a]!, f.maxX[b]!) - Math.min(f.minX[a]!, f.minX[b]!),
       Math.max(f.maxY[a]!, f.maxY[b]!) - Math.min(f.minY[a]!, f.minY[b]!),
@@ -118,7 +134,7 @@ export class DynamicAabbTree implements BroadPhase {
     );
   }
   private insert(leaf: number): void {
-    let f = this.nodes.fields;
+    let f = this.nodesData.fields;
     if (this.root < 0) {
       this.root = leaf;
       f.parent[leaf] = -1;
@@ -133,7 +149,7 @@ export class DynamicAabbTree implements BroadPhase {
       near = dl < dr || (dl === dr && f.height[l]! < f.height[r]!) ? l : r;
     }
     const parent = this.allocate();
-    f = this.nodes.fields;
+    f = this.nodesData.fields;
     this.replace(near, parent);
     f.left[parent] = near;
     f.right[parent] = leaf;
@@ -142,7 +158,7 @@ export class DynamicAabbTree implements BroadPhase {
     this.refit(parent);
   }
   private detach(leaf: number): void {
-    const f = this.nodes.fields,
+    const f = this.nodesData.fields,
       p = f.parent[leaf]!;
     if (p < 0) {
       this.root = -1;
@@ -156,7 +172,7 @@ export class DynamicAabbTree implements BroadPhase {
     this.refit(grand);
   }
   private contains(node: number, b: Aabb): boolean {
-    const f = this.nodes.fields;
+    const f = this.nodesData.fields;
     return (
       b.minX >= f.minX[node]! &&
       b.maxX <= f.maxX[node]! &&
@@ -167,7 +183,7 @@ export class DynamicAabbTree implements BroadPhase {
     );
   }
   private put(node: number, b: Aabb): void {
-    const f = this.nodes.fields,
+    const f = this.nodesData.fields,
       m = this.margin;
     for (const [lo, hi] of axes) {
       f[lo][node] = b[lo] - m;
@@ -189,7 +205,7 @@ export class DynamicAabbTree implements BroadPhase {
         this.reinserts++;
       } else {
         const i = this.allocate();
-        this.nodes.fields.row[i] = row;
+        this.nodesData.fields.row[i] = row;
         this.put(i, b);
         this.insert(i);
         this.leaves.set(row, { node: i, epoch });
@@ -207,7 +223,7 @@ export class DynamicAabbTree implements BroadPhase {
   }
   private traverse(b: Aabb, visit: (row: number) => void, stack: number[]): void {
     if (this.root < 0) return;
-    const f = this.nodes.fields;
+    const f = this.nodesData.fields;
     stack.length = 0;
     stack.push(this.root);
     while (stack.length) {
@@ -244,8 +260,8 @@ export class DynamicAabbTree implements BroadPhase {
     }
   }
   debugNodes(visit: (box: Aabb, height: number, row: number) => void): void {
-    const f = this.nodes.fields;
-    for (let i = 0; i < this.nodes.size; i++)
+    const f = this.nodesData.fields;
+    for (let i = 0; i < this.nodesData.size; i++)
       if (f.height[i]! >= 0) {
         const get = (k: Key) => f[k][i]!;
         visit(

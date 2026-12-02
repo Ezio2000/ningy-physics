@@ -79,6 +79,10 @@ export class ConfigurationStore<S extends Schema> {
   private nodes = new Map<string, Node<S>>();
   private pending: Pending<S>[] = [];
   private sequence = 0;
+  private committed = 0;
+  get committedTransactions(): number {
+    return this.committed;
+  }
   private busy = false;
   private flushing = false;
   private readonly listeners = new Set<(change: ParameterChange) => void>();
@@ -250,6 +254,7 @@ export class ConfigurationStore<S extends Schema> {
           continue;
         }
         this.apply(p);
+        this.committed++;
         this.pending.splice(at, 1);
         const change = Object.freeze({
           sequence: p.sequence,
@@ -319,6 +324,7 @@ export class ConfigurationStore<S extends Schema> {
     return copyStateValue({
       version: 1,
       sequence: this.sequence,
+      committed: this.committed,
       scopes: [...this.nodes.values()].map((n) => ({
         ...n.description,
         requested: n.requested.snapshot().overrides,
@@ -355,6 +361,15 @@ export class ConfigurationStore<S extends Schema> {
       );
       n.applied.replace(candidate.validate({ scope: v.id, set: v.applied as Patch<S> }, false).set);
     }
+    candidate.committed =
+      s.committed === undefined
+        ? candidate.sequence - stateArray(s.pending).length
+        : integer(
+            typeof s.committed === "number" ? s.committed : NaN,
+            0,
+            candidate.sequence,
+            "committed transactions",
+          );
     let previous = 0;
     for (const raw of stateArray(s.pending)) {
       const t = stateRecord(raw);
@@ -422,6 +437,7 @@ export class ConfigurationStore<S extends Schema> {
     this.nodes = candidate.nodes;
     this.pending = candidate.pending;
     this.sequence = candidate.sequence;
+    this.committed = candidate.committed;
     this.changes = [];
   }
 }

@@ -22,6 +22,8 @@
   },
   "dependencies": {
     "@ningy/physics-core": "workspace:*",
-    "@ningy/physics-world": "workspace:*"
+    "@ningy/physics-world": "workspace:*",
+    "@ningy/physics-geometry": "workspace:*",
+    "@ningy/physics-math": "workspace:*"
   }
 }

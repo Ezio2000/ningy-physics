@@ -6,7 +6,7 @@ import {
 } from "@ningy/physics-dynamics";
 import { WorldEvents, type WorldEventStream } from "./events.js";
 import { SimulationPipeline, StageTimer, type StageSystem, type Stage } from "./pipeline.js";
-import { checkVector } from "@ningy/physics-math";
+import { Transform3D, checkVector } from "@ningy/physics-math";
 import {
   ComputeDispatch,
   type PositionBackend,
@@ -106,6 +106,14 @@ type TickWork =
   { kind: "motion"; dt: number } | { kind: "distance"; dt: number; iterations: number };
 interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
   readonly data: {
+    readonly statistics: {
+      rows: number;
+      capacity: number;
+      usedBytes: number;
+      reservedBytes: number;
+      allocations: number;
+      allocatedBytes: number;
+    };
     readonly fields: IslandMotion &
       SweepMotion &
       ContactPose & {
@@ -502,6 +510,70 @@ export abstract class PhysicsWorld<
     if (f.z) f.z[i] = position[2]!;
     this.contacts.forget(body.index);
     this.topologyDirty = true;
+  }
+  get colliderCount(): number {
+    return this.colliders.index.size;
+  }
+  get bufferStatistics() {
+    return {
+      bodies: this.bodies.data.statistics,
+      colliders: this.colliders.data.statistics,
+      contacts: this.contacts.data.statistics,
+      distances: this.joints.data.statistics,
+      jacobians: this.rowSolver.rows.data.statistics,
+    };
+  }
+  inspectColliders(): (import("@ningy/physics-collision").ColliderInspection & {
+    readonly body: BodyId;
+  })[] {
+    this.sync();
+    return Array.from({ length: this.colliderCount }, (_, i) => {
+      const key = this.colliders.index.keyAt(i);
+      return {
+        body: this.bodyAt(key),
+        ...this.colliders.describe(i, this.rowSolver.bodyFrame(this.bodies.row(key))),
+      };
+    });
+  }
+  inspectBroadPhase() {
+    const nodes: { bounds: import("@ningy/physics-geometry").Aabb; leaf: boolean }[] = [];
+    this.colliders.policy.active.nodes?.((b, leaf) =>
+      nodes.push({
+        bounds: {
+          minX: b.minX,
+          minY: b.minY,
+          minZ: b.minZ,
+          maxX: b.maxX,
+          maxY: b.maxY,
+          maxZ: b.maxZ,
+        },
+        leaf,
+      }),
+    );
+    return nodes;
+  }
+  inspectJoints() {
+    return this.getJointIds().map((id) => {
+      const frame = this.frames.has(id),
+        [a, b] = (frame ? this.frames : this.joints).endpoints(id),
+        pa = this.rowSolver.bodyFrame(this.bodies.row(a)),
+        pb = this.rowSolver.bodyFrame(this.bodies.row(b)),
+        local = frame ? this.frames.localFrames(id) : undefined;
+      return {
+        joint: id,
+        kind: local?.kind ?? "distance",
+        a: this.bodyAt(a),
+        b: this.bodyAt(b),
+        frameA: local ? Transform3D.compose(pa, local.frameA) : pa,
+        frameB: local ? Transform3D.compose(pb, local.frameB) : pb,
+        force: this.jointForce(id),
+      };
+    });
+  }
+  getBodyForce(body: BodyId): V {
+    const row = this.row(body),
+      f = this.bodies.data.fields;
+    return this.vector(f.fx[row]!, f.fy[row]!, f.fz?.[row] ?? 0);
   }
   getBodyType(body: BodyId): BodyType {
     const motion = this.bodies.data.fields.motion[this.row(body)];

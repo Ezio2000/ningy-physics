@@ -157,6 +157,15 @@ export class FrameConstraints {
     const s = this.states[this.require(id)]!;
     return [s.keyA, s.keyB];
   }
+  localFrames(id: JointHandle) {
+    const s = this.states[this.require(id)]!,
+      d = s.definition;
+    return {
+      kind: d.kind,
+      frameA: { position: [...d.anchorA] as Vector3, orientation: [...d.frameA] as Quaternion },
+      frameB: { position: [...d.anchorB] as Vector3, orientation: [...d.frameB] as Quaternion },
+    };
+  }
   feedback(id: JointHandle) {
     const s = this.states[this.require(id)]!;
     return {

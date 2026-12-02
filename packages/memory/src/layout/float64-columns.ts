@@ -6,6 +6,18 @@ export class Float64Columns<Field extends string> {
   private rows = 0;
   private storage: Record<Field, Float64Array>;
   private reserved: number;
+  private allocations = 0;
+  private allocatedBytes = 0;
+  get statistics() {
+    return {
+      rows: this.rows,
+      capacity: this.reserved,
+      usedBytes: this.rows * this.names.length * 8,
+      reservedBytes: this.byteLength,
+      allocations: this.allocations,
+      allocatedBytes: this.allocatedBytes,
+    };
+  }
 
   constructor(names: readonly Field[], capacity = 16) {
     if (!names.length || new Set(names).size !== names.length)
@@ -93,6 +105,8 @@ export class Float64Columns<Field extends string> {
   }
   private allocate(capacity: number): Record<Field, Float64Array> {
     const buffer = new ArrayBuffer(capacity * this.names.length * 8);
+    this.allocations++;
+    this.allocatedBytes += buffer.byteLength;
     // Create all named views with a stable property layout for the numerical kernels.
     return Object.freeze(
       Object.fromEntries(

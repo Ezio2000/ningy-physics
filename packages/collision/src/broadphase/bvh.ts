@@ -4,6 +4,9 @@ import { boundsAt } from "./proxy-bounds.js";
 import { SweepAndPrune, type BroadPhase, type BroadPhaseBounds } from "./strategies.js";
 export class BvhBroadPhase implements BroadPhase {
   private tree: StaticBvh | undefined;
+  nodes(visit: Parameters<StaticBvh["nodes"]>[0]): void {
+    this.tree?.nodes(visit);
+  }
   readonly leafCapacity: number;
   private readonly hits: number[] = [];
   private buildCost = 0;
@@ -39,6 +42,10 @@ export class BvhBroadPhase implements BroadPhase {
 }
 /** Static pairs and the static BVH are rebuilt only after a static shape or its bounds change. */
 export class StaticDynamicPartition implements BroadPhase {
+  nodes(visit: Parameters<StaticBvh["nodes"]>[0]): void {
+    this.tree.nodes(visit);
+    this.movingPhase.nodes?.(visit);
+  }
   private staticRows: number[] = [];
   private staticBounds: ReturnType<typeof boundsAt>[] = [];
   private staticPairs: number[] = [];

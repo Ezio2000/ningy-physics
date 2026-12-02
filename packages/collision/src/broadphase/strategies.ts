@@ -9,6 +9,7 @@ export interface BroadPhaseBounds {
   readonly extentZ: Float64Array;
 }
 export interface BroadPhase {
+  nodes?(visit: (bounds: import("@ningy/physics-geometry").Aabb, leaf: boolean) => void): void;
   pairs(bounds: BroadPhaseBounds, rows: number[], visit: (a: number, b: number) => void): void;
 }
 export class SweepAndPrune implements BroadPhase {

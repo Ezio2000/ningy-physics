@@ -211,6 +211,12 @@ importers:
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
       '@ningy/physics-world':
         specifier: workspace:*
         version: link:../world

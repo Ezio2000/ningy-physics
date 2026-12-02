@@ -15,6 +15,8 @@ import {
 import { CollisionPolicy } from "./policy.js";
 import { ContactReduction } from "../contact/reduction.js";
 import { compositeContacts } from "../midphase/aggregate-contact.js";
+import { boundsAt } from "../broadphase/proxy-bounds.js";
+import { Vector3, rotateVector, type Transform3D } from "@ningy/physics-math";
 import { aggregateRay } from "../midphase/aggregate-query.js";
 import { CompoundCollider, saveAggregates, loadAggregates } from "../midphase/compound-collider.js";
 import { convexContacts } from "../narrowphase/contact-patch.js";
@@ -42,6 +44,12 @@ import {
 
 import { Float64Columns } from "@ningy/physics-memory";
 
+export interface ColliderInspection extends CollisionProxyInfo {
+  readonly shape:
+    import("@ningy/physics-geometry").Shape2D | import("@ningy/physics-geometry").Shape3D;
+  readonly pose: Transform3D;
+  readonly bounds: import("@ningy/physics-geometry").Aabb | undefined;
+}
 export interface ColliderOptions extends MaterialOptions {
   readonly group?: number;
   readonly layer?: number;
@@ -133,6 +141,30 @@ export abstract class ColliderStore {
     p.z = f.z[row]!;
     if (box) p.axes.set(box.axes);
     return p;
+  }
+  describe(row: number, pose: Transform3D): ColliderInspection {
+    const f = this.data.fields,
+      info = this.proxyInfo(row);
+    if (!f.radius[row]) {
+      const p = this.planeAt(row);
+      return {
+        ...info,
+        shape: { kind: "half-space" as const, normal: p.normal },
+        pose: { position: p.position, orientation: [0, 0, 0, 1] as const },
+        bounds: undefined,
+      };
+    }
+    const geometry = this.aggregates[row] ?? this.convexAt(row),
+      center = geometry.center;
+    return {
+      ...info,
+      shape: geometry.shape,
+      pose: {
+        position: Vector3.subtract(pose.position, rotateVector(pose.orientation, center)),
+        orientation: pose.orientation,
+      },
+      bounds: boundsAt(f, row),
+    };
   }
   planeAt(row: number): PlaneSurface {
     const f = this.data.fields;
