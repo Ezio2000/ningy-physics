@@ -1,0 +1,12 @@
+# @ningy/physics-world
+
+物理世界外观（Facade）：`PhysicsWorld3D`。
+
+- 生命周期：刚体与碰撞体都是 ECS 实体；领域存储（`RigidBodyStore3`、`ColliderStore3`）注册为 ECS 组件存储，经物理 API 或 `world.ecs.despawn` 删除时都会释放碰撞体、代理、接触与配置覆盖。
+- 模拟管线：内置阶段（`STAGE`）是按名称约束排序的 ECS 系统，扩展阶段通过 `world.pipeline.add` 插入。顺序：配置更新 → 力场 → 速度积分 → 碰撞包围盒 → Broad Phase → Narrow Phase → 约束准备 → 速度求解 → 位置积分 → 位置求解 → 物理岛与休眠 → 收尾。
+- 时间步：`step(frameDelta)` 使用固定步长累加器（时间缩放、单帧上限、最大步数），每个固定步可再分为若干子步；`simulate()` 精确推进一个固定步。
+- 物理岛与休眠：每步以并查集按接触分组；岛内全部刚体静止超过 `timeToSleep` 时整岛休眠，运动刚体接触休眠刚体时将其唤醒。
+- 运行时配置：`configure`、`applyPreset`、`configureSystem`、`configureBody`、`configureGroup`、`configureCollider`，变更在下一步开始（或按 `immediate` 策略立即）生效；内置预设见 `BUILTIN_PRESETS`。
+- 事件与查询：接触开始 / 结束事件（`contactBegan` / `contactEnded`，亦可从 ECS 事件队列读取）、射线、AABB 查询、统计信息。
+
+模拟期间（扩展阶段内）不能直接创建或销毁刚体，应使用 `world.ecs.commands`。
