@@ -5,6 +5,7 @@ import {
   JOINT_MOTOR,
   JOINT_SPRING,
 } from "@ningy/physics-constraints";
+import { requireFinite } from "./validation.js";
 
 /** Range of a joint coordinate: angle (rad), translation or length (m). */
 export interface JointLimits {
@@ -47,12 +48,7 @@ export interface JointFeatureValues {
   dampingRatio: number;
 }
 
-function finite(value: unknown, path: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new ValidationError(path, `expected a finite number, got ${String(value)}`);
-  }
-  return value;
-}
+const finite = requireFinite;
 
 function nonNegative(value: unknown, path: string): number {
   const result = finite(value, path);

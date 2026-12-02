@@ -3,6 +3,7 @@ import type { Shape2 } from "@ningy/physics-collision";
 import type { BodyId, BodyTypeName } from "@ningy/physics-dynamics";
 import { Vector2, type Vector2Like } from "@ningy/physics-math";
 import type { JointFeatureDescriptor, JointSpring } from "../shared/joint-options.js";
+import { requireFinite } from "../shared/validation.js";
 
 /** Planar vectors accept `[x, y]` tuples or any `{ x, y }` object. */
 export type Vector2Input = readonly [number, number] | Vector2Like;
@@ -44,12 +45,7 @@ export interface ColliderDescriptor2 {
   readonly group?: number;
 }
 
-export function requireFinite(value: unknown, path: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new ValidationError(path, `expected a finite number, got ${String(value)}`);
-  }
-  return value;
-}
+export { requireFinite };
 
 /** Validates and converts a planar vector input. */
 export function toVector2(input: Vector2Input, path: string, out = new Vector2()): Vector2 {

@@ -1,7 +1,9 @@
 import { ValidationError } from "@ningy/physics-core";
 import type { Shape3 } from "@ningy/physics-collision";
-import type { BodyTypeName } from "@ningy/physics-dynamics";
+import type { BodyId, BodyTypeName } from "@ningy/physics-dynamics";
 import { Quaternion, type QuaternionLike, Vector3, type Vector3Like } from "@ningy/physics-math";
+import type { JointFeatureDescriptor, JointSpring } from "../shared/joint-options.js";
+import { requireFinite } from "../shared/validation.js";
 
 /** Vectors accept `[x, y, z]` tuples or any `{ x, y, z }` object. */
 export type Vector3Input = readonly [number, number, number] | Vector3Like;
@@ -45,12 +47,7 @@ export interface ColliderDescriptor3 {
   readonly group?: number;
 }
 
-function finite(value: unknown, path: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new ValidationError(path, `expected a finite number, got ${String(value)}`);
-  }
-  return value;
-}
+const finite = requireFinite;
 
 /** Validates and converts a vector input. */
 export function toVector3(input: Vector3Input, path: string, out = new Vector3()): Vector3 {
@@ -92,3 +89,76 @@ export function toQuaternion(
   if (out.length() < 1e-9) throw new ValidationError(path, "rotation must not be zero");
   return out.normalize();
 }
+
+interface JointBodies3 {
+  readonly bodyA: BodyId;
+  readonly bodyB: BodyId;
+}
+
+/** Pins the bodies together at a world anchor (ball and socket). */
+export interface SphericalJointDescriptor3 extends JointBodies3 {
+  readonly type: "spherical";
+  readonly anchor: Vector3Input;
+  readonly collideConnected?: boolean;
+}
+
+/**
+ * Hinge through `anchor` about `axis` (world values at creation); limits,
+ * motor and spring act on the rotation angle about the axis, zero at creation.
+ */
+export interface RevoluteJointDescriptor3 extends JointBodies3, JointFeatureDescriptor {
+  readonly type: "revolute";
+  readonly anchor: Vector3Input;
+  readonly axis: Vector3Input;
+}
+
+/**
+ * Slider through `anchor` along `axis` (fixed in body A) without relative
+ * rotation; limits, motor and spring act on the translation, zero at creation.
+ */
+export interface PrismaticJointDescriptor3 extends JointBodies3, JointFeatureDescriptor {
+  readonly type: "prismatic";
+  readonly anchor: Vector3Input;
+  readonly axis: Vector3Input;
+}
+
+/** Glues the bodies at `anchor` in their current relative pose, rigidly or through springs. */
+export interface FixedJointDescriptor3 extends JointBodies3 {
+  readonly type: "fixed";
+  readonly anchor: Vector3Input;
+  readonly linearSpring?: JointSpring;
+  readonly angularSpring?: JointSpring;
+  readonly collideConnected?: boolean;
+}
+
+/**
+ * Keeps two anchors (world points at creation) at `length`. Without spring
+ * or limits the length is rigid; `limits` alone make a rope; a spring makes
+ * it elastic around `length`.
+ */
+export interface DistanceJointDescriptor3 extends JointBodies3, JointFeatureDescriptor {
+  readonly type: "distance";
+  readonly anchorA: Vector3Input;
+  readonly anchorB: Vector3Input;
+  /** Rest length; defaults to the current anchor distance. */
+  readonly length?: number;
+}
+
+/** Drags a body point (the target at creation) towards a moving world target. */
+export interface MouseJointDescriptor3 {
+  readonly type: "mouse";
+  readonly body: BodyId;
+  readonly target: Vector3Input;
+  readonly maxForce: number;
+  /** Defaults to 5 Hz, damping ratio 0.7. */
+  readonly spring?: JointSpring;
+}
+
+/** Parameters of `PhysicsWorld3D.createJoint`, discriminated by `type`. */
+export type JointDescriptor3 =
+  | SphericalJointDescriptor3
+  | RevoluteJointDescriptor3
+  | PrismaticJointDescriptor3
+  | FixedJointDescriptor3
+  | DistanceJointDescriptor3
+  | MouseJointDescriptor3;

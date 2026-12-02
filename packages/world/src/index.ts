@@ -30,6 +30,13 @@ export {
   type QuaternionInput,
   type BodyDescriptor3,
   type ColliderDescriptor3,
+  type JointDescriptor3,
+  type SphericalJointDescriptor3,
+  type RevoluteJointDescriptor3,
+  type PrismaticJointDescriptor3,
+  type FixedJointDescriptor3,
+  type DistanceJointDescriptor3,
+  type MouseJointDescriptor3,
   toVector3,
   toQuaternion,
 } from "./d3/descriptors3.js";
