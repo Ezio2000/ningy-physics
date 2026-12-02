@@ -13,3 +13,4 @@ export {
   type Shape2D,
 } from "@ningy/physics-geometry";
 export { Vector2 } from "@ningy/physics-math";
+export { MassProperties2D } from "@ningy/physics-dynamics";

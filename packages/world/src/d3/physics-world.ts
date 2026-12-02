@@ -2,7 +2,12 @@ import { rigidContext, type WorldRestoration } from "../shared/snapshot.js";
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
 import type { Vector3, Symmetric3 } from "@ningy/physics-math";
 import type { Shape3D } from "@ningy/physics-geometry";
-import { Bodies3D, type BodyOptions3D, type BodyState3D } from "@ningy/physics-dynamics";
+import {
+  MassProperties3D,
+  Bodies3D,
+  type BodyOptions3D,
+  type BodyState3D,
+} from "@ningy/physics-dynamics";
 import { Colliders3D, type ColliderOptions } from "@ningy/physics-collision";
 import {
   solveContacts3D,
@@ -73,23 +78,14 @@ export class PhysicsWorld3D extends PhysicsWorld<
     if (o.shape?.kind === "half-space" && o.type !== "static")
       throw new RangeError("A half-space requires a static body");
     if (o.collider && !o.shape) throw new RangeError("Collider options require a shape");
-    const h = o.shape?.kind === "box" ? o.shape.halfExtents : undefined;
-    this.bodies.add(
-      key,
-      o,
-      h
-        ? ([
-            (h[1] ** 2 + h[2] ** 2) / 3,
-            (h[0] ** 2 + h[2] ** 2) / 3,
-            (h[0] ** 2 + h[1] ** 2) / 3,
-            0,
-            0,
-            0,
-          ] as const)
-        : o.shape?.kind === "sphere"
-          ? 0.4 * o.shape.radius ** 2
-          : 1,
-    );
+    const shape = o.shape;
+    const unitInertia =
+      shape?.kind === "box"
+        ? MassProperties3D.box(shape.halfExtents, 1).inertia
+        : shape?.kind === "sphere"
+          ? MassProperties3D.sphere(shape.radius, 1).inertia[0]
+          : 1;
+    this.bodies.add(key, o, unitInertia);
     if (o.shape) this.colliders.add(key, o.shape, o.orientation, o.collider);
   }
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void {
