@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { parseArgs } from "node:util";
 import { launchChromium } from "./chromium.mjs";
+import { compareRuntime } from "./compare-runtime.mjs";
 import { runtimeScenes } from "../../tests/fixtures/runtime-scenes.mjs";
 
 const { values } = parseArgs({ options: { url: { type: "string" } } });
@@ -24,7 +25,11 @@ try {
   await page.goto(target.href, { waitUntil: "domcontentloaded" });
   const message = (await receipt).text(),
     scenes = JSON.parse(message.slice(message.indexOf(tag) + tag.length));
-  assert.deepEqual(scenes, runtimeScenes());
+  const comparisons = compareRuntime(
+    "WeChat preview " + browser.version(),
+    scenes,
+    runtimeScenes(),
+  );
   const samples = [];
   // The example draws a teal disk and a two-pixel ground line. Follow the disk's
   // top edge so contact with that line cannot bias the measured resting center.
@@ -57,7 +62,7 @@ try {
     JSON.stringify(
       {
         browser: browser.version(),
-        scenes: Object.fromEntries(Object.entries(scenes).map(([k, v]) => [k, v.hash])),
+        scenes: comparisons,
         first,
         last,
         expectedRestingTop: expected,
