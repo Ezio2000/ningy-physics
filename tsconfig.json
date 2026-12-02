@@ -18,6 +18,9 @@
     },
     {
       "path": "./packages/config/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/dynamics/tsconfig.build.json"
     }
   ]
 }

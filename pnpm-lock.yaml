@@ -20,6 +20,9 @@ importers:
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:packages/core
+      '@ningy/physics-dynamics':
+        specifier: workspace:*
+        version: link:packages/dynamics
       '@ningy/physics-ecs':
         specifier: workspace:*
         version: link:packages/ecs
@@ -61,6 +64,24 @@ importers:
         version: link:../core
 
   packages/core: {}
+
+  packages/dynamics:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
 
   packages/ecs:
     dependencies:
