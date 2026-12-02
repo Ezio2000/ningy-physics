@@ -15,9 +15,11 @@ export {
   SphereShape,
   CapsuleShape,
   BoxShape,
+  ConvexHullShape,
   SHAPE_SPHERE,
   SHAPE_CAPSULE,
   SHAPE_BOX,
+  SHAPE_CONVEX_HULL,
   BUILTIN_SHAPE_TYPES,
 } from "./d3/shape/shapes3.js";
 export {
@@ -62,6 +64,13 @@ export {
   collideCapsuleBox,
 } from "./d3/narrowphase/primitive/capsule-contacts.js";
 export { collideBoxBox } from "./d3/narrowphase/primitive/box-box.js";
+export {
+  collideHullHull,
+  collideSphereHull,
+  collideCapsuleHull,
+  collideConvexGjk,
+} from "./d3/narrowphase/primitive/hull-contacts.js";
+export { MAX_HULL_VERTICES } from "./d3/narrowphase/primitive/hull-limits.js";
 export {
   CONTACT_TOUCHING,
   CONTACT_SENSOR,

@@ -1,4 +1,9 @@
-import { SHAPE_BOX, SHAPE_CAPSULE, SHAPE_SPHERE } from "../../shape/shapes3.js";
+import { SHAPE_BOX, SHAPE_CAPSULE, SHAPE_CONVEX_HULL, SHAPE_SPHERE } from "../../shape/shapes3.js";
+import {
+  collideCapsuleHull,
+  collideHullHull,
+  collideSphereHull,
+} from "../primitive/hull-contacts.js";
 import { collideBoxBox } from "../primitive/box-box.js";
 import { collideCapsuleBox, collideCapsuleCapsule } from "../primitive/capsule-contacts.js";
 import {
@@ -19,5 +24,9 @@ export function createDefaultDispatcher3(): ContactDispatcher3 {
     .register(SHAPE_SPHERE, SHAPE_BOX, collideSphereBox)
     .register(SHAPE_CAPSULE, SHAPE_CAPSULE, collideCapsuleCapsule)
     .register(SHAPE_CAPSULE, SHAPE_BOX, collideCapsuleBox)
-    .register(SHAPE_BOX, SHAPE_BOX, collideBoxBox);
+    .register(SHAPE_BOX, SHAPE_BOX, collideBoxBox)
+    .register(SHAPE_SPHERE, SHAPE_CONVEX_HULL, collideSphereHull)
+    .register(SHAPE_CAPSULE, SHAPE_CONVEX_HULL, collideCapsuleHull)
+    .register(SHAPE_BOX, SHAPE_CONVEX_HULL, collideHullHull)
+    .register(SHAPE_CONVEX_HULL, SHAPE_CONVEX_HULL, collideHullHull);
 }
