@@ -1,3 +1,4 @@
+import { advancedSolverParameters } from "@ningy/physics-solver";
 import { stateRecord, copyStateValue, type StateValue } from "@ningy/physics-core";
 import { PhysicsWorld2D, PhysicsWorld3D, type RigidWorldSnapshot } from "@ningy/physics-world";
 import type { Configuration, Schema } from "@ningy/physics-config";
@@ -43,7 +44,7 @@ export function saveWorld(world: RigidWorld, format: "binary" | "json" = "binary
 }
 export function openWorld(archive: Archive, options: RestoreOptions = {}): RigidWorld {
   let data = typeof archive === "string" ? decodeJson(archive) : decodeBinary(archive);
-  if (options.migrations) data = options.migrations.upgrade(data, 4);
+  if (options.migrations) data = options.migrations.upgrade(data, 5);
   else if (stateRecord(data).version === 1) {
     const s = stateRecord(data);
     if (s.format !== "ningy-physics" || !Array.isArray(s.extensions))
@@ -92,6 +93,31 @@ export function openWorld(archive: Archive, options: RestoreOptions = {}): Rigid
         ...contacts,
         columns: { ...columns, fields: [...columns.fields, "subshapeA", "subshapeB"], bytes },
       },
+    });
+  }
+  if (!options.migrations && stateRecord(data).version === 4) {
+    const s = stateRecord(data);
+    if (s.format !== "ningy-physics") throw new TypeError("Invalid v4 world archive");
+    data = copyStateValue({
+      ...s,
+      version: 5,
+      solverMetrics: s.solverMetrics ?? {
+        slices: 0,
+        manifoldBuilds: 0,
+        anchorUpdates: 0,
+        velocityIterations: 0,
+        residual: 0,
+        measured: false,
+      },
+      previousSettings:
+        s.previousSettings === null
+          ? null
+          : {
+              ...Object.fromEntries(
+                Object.entries(advancedSolverParameters).map(([key, p]) => [key, p.defaultValue]),
+              ),
+              ...stateRecord(s.previousSettings),
+            },
     });
   }
   const header = stateRecord(data);

@@ -60,7 +60,8 @@ export function solveContacts2D(
   batch: ContactBatch,
   s: SolverSettings,
   dtRatio = 1,
-): void {
+  dt = 1 / 60,
+) {
   const f = bodies.data.fields,
     c = batch.data.fields;
   for (let i = 0; i < batch.size; i++) {
@@ -75,7 +76,7 @@ export function solveContacts2D(
     c.normalMass[i] =
       f.invMass[a]! + f.invMass[b]! > 0 && !c.sensor[i] ? effective(f, c, i, a, b, nx, ny) : 0;
     if (c.normalMass[i]) c.tangentMass[i] = effective(f, c, i, a, b, -ny, nx);
-    prepareImpulses(c, i, speed(f, c, i, a, b, nx, ny), s, dtRatio);
+    prepareImpulses(c, i, speed(f, c, i, a, b, nx, ny), s, dtRatio, dt);
   }
   const normalSpeed = (i: number) => speed(f, c, i, c.a[i]!, c.b[i]!, c.nx[i]!, c.ny[i]!);
   const applyNormal = (i: number, j: number) =>
@@ -133,7 +134,7 @@ export function solveContacts2D(
       c.ty[i] = nx * tangent;
       apply(f, c, i, a, b, -ny * (tangent - oldT), nx * (tangent - oldT));
     }
-  for (let pass = 0; pass < s.positionIterations; pass++) {
+  for (let pass = 0; s.splitImpulse && pass < s.positionIterations; pass++) {
     let changed = false;
     for (let i = 0; i < batch.size; i++) {
       if (!c.normalMass[i]) continue;
@@ -159,4 +160,13 @@ export function solveContacts2D(
     }
     if (!changed) break;
   }
+  let residual = 0,
+    active = false;
+  for (let i = 0; i < batch.size; i++)
+    if (c.normalMass[i]) {
+      active = true;
+      const gap = c.targetVelocity[i]! - speed(f, c, i, c.a[i]!, c.b[i]!, c.nx[i]!, c.ny[i]!);
+      residual = Math.max(residual, c.normalImpulse[i]! > 0 ? Math.abs(gap) : Math.max(0, gap));
+    }
+  return { residual, iterations: active ? s.velocityIterations : 0 };
 }

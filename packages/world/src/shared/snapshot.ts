@@ -41,9 +41,29 @@ export interface WorldRestoration<W> {
   readonly snapshot: unknown;
   readonly extensions?: (world: W, entries: readonly SavedExtension[]) => void;
 }
+export interface SolverMetrics {
+  readonly slices: number;
+  readonly manifoldBuilds: number;
+  readonly anchorUpdates: number;
+  readonly velocityIterations: number;
+  readonly residual: number;
+  readonly measured: boolean;
+}
+function solverMetrics(input: unknown): SolverMetrics {
+  const s = stateRecord(input);
+  if (typeof s.measured !== "boolean") throw new TypeError("Invalid archived solver metrics");
+  return {
+    slices: readClock(s, "slices", true),
+    manifoldBuilds: readClock(s, "manifoldBuilds", true),
+    anchorUpdates: readClock(s, "anchorUpdates", true),
+    velocityIterations: readClock(s, "velocityIterations", true),
+    residual: readClock(s, "residual"),
+    measured: s.measured,
+  };
+}
 export interface RigidWorldSnapshot {
   readonly format: "ningy-physics";
-  readonly version: 4;
+  readonly version: 5;
   readonly dimension: 2 | 3;
   readonly ecs: WorldSnapshot;
   readonly configuration: StateValue;
@@ -53,6 +73,7 @@ export interface RigidWorldSnapshot {
   readonly remainder: number;
   readonly previousDt: number;
   readonly impacts: number;
+  readonly solverMetrics: SolverMetrics;
   readonly clamped: number;
   readonly contacts: StateValue;
   readonly joints: StateValue;
@@ -74,7 +95,7 @@ export function rigidContext<B extends ComponentStorage, C extends ColliderStore
   input: unknown,
 ) {
   const raw = input === undefined ? undefined : stateRecord(input);
-  if (raw && (raw.format !== "ningy-physics" || raw.version !== 4 || raw.dimension !== dimension))
+  if (raw && (raw.format !== "ningy-physics" || raw.version !== 5 || raw.dimension !== dimension))
     throw new TypeError("Incompatible rigid-world snapshot");
   const saved = raw ? stateRecord(raw.algorithms) : undefined;
   const archivedKind =
@@ -127,6 +148,7 @@ export function decodeRuntime(s: Record<string, unknown>) {
     remainder: readClock(s, "remainder"),
     previousDt: readClock(s, "previousDt"),
     impacts: readClock(s, "impacts", true),
+    solverMetrics: solverMetrics(s.solverMetrics),
     clamped: readClock(s, "clamped"),
     contacts: copyStateValue(s.contacts),
     joints: copyStateValue(s.joints),

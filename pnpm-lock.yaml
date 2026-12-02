@@ -363,6 +363,9 @@ importers:
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:../core
+      '@ningy/physics-solver':
+        specifier: workspace:*
+        version: link:../solver
       '@ningy/physics-world':
         specifier: workspace:*
         version: link:../world

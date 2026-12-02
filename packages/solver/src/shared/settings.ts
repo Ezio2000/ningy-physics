@@ -1,5 +1,61 @@
-import { numberParameter, booleanParameter, type Values } from "@ningy/physics-config";
+import {
+  enumParameter,
+  numberParameter,
+  booleanParameter,
+  type Values,
+} from "@ningy/physics-config";
+export const advancedSolverParameters = {
+  solverStrategy: enumParameter(["pgs", "jacobi", "tgs"] as const, "pgs", {
+    description: "Rigid constraint solver",
+  }),
+  temporalSubsteps: numberParameter(
+    4,
+    2,
+    64,
+    { description: "TGS time slices per integration substep" },
+    "integer",
+  ),
+  temporalIterations: numberParameter(
+    1,
+    1,
+    32,
+    { description: "TGS velocity sweeps per slice" },
+    "integer",
+  ),
+  relaxation: numberParameter(1, 0.01, 1, { description: "Projected row relaxation factor" }),
+  convergenceThreshold: numberParameter(0, 0, 1e3, {
+    description: "Stop at projected velocity residual (zero runs fixed iterations)",
+    unit: "m/s",
+  }),
+  splitImpulse: booleanParameter(true, {
+    description: "Correct displacement independently of physical velocity",
+  }),
+  baumgarteFactor: numberParameter(0.2, 0, 1, {
+    description: "Fractional velocity bias for constraint drift",
+  }),
+  maximumBiasVelocity: numberParameter(10, 0, 1e8, {
+    description: "Maximum stabilization velocity",
+    unit: "m/s",
+  }),
+  contactCompliance: numberParameter(0, 0, 1e6, {
+    description: "Contact normal compliance",
+    unit: "m/N",
+  }),
+  shockPropagation: booleanParameter(false, {
+    description: "Scale support mass in position stabilization",
+  }),
+  shockFactor: numberParameter(0.25, 0.001, 1, {
+    description: "Effective inverse mass of a supporting body during shock stabilization",
+  }),
+  frictionModel: enumParameter(["cone", "pyramid", "none"] as const, "cone", {
+    description: "Coulomb tangent projection",
+  }),
+  restitutionModel: enumParameter(["newton", "none"] as const, "newton", {
+    description: "Normal impact restitution model",
+  }),
+};
 export const solverParameters = {
+  ...advancedSolverParameters,
   velocityIterations: numberParameter(
     8,
     1,

@@ -7,6 +7,8 @@ export interface Jacobian {
   readonly angularB: Vector3;
 }
 export interface RowDefinition extends Jacobian {
+  readonly scaleA?: number;
+  readonly scaleB?: number;
   readonly a: number;
   readonly b: number;
   readonly error: number;
@@ -33,6 +35,8 @@ const columns = [
   "delta",
   "mass",
   "positional",
+  "scaleA",
+  "scaleB",
   "lax",
   "lay",
   "laz",
@@ -102,6 +106,8 @@ export class ConstraintRows {
     s.softness[i] = row.softness;
     s.impulse[i] = row.impulse;
     s.positional[i] = Number(row.positional);
+    s.scaleA[i] = row.scaleA ?? 1;
+    s.scaleB[i] = row.scaleB ?? 1;
     [s.lax[i], s.lay[i], s.laz[i]] = row.linearA;
     [s.aax[i], s.aay[i], s.aaz[i]] = row.angularA;
     [s.lbx[i], s.lby[i], s.lbz[i]] = row.linearB;

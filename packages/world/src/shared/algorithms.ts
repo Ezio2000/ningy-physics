@@ -6,7 +6,8 @@ export type WorldContactSolver<Bodies> = (
   contacts: ContactBatch,
   settings: SolverSettings,
   dtRatio: number,
-) => void;
+  dt: number,
+) => void | import("@ningy/physics-solver").ConstraintConvergence;
 
 /** Per-world executable strategies. Both ordinary contacts and CCD impacts use the selected solver. */
 export interface WorldAlgorithms<Bodies> {

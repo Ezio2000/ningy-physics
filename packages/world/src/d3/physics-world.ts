@@ -1,4 +1,4 @@
-import { RigidRowSolver } from "@ningy/physics-solver";
+import { ContactRowSolver, usesRowContactSolver, RigidRowSolver } from "@ningy/physics-solver";
 import { WorldQueries } from "../shared/scene-queries.js";
 import { ConvexProxy } from "@ningy/physics-collision";
 import type { Transform3D } from "@ningy/physics-math";
@@ -40,6 +40,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
   protected readonly colliders: Colliders3D;
   readonly queries: WorldQueries<Vector3, ConvexShape3D, Transform3D>;
   protected readonly rowSolver: RigidRowSolver;
+  private readonly rowContacts = new ContactRowSolver();
   private readonly contactSolver: WorldContactSolver<Bodies3D>;
   constructor(
     options: WorldOptions<Vector3> = {},
@@ -124,8 +125,10 @@ export class PhysicsWorld3D extends PhysicsWorld<
     this.bodies.add(key, o, mass?.inertia ?? 1);
     if (shape) this.colliders.add(key, shape, o.orientation, o.collider, mass?.center);
   }
-  protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void {
-    this.contactSolver(this.bodies, batch, settings, dtRatio);
+  protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number, dt: number) {
+    if (this.contactSolver === solveContacts3D && usesRowContactSolver(settings))
+      return this.rowContacts.solve(this.bodies, batch, this.rowSolver, settings, dtRatio, dt);
+    return this.contactSolver(this.bodies, batch, settings, dtRatio, dt);
   }
   protected vector(x: number, y: number, z: number): Vector3 {
     return [x, y, z];

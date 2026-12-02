@@ -50,6 +50,7 @@ export function sampleWorld(world: PhysicsWorld2D | PhysicsWorld3D) {
     sleepingBodies: world.sleepingBodyCount,
     islands: world.islandCount,
     contacts: world.contactCount,
+    solver: world.solverStatistics,
     candidates: world.candidateCount,
     joints: world.jointCount,
     kineticEnergy,

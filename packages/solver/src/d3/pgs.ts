@@ -152,7 +152,8 @@ export function solveContacts3D(
   batch: ContactBatch,
   s: SolverSettings,
   ratio = 1,
-): void {
+  dt = 1 / 60,
+) {
   const f = bodies.data.fields,
     c = batch.data.fields;
   for (let i = 0; i < batch.size; i++) {
@@ -195,7 +196,7 @@ export function solveContacts3D(
       c.tangentCross[i] = -uv / det;
       c.bitangentMass[i] = uu / det;
     } else c.normalMass[i] = 0;
-    prepareImpulses(c, i, speed(f, c, i, a, b, nx, ny, nz), s, ratio);
+    prepareImpulses(c, i, speed(f, c, i, a, b, nx, ny, nz), s, ratio, dt);
   }
   const normalSpeed = (i: number) => speed(f, c, i, c.a[i]!, c.b[i]!, c.nx[i]!, c.ny[i]!, c.nz[i]!);
   const applyNormal = (i: number, j: number) =>
@@ -296,7 +297,7 @@ export function solveContacts3D(
       c.ty[i] = ty;
       c.tz[i] = tz;
     }
-  for (let pass = 0; pass < s.positionIterations; pass++) {
+  for (let pass = 0; s.splitImpulse && pass < s.positionIterations; pass++) {
     let changed = false;
     for (let i = 0; i < batch.size; i++) {
       if (!c.normalMass[i]) continue;
@@ -317,4 +318,14 @@ export function solveContacts3D(
     }
     if (!changed) break;
   }
+  let residual = 0,
+    active = false;
+  for (let i = 0; i < batch.size; i++)
+    if (c.normalMass[i]) {
+      active = true;
+      const gap =
+        c.targetVelocity[i]! - speed(f, c, i, c.a[i]!, c.b[i]!, c.nx[i]!, c.ny[i]!, c.nz[i]!);
+      residual = Math.max(residual, c.normalImpulse[i]! > 0 ? Math.abs(gap) : Math.max(0, gap));
+    }
+  return { residual, iterations: active ? s.velocityIterations : 0 };
 }

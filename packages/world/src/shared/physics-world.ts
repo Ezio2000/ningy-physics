@@ -237,7 +237,31 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.configuration = new WorldConfiguration(gravity, options);
   }
   protected abstract insert(key: number, options: Definition): void;
-  protected abstract solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number): void;
+  protected abstract solve(
+    batch: ContactBatch,
+    settings: SolverSettings,
+    dtRatio: number,
+    dt: number,
+  ): void | import("@ningy/physics-solver").ConstraintConvergence;
+  private measurements = {
+    slices: 0,
+    manifoldBuilds: 0,
+    anchorUpdates: 0,
+    velocityIterations: 0,
+    residual: 0,
+    measured: true,
+  };
+  get solverStatistics() {
+    return { ...this.measurements };
+  }
+  private recordSolve(report: void | import("@ningy/physics-solver").ConstraintConvergence): void {
+    if (!report) {
+      this.measurements.measured = false;
+      return;
+    }
+    this.measurements.velocityIterations += report.iterations;
+    this.measurements.residual = Math.max(this.measurements.residual, report.residual);
+  }
   protected abstract vector(x: number, y: number, z: number): V;
 
   get time(): number {
@@ -607,7 +631,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.sync();
     return {
       format: "ningy-physics",
-      version: 4,
+      version: 5,
       dimension: this.dimension,
       ecs: this.entities.snapshot(),
       configuration: copyStateValue(this.configuration.snapshot()),
@@ -617,6 +641,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       remainder: this.accumulator,
       previousDt: this.previousDt,
       impacts: this.impactCount,
+      solverMetrics: this.solverStatistics,
       clamped: this.clampedTime,
       contacts: this.contacts.captureState(),
       joints: copyStateValue({
@@ -650,6 +675,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.accumulator = s.remainder;
     this.previousDt = s.previousDt;
     this.impactCount = s.impacts;
+    this.measurements = { ...s.solverMetrics };
     this.clampedTime = s.clamped;
     const check = (key: number) => {
       this.entities.entityAt(key);
@@ -734,7 +760,25 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     }
   }
   private *tick(settings: WorldSettings<V>): Generator<TickWork, void> {
-    const dt = settings.timeStep / settings.substeps;
+    const temporal = settings.solverStrategy === "tgs" ? settings.temporalSubsteps : 1,
+      slices = settings.substeps * temporal,
+      dt = settings.timeStep / slices;
+    const solverSettings =
+      temporal === 1
+        ? settings
+        : {
+            ...settings,
+            velocityIterations: settings.temporalIterations,
+            positionIterations: Math.min(1, settings.positionIterations),
+          };
+    this.measurements = {
+      slices,
+      manifoldBuilds: 0,
+      anchorUpdates: 0,
+      velocityIterations: 0,
+      residual: 0,
+      measured: true,
+    };
     try {
       this.tickSettings = settings;
       this.phase = "commands";
@@ -758,27 +802,40 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       }
       this.previousSettings = settings;
       this.dispatch("before-step", settings.timeStep);
-      for (let i = 0; i < settings.substeps; i++) {
+      for (let i = 0; i < slices; i++) {
         this.dispatch("before-substep", dt);
         this.bodies.integrateVelocities(dt, settings.gravity);
-        if (settings.ccdMode === "sweep") yield* this.sweptMotion(dt, settings);
+        if (settings.ccdMode === "sweep") yield* this.sweptMotion(dt, solverSettings);
         else yield { kind: "motion", dt };
         this.sync();
-        this.contacts.begin();
-        this.colliders.detect(this.collect);
-        this.contacts.end();
+        if (i % temporal === 0 || (i + 1) % temporal === 0) {
+          this.contacts.begin();
+          this.colliders.detect(this.collect);
+          this.contacts.end();
+          this.measurements.manifoldBuilds++;
+        } else {
+          this.contacts.refresh(
+            this.bodies.data.fields,
+            Math.max(2 * settings.penetrationSlop, 1e-7),
+          );
+          this.measurements.anchorUpdates++;
+        }
         this.rebuildIslands();
         this.islands.synchronizeWake(this.bodies.index, this.bodies.data.fields);
         const jointCount = this.jointCount;
         if (this.joints.size) yield { kind: "distance", dt, iterations: settings.jointIterations };
         if (this.frames.size)
-          this.rowSolver.solveJoints(
-            this.frames,
-            dt,
-            settings,
-            this.previousDt ? dt / this.previousDt : 1,
+          this.recordSolve(
+            this.rowSolver.solveJoints(
+              this.frames,
+              dt,
+              solverSettings,
+              this.previousDt ? dt / this.previousDt : 1,
+            ),
           );
-        this.solve(this.contacts, settings, this.previousDt ? dt / this.previousDt : 1);
+        this.recordSolve(
+          this.solve(this.contacts, solverSettings, this.previousDt ? dt / this.previousDt : 1, dt),
+        );
         this.previousDt = dt;
         if (this.jointCount !== jointCount) this.rebuildIslands();
         this.dispatch("after-substep", dt);
@@ -865,7 +922,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       for (const point of hit.contacts)
         sweep.impact.touch(point, this.bodies.index, this.bodies.data.fields);
       sweep.impact.end();
-      this.solve(sweep.impact, settings, 0);
+      this.recordSolve(this.solve(sweep.impact, settings, 0, dt));
       events++;
       this.impactCount++;
     }

@@ -9,7 +9,12 @@ import {
 } from "@ningy/physics-core";
 import { Float64Columns } from "@ningy/physics-memory";
 import type { ContactGeometry } from "@ningy/physics-collision";
-import { saveLocalAnchors, witnessSeparation, type ContactPose } from "./anchors.js";
+import {
+  refreshContactArms,
+  saveLocalAnchors,
+  witnessSeparation,
+  type ContactPose,
+} from "./anchors.js";
 const columns = [
   "keyA",
   "keyB",
@@ -133,6 +138,18 @@ export class ContactBatch {
       if (!rows.length) throw new RangeError("Empty saved contact group");
     }
     if (seen.size !== this.size) throw new RangeError("Incomplete saved contact cache");
+  }
+  /** During temporal substeps rotate the original anchors and discard contacts that have separated. */
+  refresh(p: ContactPose, breakingDistance: number): void {
+    const c = this.data.fields;
+    for (let i = this.size - 1; i >= 0; i--) {
+      const a = c.a[i]!,
+        b = c.b[i]!;
+      refreshContactArms(c, i, p, a, b);
+      const gap = witnessSeparation(c, i, p, a, b) - c.targetSeparation[i]!;
+      if (gap > breakingDistance) this.remove(i);
+      else c.depth[i] = Math.max(0, -gap);
+    }
   }
   begin(): void {
     this.frame++;

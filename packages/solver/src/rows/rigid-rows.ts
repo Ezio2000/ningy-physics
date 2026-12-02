@@ -2,7 +2,15 @@ import { ConstraintRows, type FrameConstraints, type RowFields } from "@ningy/ph
 import { Bodies2D, Bodies3D } from "@ningy/physics-dynamics";
 import type { Transform3D } from "@ningy/physics-math";
 import type { SolverSettings } from "../shared/settings.js";
+export interface FrictionCone {
+  readonly normal: number;
+  readonly u: number;
+  readonly v?: number;
+  readonly coefficient: number;
+  readonly pyramid: boolean;
+}
 export interface RowSolverOptions {
+  readonly cones?: readonly FrictionCone[];
   readonly method?: "pgs" | "jacobi";
   readonly iterations: number;
   readonly relaxation?: number;
@@ -43,8 +51,8 @@ export class RigidRowSolver {
     for (let i = 0; i < rows.size; i++) {
       const a = c.a[i]!,
         b = c.b[i]!,
-        wa = f.invMass[a]!,
-        wb = f.invMass[b]!;
+        wa = f.invMass[a]! * c.scaleA[i]!,
+        wb = f.invMass[b]! * c.scaleB[i]!;
       if ((!wa || f.sleeping[a]) && (!wb || f.sleeping[b])) {
         c.mass[i] = 0;
         continue;
@@ -73,6 +81,12 @@ export class RigidRowSolver {
         c.wby[i] = g.inverseXY[b]! * bx + g.inverseYY[b]! * by + g.inverseYZ[b]! * bz;
         c.wbz[i] = g.inverseXZ[b]! * bx + g.inverseYZ[b]! * by + g.inverseZZ[b]! * bz;
       }
+      c.wax[i] = c.wax[i]! * c.scaleA[i]!;
+      c.way[i] = c.way[i]! * c.scaleA[i]!;
+      c.waz[i] = c.waz[i]! * c.scaleA[i]!;
+      c.wbx[i] = c.wbx[i]! * c.scaleB[i]!;
+      c.wby[i] = c.wby[i]! * c.scaleB[i]!;
+      c.wbz[i] = c.wbz[i]! * c.scaleB[i]!;
       const k =
         c.max[i]! * c.lax[i]! +
         c.may[i]! * c.lay[i]! +
@@ -144,6 +158,25 @@ export class RigidRowSolver {
       }
     }
   }
+  private projectCones(f: RowFields, cones: readonly FrictionCone[], apply: boolean): void {
+    for (const g of cones) {
+      const max = Math.max(0, f.impulse[g.normal]!) * g.coefficient,
+        u = f.impulse[g.u]!,
+        v = g.v === undefined ? 0 : f.impulse[g.v]!;
+      const length = Math.hypot(u, v),
+        scale = length > max ? max / length : 1,
+        nu = g.pyramid ? Math.max(-max, Math.min(max, u)) : u * scale,
+        nv = g.pyramid ? Math.max(-max, Math.min(max, v)) : v * scale;
+      f.impulse[g.u] = nu;
+      f.delta[g.u] = f.delta[g.u]! + nu - u;
+      if (apply) this.apply(f, g.u, nu - u, false);
+      if (g.v !== undefined) {
+        f.impulse[g.v] = nv;
+        f.delta[g.v] = f.delta[g.v]! + nv - v;
+        if (apply) this.apply(f, g.v, nv - v, false);
+      }
+    }
+  }
   solveVelocity(rows: ConstraintRows, o: RowSolverOptions): ConstraintConvergence {
     if (
       !Number.isSafeInteger(o.iterations) ||
@@ -161,6 +194,7 @@ export class RigidRowSolver {
     for (let i = 0; i < rows.size; i++)
       if (rows.data.fields.a[i]! >= this.bodies.size || rows.data.fields.b[i]! >= this.bodies.size)
         throw new RangeError("Foreign constraint row endpoint");
+    if (!rows.size) return { iterations: 0, residual: 0 };
     this.prepare(rows);
     const f = rows.data.fields,
       body = this.bodies.data.fields,
@@ -183,6 +217,7 @@ export class RigidRowSolver {
         f.impulse[i] = j;
         this.apply(f, i, j, false);
       }
+    if (o.cones) this.projectCones(f, o.cones, true);
     let residual = 0,
       iterations = 0;
     for (let pass = 0; pass < o.iterations; pass++) {
@@ -202,6 +237,17 @@ export class RigidRowSolver {
         f.delta[i] = dl;
         if (!jacobi) this.apply(f, i, dl, false);
       }
+      if (o.cones) {
+        this.projectCones(f, o.cones, !jacobi);
+        residual = 0;
+        for (let i = 0; i < rows.size; i++)
+          if (f.mass[i])
+            residual = Math.max(
+              residual,
+              (Math.abs(f.delta[i]!) / (f.mass[i]! * (o.relaxation ?? 1))) *
+                (jacobi ? Math.max(1, this.degree[f.a[i]!]!, this.degree[f.b[i]!]!) : 1),
+            );
+      }
       if (jacobi)
         for (let i = 0; i < rows.size; i++) if (f.mass[i]) this.apply(f, i, f.delta[i]!, false);
       iterations = pass + 1;
@@ -209,12 +255,30 @@ export class RigidRowSolver {
     }
     return { iterations, residual };
   }
-  project(rows: ConstraintRows, rate: number, maximum: number): void {
+  /** Integrate the displacement belonging to a compliant normal's solved impulse. */
+  driftImpulse(rows: ConstraintRows, row: number, h: number): void {
+    const f = rows.data.fields;
+    this.apply(f, row, h * f.impulse[row]!, true);
+  }
+  project(rows: ConstraintRows, rate: number, maximum: number, parallel = false): void {
     this.prepare(rows);
     const f = rows.data.fields;
+    if (parallel) {
+      if (this.degree.length < this.bodies.size) this.degree = new Uint32Array(this.bodies.size);
+      else this.degree.fill(0, 0, this.bodies.size);
+      for (let i = 0; i < rows.size; i++)
+        if (f.positional[i] && f.mass[i]) {
+          const a = f.a[i]!,
+            b = f.b[i]!;
+          if (this.bodies.data.fields.invMass[a]) this.degree[a] = this.degree[a]! + 1;
+          if (this.bodies.data.fields.invMass[b]) this.degree[b] = this.degree[b]! + 1;
+        }
+    }
     for (let i = 0; i < rows.size; i++)
       if (f.positional[i] && f.mass[i]) {
-        const dl = -Math.max(-maximum, Math.min(maximum, rate * f.error[i]!)) * f.mass[i]!;
+        const dl =
+          (-Math.max(-maximum, Math.min(maximum, rate * f.error[i]!)) * f.mass[i]!) /
+          (parallel ? Math.max(1, this.degree[f.a[i]!]!, this.degree[f.b[i]!]!) : 1);
         this.apply(f, i, Math.max(f.lower[i]!, Math.min(f.upper[i]!, dl)), true);
       }
   }
@@ -225,10 +289,21 @@ export class RigidRowSolver {
     ratio: number,
   ): ConstraintConvergence {
     const batch = this.rows;
-    const compile = () => joints.compile(batch, this.bodies.index, this.bodyFrame, dt, 0.2, 10);
+    const compile = () =>
+      joints.compile(
+        batch,
+        this.bodies.index,
+        this.bodyFrame,
+        dt,
+        settings.baumgarteFactor,
+        settings.maximumBiasVelocity,
+      );
     compile();
     const result = this.solveVelocity(batch, {
       iterations: settings.velocityIterations,
+      method: settings.solverStrategy === "jacobi" ? "jacobi" : "pgs",
+      relaxation: settings.relaxation,
+      tolerance: settings.convergenceThreshold,
       warmFactor: settings.warmStarting ? settings.warmStartFactor * ratio : 0,
     });
     joints.finish(batch, dt);
