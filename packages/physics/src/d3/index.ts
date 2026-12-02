@@ -1,0 +1,30 @@
+export { createWorld3D, Shapes3D, material, type Material3 } from "./factories3.js";
+export {
+  PhysicsWorld3D,
+  STAGE,
+  RigidBody3,
+  Collider3,
+  ContactBegan3,
+  ContactEnded3,
+  BUILTIN_PRESETS,
+  type ColliderId,
+  type BodyDescriptor3,
+  type ColliderDescriptor3,
+  type ContactEvent3,
+  type WorldOptions3,
+  type WorldConfiguration3,
+  type WorldStatistics3,
+  type ConfigurableSystem3,
+  type Vector3Input,
+  type QuaternionInput,
+} from "@ningy/physics-world";
+export type { BodyId, BodyTypeName, ForceField3 } from "@ningy/physics-dynamics";
+export { UniformAccelerationField3, PointGravityField3, DragField3 } from "@ningy/physics-dynamics";
+export {
+  type Shape3,
+  SphereShape,
+  BoxShape,
+  CapsuleShape,
+  type RaycastHit3,
+  type RaycastOptions,
+} from "@ningy/physics-collision";
