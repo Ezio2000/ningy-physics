@@ -2,7 +2,30 @@ import { finite, integer } from "@ningy/physics-core";
 
 export type Scope = "engine" | "preset" | "world" | "system" | "group" | "object";
 export type UpdatePolicy = "immediate" | "next-step" | "rebuild" | "restart";
+export type ParameterDomain =
+  | "engine"
+  | "world"
+  | "system"
+  | "body"
+  | "collider"
+  | "material"
+  | "constraint"
+  | "joint"
+  | "island"
+  | "particle-group"
+  | "soft-body"
+  | "fluid-group"
+  | "vehicle"
+  | "character"
+  | "compute-backend";
 export interface Metadata {
+  readonly id?: string;
+  readonly name?: string;
+  readonly category?: string;
+  readonly version?: number;
+  readonly mutability?: "runtime" | "initialization" | "read-only";
+  readonly domains?: readonly ParameterDomain[];
+  readonly displayRange?: readonly [number, number];
   readonly description: string;
   readonly unit?: string;
   readonly scopes?: readonly Scope[];

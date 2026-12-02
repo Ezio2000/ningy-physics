@@ -60,7 +60,7 @@ export class Configuration<S extends Schema> {
     return this.resolve()[key];
   }
   update(patch: Patch<S>): void {
-    this.commit({ ...this.local, ...this.parse(patch) });
+    this.commit({ ...this.local, ...this.validate(patch) });
   }
   /** Edits a private copy. A thrown callback or invalid value leaves this layer unchanged. */
   transaction(edit: (draft: Patch<S>) => void): void {
@@ -69,7 +69,7 @@ export class Configuration<S extends Schema> {
     this.replace(draft);
   }
   replace(patch: Patch<S>): void {
-    this.commit(this.parse(patch));
+    this.commit(this.validate(patch));
   }
   reset(...keys: (keyof S & string)[]): void {
     if (!keys.length) {
@@ -89,7 +89,7 @@ export class Configuration<S extends Schema> {
   restore(snapshot: unknown): void {
     if (!record(snapshot) || snapshot.version !== 1 || snapshot.scope !== this.scope)
       throw new TypeError("Incompatible configuration snapshot");
-    this.commit(this.parse(snapshot.overrides));
+    this.commit(this.validate(snapshot.overrides));
   }
   /** Subscribe to local commits. Descendant caches refresh on their next read. */
   subscribe(listener: (snapshot: ConfigurationSnapshot<S>) => void): () => void {
@@ -98,7 +98,7 @@ export class Configuration<S extends Schema> {
       this.listeners.delete(listener);
     };
   }
-  private parse(input: unknown): Patch<S> {
+  validate(input: unknown): Patch<S> {
     if (!record(input)) throw new TypeError("Expected a parameter object");
     const validated: Record<string, unknown> = Object.create(null);
     for (const [key, value] of Object.entries(input)) {
