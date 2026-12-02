@@ -1,0 +1,5 @@
+AGENTS.md
+pnpm-lock.yaml
+**/dist
+**/.cache
+coverage
