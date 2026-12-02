@@ -13,6 +13,15 @@ export function compareRuntime(runtime, scenes, references) {
       const ref = references[name],
         limits = runtimeCriteria[name],
         label = runtime + " " + name;
+      assert.ok(
+        s && typeof s.hash === "string" && s.hash.length > 0 && typeof s.resumedHash === "string",
+        label + " state hashes",
+      );
+      assert.ok(
+        Array.isArray(s.values) &&
+          s.values.every((n) => typeof n === "number" && Number.isFinite(n)),
+        label + " finite numerical state",
+      );
       assert.equal(s.hash, s.resumedHash, label + " replay");
       assert.equal(s.values.length, ref.values.length, label + " observable count");
       const error = Math.max(...s.values.map((n, i) => Math.abs(n - ref.values[i])));

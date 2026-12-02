@@ -1,10 +1,11 @@
+import { writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { parseArgs } from "node:util";
 import { launchChromium } from "./chromium.mjs";
 import { compareRuntime } from "./compare-runtime.mjs";
 import { runtimeScenes } from "../../tests/fixtures/runtime-scenes.mjs";
 
-const { values } = parseArgs({ options: { url: { type: "string" } } });
+const { values } = parseArgs({ options: { url: { type: "string" }, receipt: { type: "string" } } });
 if (!values.url)
   throw new Error("Pass the URL returned by minigame-helper preview start with --url");
 const target = new URL(values.url);
@@ -25,6 +26,8 @@ try {
   await page.goto(target.href, { waitUntil: "domcontentloaded" });
   const message = (await receipt).text(),
     scenes = JSON.parse(message.slice(message.indexOf(tag) + tag.length));
+  if (values.receipt)
+    writeFileSync(values.receipt, "NINGY_ACCEPTANCE " + JSON.stringify(scenes) + "\n");
   const comparisons = compareRuntime(
     "WeChat preview " + browser.version(),
     scenes,

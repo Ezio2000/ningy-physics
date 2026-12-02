@@ -42,7 +42,8 @@
     "test:stress": "pnpm build && vitest run tests/stress",
     "test:compatibility": "pnpm build && vitest run tests/compatibility",
     "test:wechat-preview": "pnpm build && node tools/build/verify-wechat-preview.mjs",
-    "test:douyin-compiler": "pnpm test:minigames && node tools/build/verify-douyin-compiler.mjs"
+    "test:douyin-compiler": "pnpm test:minigames && node tools/build/verify-douyin-compiler.mjs",
+    "test:device-receipt": "pnpm build && node tools/build/verify-mini-receipt.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",
