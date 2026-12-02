@@ -8,7 +8,7 @@ try {
     result = await verifyArchives(dir, packages);
   console.log(
     result.packages +
-      " archives installed offline; all " +
+      " independent offline installs; all " +
       result.entryPoints +
       " entry points, strict declarations, simulations and state restore passed.",
   );

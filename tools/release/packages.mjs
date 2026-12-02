@@ -68,6 +68,65 @@ async function verifyWorker(directory) {
     await worker.terminate();
   }
 }
+function verifyIndividualPackages(directory, packages, manifests) {
+  const files = new Map(packages.map((p) => [p.name, "file:" + resolve(directory, p.file)]));
+  const install = mkdtempSync(join(tmpdir(), "ningy-individual-"));
+  try {
+    for (const { name } of packages) {
+      const dependencies = new Set();
+      const collect = (current) => {
+        for (const dep of Object.keys(manifests.get(current).dependencies ?? {})) {
+          if (dependencies.has(dep)) continue;
+          dependencies.add(dep);
+          collect(dep);
+        }
+      };
+      collect(name);
+      const dir = mkdtempSync(join(install, "consumer-"));
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "isolated-consumer",
+          private: true,
+          type: "module",
+          dependencies: { [name]: files.get(name) },
+          overrides: Object.fromEntries([...dependencies].map((dep) => [dep, files.get(dep)])),
+        }),
+      );
+      execFileSync(
+        "npm",
+        [
+          "install",
+          "--offline",
+          "--ignore-scripts",
+          "--no-audit",
+          "--no-fund",
+          "--no-package-lock",
+        ],
+        { cwd: dir, stdio: "pipe" },
+      );
+      const scope = join(dir, "node_modules", "@ningy");
+      const found = readdirSync(scope)
+        .map((d) => "@ningy/" + d)
+        .sort();
+      if (JSON.stringify(found) !== JSON.stringify([name, ...dependencies].sort()))
+        throw new Error("Unexpected installed closure for " + name);
+      execFileSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          "import * as api from " +
+            JSON.stringify(name) +
+            "; if(!Object.keys(api).length)throw Error('Empty API')",
+        ],
+        { cwd: dir, stdio: "inherit" },
+      );
+    }
+  } finally {
+    rmSync(install, { recursive: true, force: true });
+  }
+}
 export async function verifyArchives(directory, packages) {
   const dir = mkdtempSync(join(tmpdir(), "ningy-consumer-"));
   try {
@@ -96,10 +155,12 @@ export async function verifyArchives(directory, packages) {
       readdirSync(join(root, "@ningy")).length !== packages.length
     )
       throw new Error("Unexpected runtime dependency set");
-    const imports = [],
+    const manifests = new Map(),
+      imports = [],
       sideEffects = [];
     for (const { name, version } of packages) {
       const m = json(join(root, name, "package.json"));
+      manifests.set(name, m);
       if (m.version !== version) throw new Error("Incorrect installed version");
       for (const [dep, v] of Object.entries(m.dependencies ?? {}))
         if (!dep.startsWith("@ningy/") || v.startsWith("workspace:"))
@@ -141,7 +202,12 @@ if(flat.stepCount!==1||createParameterCatalog(3).get("fluid.restDensity").parame
     );
     execFileSync(process.execPath, ["consumer.mjs"], { cwd: dir, stdio: "inherit" });
     await verifyWorker(dir);
-    return { packages: packages.length, entryPoints: imports.length + sideEffects.length };
+    verifyIndividualPackages(directory, packages, manifests);
+    return {
+      packages: packages.length,
+      isolatedInstalls: packages.length,
+      entryPoints: imports.length + sideEffects.length,
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
