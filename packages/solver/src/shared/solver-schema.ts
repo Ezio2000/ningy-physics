@@ -52,6 +52,18 @@ export const solverSchema = defineSchema("solver", {
     unit: "m",
     description: "Largest position correction per contact per iteration.",
   }),
+  angularSlop: float({
+    default: (2 * Math.PI) / 180,
+    min: 0,
+    unit: "rad",
+    description: "Joint angular error tolerated without position correction.",
+  }),
+  maxAngularCorrection: float({
+    default: (8 * Math.PI) / 180,
+    min: 0,
+    unit: "rad",
+    description: "Largest joint angular correction per position iteration.",
+  }),
   restitutionThreshold: float({
     default: 1,
     min: 0,

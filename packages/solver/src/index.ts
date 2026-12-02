@@ -7,3 +7,9 @@ export {
   type ContactSolver2,
   SequentialImpulseSolver2,
 } from "./d2/pgs/sequential-impulse-solver2.js";
+export {
+  type JointPositionSettings,
+  warmStartJoints2,
+  solveJointVelocities2,
+  solveJointPositions2,
+} from "./d2/joint/joint-solver2.js";
