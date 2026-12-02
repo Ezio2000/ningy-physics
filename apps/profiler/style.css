@@ -1,0 +1,117 @@
+:root {
+  font:
+    15px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  color: #172f33;
+  background: #f5f6f2;
+}
+* {
+  box-sizing: border-box;
+}
+main {
+  max-width: 1050px;
+  margin: 30px auto;
+  padding: 0 clamp(16px, 4vw, 42px);
+}
+header {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #bbc9c3;
+}
+header span {
+  color: #245c54;
+  font-family: "IBM Plex Mono", monospace;
+  font-weight: 700;
+}
+h1 {
+  font-size: 28px;
+  margin: 0;
+}
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: end;
+  margin: 25px 0 16px;
+}
+label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+input,
+select,
+button {
+  color: inherit;
+  font: inherit;
+  border: 1px solid #b8c7bf;
+  border-radius: 5px;
+  background: #fff;
+  padding: 7px 12px;
+}
+input {
+  width: 115px;
+}
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#start {
+  background: #175d53;
+  color: white;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+thead {
+  background: #e1eae3;
+}
+th,
+td {
+  padding: 10px 8px;
+  border-bottom: 1px solid #cad4cd;
+  text-align: right;
+}
+th:first-child,
+td:first-child {
+  text-align: left;
+}
+#status,
+#tasks {
+  color: #415753;
+  font-size: 14px;
+}
+#download {
+  margin-top: 8px;
+}
+@media (max-width: 550px) {
+  main {
+    margin: 16px auto;
+  }
+  header {
+    gap: 12px;
+  }
+  h1 {
+    font-size: 21px;
+  }
+  table {
+    font-size: 12px;
+  }
+  th,
+  td {
+    padding: 6px 2px;
+  }
+  form {
+    gap: 10px;
+  }
+}

@@ -105,6 +105,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/physics
 
+  apps/profiler:
+    dependencies:
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../../packages/compute
+
   packages/collision:
     dependencies:
       '@ningy/physics-config':

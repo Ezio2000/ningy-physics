@@ -25,7 +25,7 @@ console.log(world.getBody(ball).position);
 | `@ningy/physics/particles`、`/softbody`、`/fluid` | 构建粒子组、XPBD 网格和 SPH/PBF 流体，与刚体或其他粒子组进行双向耦合   |
 | `@ningy/physics/configuration`、`/diagnostics`    | 解析分层参数、恢复配置、采样能量、动量、约束误差和时间分布             |
 
-`pnpm lab` 启动浏览器调参实验室。用 `pnpm benchmark` 测常用规模，`pnpm benchmark --full` 测完整矩阵。开发环境使用 Node.js 24 或 25 与仓库锁定的 pnpm。运行条件与兼容性验收记录在项目文档中。
+`pnpm lab` 启动浏览器调参实验室。`pnpm profiler` 在浏览器比较 JS、WASM、SIMD 与真实 Worker，支持导出逐次测量结果。用 `pnpm benchmark` 测常用规模，`pnpm benchmark --full` 测完整矩阵。开发环境使用 Node.js 24 或 25 与仓库锁定的 pnpm。运行条件与兼容性验收记录在项目文档中。
 
 - [刚体公共 API](docs/api/rigid-world.md) · [粒子、软体与流体 API](docs/api/multiphysics.md) · [小游戏接入](docs/guides/mini-games.md)
 - [架构](ARCHITECTURE.md) · [开发状态与限制](PROGRESS.md) · [性能数据](BENCHMARKS.md) · [路线图](ROADMAP.md)

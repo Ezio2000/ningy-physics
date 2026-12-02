@@ -12,7 +12,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "pnpm build && vitest run",
-    "check": "pnpm check:wasm && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build:lab",
+    "check": "pnpm check:wasm && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build:lab && pnpm build:profiler",
     "changeset": "changeset",
     "benchmark": "pnpm build && node tools/benchmark/run.mjs",
     "test:configuration": "pnpm build && vitest run packages/config/tests tests/configuration",
@@ -28,7 +28,10 @@
     "build:minigames": "pnpm build && node tools/build/mini-games.mjs",
     "test:minigames": "pnpm build && node tools/build/mini-games.mjs --verify",
     "codegen:wasm": "node tools/codegen/wasm.mjs",
-    "check:wasm": "node tools/codegen/wasm.mjs --check"
+    "check:wasm": "node tools/codegen/wasm.mjs --check",
+    "profiler": "pnpm build && vite apps/profiler --config apps/profiler/vite.config.mjs --host 127.0.0.1",
+    "build:profiler": "pnpm build && vite build apps/profiler --config apps/profiler/vite.config.mjs",
+    "test:profiler": "pnpm build:profiler && node tools/build/verify-profiler.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",

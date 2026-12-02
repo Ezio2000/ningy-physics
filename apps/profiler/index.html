@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>计算性能分析 · Ningy Physics</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <span>Ningy Physics</span>
+        <h1>计算性能分析</h1>
+      </header>
+      <form id="run">
+        <label
+          >三维行数<select id="rows">
+            <option>1000</option>
+            <option>10000</option>
+            <option selected>100000</option>
+            <option>1000000</option>
+          </select></label
+        >
+        <label
+          >Worker 数<input
+            id="workers"
+            type="number"
+            min="1"
+            max="16"
+            step="1"
+            value="3"
+            required /></label
+        ><label
+          >每任务行数<input
+            id="batch"
+            type="number"
+            min="1"
+            max="1048576"
+            step="1"
+            value="1024"
+            required
+        /></label>
+        <button id="start">运行基准</button>
+      </form>
+      <p id="status" role="status">每种后端预热 12 次，测量 40 次。耗时包含跨内存复制。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>后端</th>
+            <th>P50 (ms)</th>
+            <th>P95 (ms)</th>
+            <th>P99 (ms)</th>
+            <th>与基线最大误差 (m)</th>
+          </tr>
+        </thead>
+        <tbody id="results"></tbody>
+      </table>
+      <p id="tasks"></p>
+      <button type="button" id="download" disabled>导出原始采样 JSON</button>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
