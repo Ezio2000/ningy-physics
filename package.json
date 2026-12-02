@@ -18,6 +18,7 @@
   "devDependencies": {
     "@changesets/cli": "2.31.1",
     "@eslint/js": "10.0.1",
+    "@ningy/physics-config": "workspace:*",
     "@ningy/physics-core": "workspace:*",
     "@ningy/physics-ecs": "workspace:*",
     "@ningy/physics-geometry": "workspace:*",
