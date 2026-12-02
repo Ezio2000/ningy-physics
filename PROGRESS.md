@@ -38,7 +38,7 @@
 |  32 | 契约与退化    | 公共输入、档案、过期句柄、几何退化、奇异矩阵与数值边界有失败用例。组质量编辑预检所有成员后统一提交。                                                                 |
 |  33 | 性能架构      | 刚体和粒子的双精度、混合、单精度列，重用批次与临时缓冲。二维流体逐邻居运算及膜梯度更新复用存储，诊断记录缓冲增长与 V8 GC。                                           |
 |  34 | 测试体系      | 包单测、集成、回归、随机性质、解析解、长期堆叠、确定性、配置、平台与压力测试。浏览器工具及包消费者另行验收。                                                         |
-|  35 | 性能基准      | 122 组配置保存全部采样。覆盖百万 ECS 与粒子、十万接触刚体、60/120/240 Hz、算法和预设、GC、漂移及 Worker 误差。                                                       |
+|  35 | 性能基准      | 125 组配置保存全部采样。覆盖百万 ECS 与粒子、十万接触刚体、60/120/240 Hz、算法和预设、GC、漂移及 Worker 误差。                                                       |
 |  36 | Git 与版本    | 本地短生命周期分支、原子提交、Changesets 生成候选版本及各包履历。                                                                                                    |
 |  37 | 质量工具      | 统一检查、各类测试、完整基准和离线打包命令可执行。仓库提供 CI、基准与构建候选包三个工作流。                                                                          |
 |  38 | 文档          | 架构、数学、算法、参数、API、接入指南、ADR、原始测量和各包说明已随源码入库。                                                                                         |
@@ -48,6 +48,6 @@
 
 ## 复验
 
-`pnpm check` 执行类型、格式、Lint、完整 Vitest 和工具构建。浏览器及小游戏入口分别使用 `test:browser`、`test:lab`、`test:playground`、`test:profiler` 和 `test:minigames`。命令 `pnpm test:runtimes --require-webkit` 比较运行时与存档恢复，设置 `NODE_COMPARE` 可加入另一个 Node 可执行文件。用 `pnpm pack:release` 生成 21 个本地压缩包及 SHA-256 清单。
+候选版已通过 95 个测试文件中的 299 项测试，15 个独立的 Node 示例均已执行。`pnpm check` 执行类型、格式、Lint、完整 Vitest 和工具构建。浏览器及小游戏入口分别使用 `test:browser`、`test:lab`、`test:playground`、`test:profiler` 和 `test:minigames`。命令 `pnpm test:runtimes --require-webkit` 比较运行时与存档恢复，设置 `NODE_COMPARE` 可加入另一个 Node 可执行文件。用 `pnpm pack:release` 生成 21 个本地压缩包及 SHA-256 清单。
 
 每个运行时从中点恢复后的最终状态在所测场景内逐位相同。跨运行时，三个场景在两个 Node 版本与 Chromium 上哈希一致，WebKit 的旋转和液体耦合出现浮点末位差异。60 Hz 持续支撑场景在本机约到 10,000 个球时已超出帧预算。[跨运行时结果](tests/fixtures/runtime-baseline.json) · [性能数据](BENCHMARKS.md) · [小游戏接入](docs/guides/mini-games.md)
