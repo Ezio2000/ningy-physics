@@ -1,5 +1,5 @@
 /**
- * Names of the built-in simulation stages in execution order. Extension
+ * Names of the built-in simulation stages in execution order (2D and 3D). Extension
  * stages are ordinary ECS systems added to `world.pipeline` with `after` /
  * `before` constraints referring to these names, e.g. a buoyancy stage with
  * `after: [STAGE.forces], before: [STAGE.integrateVelocities]`.

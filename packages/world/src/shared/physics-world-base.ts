@@ -1,0 +1,1013 @@
+import { ContractError, type Disposable, type Entity, ValidationError } from "@ningy/physics-core";
+import {
+  ChangeTracker,
+  ConfigurationStore,
+  type ParameterChange,
+  type ParameterMap,
+  ParameterRegistry,
+  type ParameterSchema,
+  PresetRegistry,
+  type SchemaPatch,
+  type SchemaValues,
+} from "@ningy/physics-config";
+import {
+  CONTACT_SENSOR,
+  CONTACT_TOUCHING,
+  type CollideOptions,
+  type ContactEvent,
+  TreeBroadPhase,
+  collisionSchema,
+  materialSchema,
+  shouldCollide,
+} from "@ningy/physics-collision";
+import {
+  BODY_ALLOW_SLEEP,
+  BODY_AWAKE,
+  BODY_DYNAMIC,
+  BODY_KINEMATIC,
+  BODY_STATIC,
+  type BodyId,
+  type BodyTypeName,
+  bodySchema,
+  bodyTypeName,
+} from "@ningy/physics-dynamics";
+import {
+  type ComponentType,
+  type EventType,
+  type System,
+  SystemScheduler,
+  World,
+} from "@ningy/physics-ecs";
+import { solverSchema } from "@ningy/physics-solver";
+import { type Clock, defaultClock } from "./clock.js";
+import { UnionFind } from "./island/union-find.js";
+import { STAGE } from "./pipeline/stages.js";
+import { BUILTIN_PRESETS } from "./presets.js";
+import { FixedTimestep } from "./timestep/fixed-timestep.js";
+import { sleepSchema, worldSchema } from "./world-schema.js";
+
+declare const colliderBrand: unique symbol;
+
+/** Identity of a collider; colliders are ECS entities like bodies. */
+export type ColliderId = Entity & { readonly [colliderBrand]: true };
+
+/** Body store features the dimension-independent world logic uses. */
+export interface WorldBodyStore {
+  readonly size: number;
+  readonly version: number;
+  onRemove: ((row: number, entity: Entity) => void) | undefined;
+  readonly columns: {
+    readonly type: Uint8Array;
+    readonly flags: Uint8Array;
+    readonly sleepTime: Float64Array;
+    readonly mass: Float64Array;
+    readonly linearDamping: Float64Array;
+    readonly angularDamping: Float64Array;
+    readonly gravityFactor: Float64Array;
+    readonly maxLinearSpeed: Float64Array;
+    readonly maxAngularSpeed: Float64Array;
+  };
+  has(entity: Entity): boolean;
+  rowOf(entity: Entity): number;
+  entityAt(row: number): Entity;
+  isAwake(row: number): boolean;
+  isDynamic(row: number): boolean;
+  setAwake(row: number, isAwake: boolean): void;
+  dispose(): void;
+}
+
+/** Collider store features the dimension-independent world logic uses. */
+export interface WorldColliderStore<TBodyColumns> {
+  readonly size: number;
+  readonly version: number;
+  onRemove: ((row: number, entity: Entity) => void) | undefined;
+  readonly columns: {
+    readonly body: Float64Array;
+    readonly bodyRow: Int32Array;
+    readonly proxy: Int32Array;
+    readonly aabb: Float64Array;
+    readonly density: Float64Array;
+    readonly friction: Float64Array;
+    readonly restitution: Float64Array;
+    readonly layer: Uint32Array;
+    readonly mask: Uint32Array;
+    readonly group: Int32Array;
+  };
+  has(entity: Entity): boolean;
+  rowOf(entity: Entity): number;
+  entityAt(row: number): Entity;
+  isSensor(row: number): boolean;
+  updatePose(row: number, bodies: TBodyColumns): void;
+  dispose(): void;
+}
+
+/** Contact lifecycle features the world logic uses; both contact managers satisfy it. */
+export interface WorldContacts {
+  readonly beginEvents: ContactEvent[];
+  readonly endEvents: ContactEvent[];
+  readonly contacts: {
+    readonly size: number;
+    readonly columns: {
+      readonly flags: Uint8Array;
+      readonly colliderA: Float64Array;
+      readonly colliderB: Float64Array;
+    };
+  };
+  findNewPairs(canCollide: (rowA: number, rowB: number) => boolean): void;
+  collide(options: CollideOptions): void;
+  removeContactsOf(collider: Entity): void;
+}
+
+/** Payload of contact begin / end events. */
+export interface ContactEventData {
+  readonly colliderA: ColliderId;
+  readonly colliderB: ColliderId;
+  readonly bodyA: BodyId;
+  readonly bodyB: BodyId;
+  readonly isSensor: boolean;
+}
+
+/** Counters refreshed after every simulation step. */
+export interface WorldStatistics {
+  bodyCount: number;
+  awakeBodyCount: number;
+  colliderCount: number;
+  contactCount: number;
+  touchingContactCount: number;
+  constraintCount: number;
+  islandCount: number;
+  stepCount: number;
+  /** Wall time of the last simulation step in milliseconds. */
+  stepTime: number;
+}
+
+/** World-level configuration shared by 2D and 3D worlds (gravity is dimension-specific). */
+export interface WorldConfigurationBase extends Omit<
+  SchemaPatch<typeof worldSchema.parameters>,
+  "gravity"
+> {
+  readonly solver?: SchemaPatch<typeof solverSchema.parameters>;
+  readonly collision?: SchemaPatch<typeof collisionSchema.parameters>;
+  readonly sleep?: SchemaPatch<typeof sleepSchema.parameters>;
+  readonly body?: SchemaPatch<typeof bodySchema.parameters>;
+  readonly material?: SchemaPatch<typeof materialSchema.parameters>;
+}
+
+export interface WorldOptionsBase {
+  /** Presets applied before the explicit configuration. */
+  readonly preset?: string | readonly string[];
+  /** Millisecond clock for statistics; defaults to the platform's high-resolution timer. */
+  readonly clock?: Clock;
+  /** Shares an existing ECS world; a private one is created otherwise. */
+  readonly ecs?: World;
+}
+
+/** Systems that `configureSystem` can address. */
+export type ConfigurableSystem = "solver" | "collision" | "sleep";
+
+const SYSTEM_SCHEMAS = {
+  solver: solverSchema,
+  collision: collisionSchema,
+  sleep: sleepSchema,
+} as const;
+
+const ALL_SCHEMAS = [
+  worldSchema,
+  sleepSchema,
+  solverSchema,
+  collisionSchema,
+  bodySchema,
+  materialSchema,
+];
+
+/** Dimension-specific parts a concrete world hands to the base. */
+export interface WorldSetup<TBodies, TColliders, TContacts> {
+  readonly dimension: 2 | 3;
+  readonly bodies: TBodies;
+  readonly colliders: TColliders;
+  readonly bodyComponent: ComponentType;
+  readonly colliderComponent: ComponentType;
+  readonly createContacts: (colliders: TColliders, broadPhase: TreeBroadPhase) => TContacts;
+  readonly began: EventType<ContactEventData>;
+  readonly ended: EventType<ContactEventData>;
+}
+
+/**
+ * Dimension-independent physics world (Facade + Template Method).
+ *
+ * Owns the ECS world whose entities are bodies and colliders, the layered
+ * configuration, the broad phase, contacts, fixed time stepping, islands and
+ * sleeping, events and statistics. Concrete 2D and 3D worlds provide the
+ * stores, contact manager and the kernels that depend on the dimension
+ * (force fields, integration, constraint preparation and solving, mass
+ * properties, the rest test) through the abstract hooks, and the
+ * pose-dependent public API.
+ *
+ * The pipeline is a set of ECS systems ordered by name constraints (see
+ * {@link STAGE}); extensions add stages with `pipeline.add`.
+ */
+export abstract class PhysicsWorldBase<
+  TBodies extends WorldBodyStore,
+  TColliders extends WorldColliderStore<TBodies["columns"]>,
+  TContacts extends WorldContacts,
+> implements Disposable {
+  readonly ecs: World;
+  readonly configuration: ConfigurationStore;
+  readonly bodies: TBodies;
+  readonly colliders: TColliders;
+  readonly broadPhase: TreeBroadPhase;
+  readonly contacts: TContacts;
+  readonly pipeline = new SystemScheduler();
+  readonly statistics: WorldStatistics = {
+    bodyCount: 0,
+    awakeBodyCount: 0,
+    colliderCount: 0,
+    contactCount: 0,
+    touchingContactCount: 0,
+    constraintCount: 0,
+    islandCount: 0,
+    stepCount: 0,
+    stepTime: 0,
+  };
+
+  /** Seconds of the sub-step being simulated. */
+  protected dt = 0;
+  protected world!: SchemaValues<typeof worldSchema.parameters>;
+  protected solverSettings!: SchemaValues<typeof solverSchema.parameters>;
+  protected collision!: SchemaValues<typeof collisionSchema.parameters>;
+  protected sleep!: SchemaValues<typeof sleepSchema.parameters>;
+  protected material!: SchemaValues<typeof materialSchema.parameters>;
+  protected readonly bodyColliders = new Map<Entity, Entity[]>();
+  protected readonly bodyGroups = new Map<Entity, string>();
+
+  private readonly setup: WorldSetup<TBodies, TColliders, TContacts>;
+  private readonly timestep = new FixedTimestep();
+  private readonly tracker: ChangeTracker;
+  private readonly unsubscribe: () => void;
+  private readonly islands = new UnionFind();
+  /** Per-island minimum sleep time, indexed by union-find root. */
+  private minSleep = new Float64Array(256);
+  private readonly clock: Clock;
+  private bodyVersion = -1;
+  private stepping = false;
+  private destroyingBody: Entity | undefined;
+  private disposed = false;
+
+  protected constructor(
+    setup: WorldSetup<TBodies, TColliders, TContacts>,
+    options: WorldOptionsBase,
+  ) {
+    this.setup = setup;
+    this.bodies = setup.bodies;
+    this.colliders = setup.colliders;
+    const registry = new ParameterRegistry();
+    for (const schema of ALL_SCHEMAS) registry.register(schema);
+    const presets = new PresetRegistry();
+    for (const preset of BUILTIN_PRESETS) presets.register(preset);
+    this.configuration = new ConfigurationStore(registry, presets);
+    this.tracker = new ChangeTracker(this.configuration);
+    this.clock = options.clock ?? defaultClock();
+    this.ecs = options.ecs ?? new World();
+    this.ecs.registerStorage(setup.bodyComponent, setup.bodies as never);
+    this.ecs.registerStorage(setup.colliderComponent, setup.colliders as never);
+    this.bodies.onRemove = (_row, entity) => this.releaseBody(entity);
+    this.colliders.onRemove = (row, entity) => this.releaseCollider(row, entity);
+    this.broadPhase = new TreeBroadPhase({ dimension: setup.dimension });
+    this.contacts = setup.createContacts(setup.colliders, this.broadPhase);
+    // Immediate-policy changes (e.g. density) take effect as soon as they commit.
+    this.unsubscribe = this.configuration.observe((changes) => {
+      if (!this.stepping) this.applyChanges(changes.filter((c) => c.update === "immediate"));
+    });
+    this.installStages();
+  }
+
+  get isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  /** Interpolation factor between the last two fixed steps, for rendering. */
+  get interpolationAlpha(): number {
+    return this.timestep.alpha;
+  }
+
+  /** Contacts that began touching during the last `step` / `simulate` call. */
+  get contactBegan(): readonly ContactEventData[] {
+    return this.eventList(this.setup.began);
+  }
+
+  /** Contacts that stopped touching during the last `step` / `simulate` call. */
+  get contactEnded(): readonly ContactEventData[] {
+    return this.eventList(this.setup.ended);
+  }
+
+  // ---------------------------------------------------------------- bodies
+
+  /** Destroys a body and all of its colliders. */
+  destroyBody(body: BodyId): void {
+    this.requireUsable();
+    this.requireBody(body);
+    this.ecs.despawn(body);
+  }
+
+  hasBody(body: Entity): boolean {
+    return this.bodies.has(body);
+  }
+
+  getBodyType(body: BodyId): BodyTypeName {
+    return bodyTypeName(this.bodies.columns.type[this.requireBody(body)]!);
+  }
+
+  getMass(body: BodyId): number {
+    return this.bodies.columns.mass[this.requireBody(body)]!;
+  }
+
+  isAwake(body: BodyId): boolean {
+    return this.bodies.isAwake(this.requireBody(body));
+  }
+
+  wakeUp(body: BodyId): void {
+    this.wake(this.requireBody(body));
+  }
+
+  /** Puts a dynamic body to sleep immediately; it wakes again when disturbed. */
+  putToSleep(body: BodyId): void {
+    const row = this.requireBody(body);
+    if (this.bodies.isDynamic(row)) this.bodies.setAwake(row, false);
+  }
+
+  /** Moves a body into a configuration group (or out of all groups with `undefined`). */
+  setBodyGroup(body: BodyId, group: string | undefined): void {
+    const row = this.requireBody(body);
+    if (group === undefined) this.bodyGroups.delete(body);
+    else this.bodyGroups.set(body, group);
+    this.refreshBodyParameters(row, body);
+  }
+
+  // ------------------------------------------------------------- colliders
+
+  destroyCollider(collider: ColliderId): void {
+    this.requireUsable();
+    if (!this.colliders.has(collider)) throw new RangeError(`Unknown collider ${collider}`);
+    this.ecs.despawn(collider);
+  }
+
+  hasCollider(collider: Entity): boolean {
+    return this.colliders.has(collider);
+  }
+
+  /** Body a collider is attached to. */
+  getColliderBody(collider: ColliderId): BodyId {
+    const row = this.colliders.rowOf(collider);
+    if (row < 0) throw new RangeError(`Unknown collider ${collider}`);
+    return this.colliders.columns.body[row]! as BodyId;
+  }
+
+  /** Colliders attached to a body. */
+  getBodyColliders(body: BodyId): readonly ColliderId[] {
+    this.requireBody(body);
+    return this.bodyColliders.get(body)! as ColliderId[];
+  }
+
+  // --------------------------------------------------------- configuration
+
+  /** Replaces the active presets. */
+  applyPreset(names: string | readonly string[]): void {
+    this.configuration.applyPreset(names);
+  }
+
+  /** System-level overrides, which win over world-level values for that system. */
+  configureSystem<S extends ConfigurableSystem>(
+    system: S,
+    patch: SchemaPatch<(typeof SYSTEM_SCHEMAS)[S]["parameters"]>,
+  ): void {
+    const schema = SYSTEM_SCHEMAS[system];
+    if (schema === undefined)
+      throw new ValidationError("system", `unknown system "${String(system)}"`);
+    // Each system name maps to its own schema; the union is narrowed by the map above.
+    this.configuration.set(schema as ParameterSchema, patch as SchemaPatch<ParameterMap>, {
+      system,
+    });
+  }
+
+  configureBody(body: BodyId, patch: SchemaPatch<typeof bodySchema.parameters>): void {
+    this.requireBody(body);
+    this.configuration.set(bodySchema, patch, { object: body });
+  }
+
+  configureGroup(group: string, patch: SchemaPatch<typeof bodySchema.parameters>): void {
+    this.configuration.set(bodySchema, patch, { group });
+  }
+
+  configureCollider(
+    collider: ColliderId,
+    patch: SchemaPatch<typeof materialSchema.parameters>,
+  ): void {
+    if (!this.colliders.has(collider)) throw new RangeError(`Unknown collider ${collider}`);
+    this.configuration.set(materialSchema, patch, { object: collider });
+  }
+
+  /**
+   * Visits colliders whose broad-phase (fat) bounds overlap the box with
+   * corners `min` and `max` (2D worlds pass z = 0); return false from
+   * `visit` to stop. Candidates may lie up to the broad-phase margin outside.
+   */
+  protected queryBounds(box: Float64Array, visit: (collider: ColliderId) => boolean): void {
+    this.broadPhase.query(box, 0, (user) => visit(user as ColliderId));
+  }
+
+  // ------------------------------------------------------------ simulation
+
+  /**
+   * Advances simulated time by `frameDelta` seconds using fixed steps of
+   * `timeStep` (each split into `substeps`). Returns the number of fixed
+   * steps run. Contact events of all of them are available afterwards.
+   */
+  step(frameDelta: number): number {
+    this.requireUsable();
+    if (!Number.isFinite(frameDelta) || frameDelta < 0) {
+      throw new ValidationError("frameDelta", "expected a non-negative finite number");
+    }
+    this.clearEvents();
+    // The start of a step() call is a simulation boundary: pending changes
+    // (time step, time scale, ...) must be visible to the accumulator.
+    this.stageConfiguration();
+    const w = this.world;
+    const steps = this.timestep.advance(
+      frameDelta,
+      w.timeStep,
+      w.timeScale,
+      w.maxFrameDelta,
+      w.maxStepsPerFrame,
+    );
+    for (let i = 0; i < steps; i++) this.runFixedStep();
+    return steps;
+  }
+
+  /** Runs exactly one fixed step of `timeStep` (with its sub-steps), independent of the accumulator. */
+  simulate(): void {
+    this.requireUsable();
+    this.clearEvents();
+    this.stageConfiguration();
+    this.runFixedStep();
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.unsubscribe();
+    this.tracker.dispose();
+    this.bodies.dispose();
+    this.colliders.dispose();
+  }
+
+  // ------------------------------------------------------ dimension hooks
+
+  /** Adds force-field contributions to awake bodies. */
+  protected abstract applyForceFields(): void;
+  protected abstract integrateVelocities(): void;
+  /** Builds constraint rows; returns their count for statistics. */
+  protected abstract prepareConstraints(): number;
+  protected abstract solveVelocities(): void;
+  protected abstract integratePositions(): void;
+  protected abstract solvePositions(): void;
+  protected abstract clearForces(): void;
+  /** True when body `row` moves slower than the sleep thresholds (squared speeds given). */
+  protected abstract isResting(
+    row: number,
+    linearThresholdSquared: number,
+    angularThresholdSquared: number,
+  ): boolean;
+  /** Recomputes the body's mass properties from its non-sensor colliders. */
+  protected abstract recomputeMass(body: Entity): void;
+  /** Called after settings were refreshed from the configuration. */
+  protected abstract onSettingsRefreshed(): void;
+
+  // ------------------------------------------------- helpers for subclasses
+
+  /** Registers configuration overrides and lifecycle bookkeeping of a new body entity. */
+  protected registerBody(
+    entity: Entity,
+    parameters: SchemaPatch<typeof bodySchema.parameters>,
+    group?: string,
+  ): void {
+    if (group !== undefined) this.bodyGroups.set(entity, group);
+    if (Object.keys(parameters).length > 0)
+      this.configuration.set(bodySchema, parameters, { object: entity });
+    this.bodyColliders.set(entity, []);
+  }
+
+  /** Finishes body creation once its row exists: resolved parameters. */
+  protected finishBody(entity: Entity): number {
+    const row = this.bodies.rowOf(entity);
+    this.refreshBodyParameters(row, entity);
+    return row;
+  }
+
+  /** Material overrides of a new collider entity; returns the resolved material. */
+  protected registerColliderMaterial(
+    entity: Entity,
+    patch: SchemaPatch<typeof materialSchema.parameters>,
+  ): SchemaValues<typeof materialSchema.parameters> {
+    if (Object.keys(patch).length > 0)
+      this.configuration.set(materialSchema, patch, { object: entity });
+    return this.configuration.resolve(materialSchema, { object: entity });
+  }
+
+  /** Finishes collider creation once its row exists: pose, proxy and body mass. */
+  protected finishCollider(entity: Entity, body: Entity): void {
+    this.bodyColliders.get(body)!.push(entity);
+    const row = this.colliders.rowOf(entity);
+    this.syncColliderBodyRows();
+    const c = this.colliders.columns;
+    c.bodyRow[row] = this.bodies.rowOf(body);
+    this.colliders.updatePose(row, this.bodies.columns);
+    c.proxy[row] = this.broadPhase.createProxy(c.aabb, row * 6, entity);
+    this.recomputeMass(body);
+  }
+
+  /** Refreshes collider poses and proxies of one body after a teleport. */
+  protected updateBodyColliders(body: Entity): void {
+    this.syncColliderBodyRows();
+    const c = this.colliders.columns;
+    for (const collider of this.bodyColliders.get(body) ?? []) {
+      const row = this.colliders.rowOf(collider);
+      this.colliders.updatePose(row, this.bodies.columns);
+      this.broadPhase.moveProxy(c.proxy[row]!, c.aabb, row * 6);
+    }
+  }
+
+  /** Re-derives collider → body rows after bodies were removed (rows swap). */
+  protected syncColliderBodyRows(): void {
+    if (this.bodyVersion === this.bodies.version) return;
+    this.bodyVersion = this.bodies.version;
+    const c = this.colliders.columns;
+    for (let row = 0; row < this.colliders.size; row++) {
+      c.bodyRow[row] = this.bodies.rowOf(c.body[row]! as Entity);
+    }
+  }
+
+  protected wake(row: number): void {
+    if (this.bodies.columns.type[row] !== BODY_STATIC) this.bodies.setAwake(row, true);
+  }
+
+  protected requireBody(body: Entity): number {
+    const row = this.bodies.rowOf(body);
+    if (row < 0) throw new RangeError(`Unknown body ${body}`);
+    return row;
+  }
+
+  protected requireMovable(body: Entity): number {
+    const row = this.requireBody(body);
+    if (this.bodies.columns.type[row] === BODY_STATIC) {
+      throw new ValidationError("body", "static bodies cannot be given a velocity");
+    }
+    return row;
+  }
+
+  protected requireUsable(): void {
+    if (this.disposed) throw new ContractError("The physics world has been disposed");
+    if (this.stepping)
+      throw new ContractError("Structural changes during a step must use world.ecs.commands");
+  }
+
+  /** Writes world-level configuration of the shared schemas (`world` without gravity). */
+  protected setSharedConfiguration(
+    patch: WorldConfigurationBase,
+    gravity?: readonly number[],
+  ): void {
+    const { solver, collision, sleep, body, material, ...worldValues } = patch;
+    this.configuration.transaction(() => {
+      this.configuration.set(
+        worldSchema,
+        gravity === undefined ? worldValues : { ...worldValues, gravity },
+      );
+      if (solver) this.configuration.set(solverSchema, solver);
+      if (collision) this.configuration.set(collisionSchema, collision);
+      if (sleep) this.configuration.set(sleepSchema, sleep);
+      if (body) this.configuration.set(bodySchema, body);
+      if (material) this.configuration.set(materialSchema, material);
+    });
+  }
+
+  /**
+   * Applies presets and the initial configuration, then resolves settings.
+   * Subclasses call it last in their constructor: dimension hooks such as
+   * `onSettingsRefreshed` rely on subclass fields, which are initialized only
+   * after the base constructor returns.
+   */
+  protected initialize(
+    preset: string | readonly string[] | undefined,
+    configure: () => void,
+  ): void {
+    this.configuration.transaction(() => {
+      if (preset !== undefined) this.configuration.applyPreset(preset);
+      configure();
+    });
+    this.tracker.take();
+    this.refreshSettings();
+    this.broadPhase.margin = this.collision.aabbMargin;
+  }
+
+  // ---------------------------------------------------------------- stages
+
+  private installStages(): void {
+    const stage = (name: string, after: readonly string[], run: () => void): System => ({
+      name,
+      after,
+      run,
+    });
+    this.pipeline
+      .add(stage(STAGE.configuration, [], () => this.stageConfiguration()))
+      .add(stage(STAGE.forces, [STAGE.configuration], () => this.applyForceFields()))
+      .add(stage(STAGE.integrateVelocities, [STAGE.forces], () => this.integrateVelocities()))
+      .add(
+        stage(STAGE.collisionBounds, [STAGE.integrateVelocities], () =>
+          this.stageCollisionBounds(),
+        ),
+      )
+      .add(stage(STAGE.broadPhase, [STAGE.collisionBounds], () => this.stageBroadPhase()))
+      .add(stage(STAGE.narrowPhase, [STAGE.broadPhase], () => this.stageNarrowPhase()))
+      .add(
+        stage(STAGE.prepareConstraints, [STAGE.narrowPhase], () => {
+          this.statistics.constraintCount = this.prepareConstraints();
+        }),
+      )
+      .add(stage(STAGE.solveVelocities, [STAGE.prepareConstraints], () => this.solveVelocities()))
+      .add(
+        stage(STAGE.integratePositions, [STAGE.solveVelocities], () => this.integratePositions()),
+      )
+      .add(stage(STAGE.solvePositions, [STAGE.integratePositions], () => this.solvePositions()))
+      .add(stage(STAGE.sleep, [STAGE.solvePositions], () => this.stageSleep()))
+      .add(stage(STAGE.finalize, [STAGE.sleep], () => this.stageFinalize()));
+  }
+
+  private runFixedStep(): void {
+    const start = this.clock();
+    const substeps = this.world.substeps;
+    const dt = this.world.timeStep / substeps;
+    for (let i = 0; i < substeps; i++) {
+      this.dt = dt;
+      this.stepping = true;
+      try {
+        this.pipeline.run(this.ecs, dt);
+      } finally {
+        this.stepping = false;
+      }
+    }
+    this.statistics.stepCount++;
+    this.statistics.stepTime = this.clock() - start;
+  }
+
+  private stageConfiguration(): void {
+    if (this.tracker.hasPending) this.applyChanges(this.tracker.take());
+    this.refreshSettings();
+    this.syncColliderBodyRows();
+  }
+
+  private stageCollisionBounds(): void {
+    const colliders = this.colliders;
+    const c = colliders.columns;
+    const b = this.bodies.columns;
+    for (let row = 0; row < colliders.size; row++) {
+      const body = c.bodyRow[row]!;
+      if (b.type[body] === BODY_STATIC || (b.flags[body]! & BODY_AWAKE) === 0) continue;
+      colliders.updatePose(row, b);
+      this.broadPhase.moveProxy(c.proxy[row]!, c.aabb, row * 6);
+    }
+  }
+
+  private stageBroadPhase(): void {
+    const c = this.colliders.columns;
+    const types = this.bodies.columns.type;
+    this.contacts.findNewPairs((a, b) => {
+      const bodyA = c.bodyRow[a]!;
+      const bodyB = c.bodyRow[b]!;
+      if (bodyA === bodyB) return false;
+      if (types[bodyA] !== BODY_DYNAMIC && types[bodyB] !== BODY_DYNAMIC) return false;
+      return shouldCollide(
+        c.layer[a]!,
+        c.mask[a]!,
+        c.group[a]!,
+        c.layer[b]!,
+        c.mask[b]!,
+        c.group[b]!,
+      );
+    });
+  }
+
+  private stageNarrowPhase(): void {
+    const c = this.colliders.columns;
+    const b = this.bodies.columns;
+    const isMoving = (body: number) =>
+      b.type[body] !== BODY_STATIC && (b.flags[body]! & BODY_AWAKE) !== 0;
+    this.contacts.collide({
+      speculativeDistance: this.collision.speculativeDistance,
+      edgeAxisTolerance: this.collision.edgeAxisTolerance,
+      contactMatchDistance: this.collision.contactMatchDistance,
+      frictionCombine: this.material.frictionCombine,
+      restitutionCombine: this.material.restitutionCombine,
+      isActive: (rowA, rowB) => isMoving(c.bodyRow[rowA]!) || isMoving(c.bodyRow[rowB]!),
+    });
+    // A moving body touching a sleeping one wakes it before the solver runs.
+    this.forEachTouchingBodyPair((bodyA, bodyB) => {
+      const awakeA = isMoving(bodyA);
+      const awakeB = isMoving(bodyB);
+      if (awakeA && !awakeB && b.type[bodyB] === BODY_DYNAMIC) this.bodies.setAwake(bodyB, true);
+      if (awakeB && !awakeA && b.type[bodyA] === BODY_DYNAMIC) this.bodies.setAwake(bodyA, true);
+    });
+    this.flushContactEvents();
+  }
+
+  /**
+   * Groups dynamic bodies connected by touching contacts into islands
+   * (union-find) and puts an island to sleep when all its bodies have rested
+   * for `timeToSleep`. An island containing any restless body is fully
+   * awake, which also wakes sleeping bodies a moving body has reached.
+   */
+  private stageSleep(): void {
+    const bodies = this.bodies;
+    const b = bodies.columns;
+    const n = bodies.size;
+    const islands = this.islands;
+    islands.reset(n);
+    this.forEachTouchingBodyPair((bodyA, bodyB) => {
+      if (b.type[bodyA] === BODY_DYNAMIC && b.type[bodyB] === BODY_DYNAMIC)
+        islands.union(bodyA, bodyB);
+    });
+    const sleep = this.sleep;
+    const linear = sleep.linearThreshold * sleep.linearThreshold;
+    const angular = sleep.angularThreshold * sleep.angularThreshold;
+    if (this.minSleep.length < n)
+      this.minSleep = new Float64Array(Math.max(n, 2 * this.minSleep.length));
+    const minSleep = this.minSleep;
+    minSleep.fill(Infinity, 0, n);
+    for (let row = 0; row < n; row++) {
+      if (b.type[row] !== BODY_DYNAMIC) continue;
+      if ((b.flags[row]! & BODY_AWAKE) !== 0) {
+        const isResting =
+          sleep.enabled &&
+          (b.flags[row]! & BODY_ALLOW_SLEEP) !== 0 &&
+          this.isResting(row, linear, angular);
+        b.sleepTime[row] = isResting ? b.sleepTime[row]! + this.dt : 0;
+      }
+      const root = islands.find(row);
+      if (b.sleepTime[row]! < minSleep[root]!) minSleep[root] = b.sleepTime[row]!;
+    }
+    let awake = 0;
+    let islandCount = 0;
+    for (let row = 0; row < n; row++) {
+      if (b.type[row] !== BODY_DYNAMIC) {
+        if (b.type[row] === BODY_KINEMATIC) awake++;
+        continue;
+      }
+      const root = islands.find(row);
+      if (root === row) islandCount++;
+      const shouldSleep = sleep.enabled && minSleep[root]! >= sleep.timeToSleep;
+      const isAwake = bodies.isAwake(row);
+      if (shouldSleep && isAwake) bodies.setAwake(row, false);
+      else if (!shouldSleep && !isAwake) bodies.setAwake(row, true);
+      if (!shouldSleep) awake++;
+    }
+    this.statistics.islandCount = islandCount;
+    this.statistics.awakeBodyCount = awake;
+  }
+
+  private stageFinalize(): void {
+    this.clearForces();
+    const s = this.statistics;
+    s.bodyCount = this.bodies.size;
+    s.colliderCount = this.colliders.size;
+    const contacts = this.contacts.contacts;
+    s.contactCount = contacts.size;
+    let touching = 0;
+    for (let row = 0; row < contacts.size; row++) {
+      if ((contacts.columns.flags[row]! & CONTACT_TOUCHING) !== 0) touching++;
+    }
+    s.touchingContactCount = touching;
+  }
+
+  /** Visits the body rows of every touching, non-sensor contact. */
+  private forEachTouchingBodyPair(visit: (bodyA: number, bodyB: number) => void): void {
+    const c = this.colliders.columns;
+    const contacts = this.contacts.contacts;
+    const cc = contacts.columns;
+    for (let row = 0; row < contacts.size; row++) {
+      if ((cc.flags[row]! & (CONTACT_TOUCHING | CONTACT_SENSOR)) !== CONTACT_TOUCHING) continue;
+      visit(
+        c.bodyRow[this.colliders.rowOf(cc.colliderA[row]! as Entity)]!,
+        c.bodyRow[this.colliders.rowOf(cc.colliderB[row]! as Entity)]!,
+      );
+    }
+  }
+
+  // ---------------------------------------------------------- internals
+
+  private refreshSettings(): void {
+    const store = this.configuration;
+    this.world = store.resolve(worldSchema);
+    this.solverSettings = store.resolve(solverSchema, { system: "solver" });
+    this.collision = store.resolve(collisionSchema, { system: "collision" });
+    this.sleep = store.resolve(sleepSchema, { system: "sleep" });
+    this.material = store.resolve(materialSchema);
+    this.onSettingsRefreshed();
+  }
+
+  /** Applies committed configuration changes to the stores and caches they affect. */
+  private applyChanges(changes: readonly ParameterChange[]): void {
+    let allBodies = false;
+    let allColliders = false;
+    let rebuildBroadPhase = false;
+    const bodies = new Set<Entity>();
+    const groups = new Set<string>();
+    const colliders = new Set<Entity>();
+    for (const change of changes) {
+      if (change.schema === bodySchema.id) {
+        if (change.level === "object") bodies.add(change.target as Entity);
+        else if (change.level === "group") groups.add(change.target as string);
+        else allBodies = true;
+      } else if (change.schema === materialSchema.id) {
+        if (change.level === "object") colliders.add(change.target as Entity);
+        else allColliders = true;
+      } else if (change.schema === collisionSchema.id && change.key === "aabbMargin") {
+        rebuildBroadPhase = true;
+      }
+    }
+    for (let row = 0; row < this.bodies.size; row++) {
+      const entity = this.bodies.entityAt(row);
+      const group = this.bodyGroups.get(entity);
+      if (allBodies || bodies.has(entity) || (group !== undefined && groups.has(group))) {
+        this.refreshBodyParameters(row, entity);
+      }
+    }
+    if (allColliders || colliders.size > 0) {
+      const massDirty = new Set<Entity>();
+      for (let row = 0; row < this.colliders.size; row++) {
+        const entity = this.colliders.entityAt(row);
+        if (!allColliders && !colliders.has(entity)) continue;
+        if (this.refreshColliderMaterial(row, entity))
+          massDirty.add(this.colliders.columns.body[row]! as Entity);
+      }
+      for (const body of massDirty) this.recomputeMass(body);
+    }
+    if (rebuildBroadPhase) this.rebuildBroadPhase();
+  }
+
+  private refreshBodyParameters(row: number, entity: Entity): void {
+    const group = this.bodyGroups.get(entity);
+    const values = this.configuration.resolve(bodySchema, {
+      ...(group === undefined ? {} : { group }),
+      object: entity,
+    });
+    const b = this.bodies.columns;
+    b.linearDamping[row] = values.linearDamping;
+    b.angularDamping[row] = values.angularDamping;
+    b.gravityFactor[row] = values.gravityFactor;
+    b.maxLinearSpeed[row] = values.maxLinearSpeed;
+    b.maxAngularSpeed[row] = values.maxAngularSpeed;
+    b.flags[row] = values.allowSleep
+      ? b.flags[row]! | BODY_ALLOW_SLEEP
+      : b.flags[row]! & ~BODY_ALLOW_SLEEP;
+    if (!values.allowSleep && b.type[row] === BODY_DYNAMIC) this.bodies.setAwake(row, true);
+  }
+
+  /** Writes resolved material values; returns true when the density changed. */
+  private refreshColliderMaterial(row: number, entity: Entity): boolean {
+    const values = this.configuration.resolve(materialSchema, { object: entity });
+    const c = this.colliders.columns;
+    const densityChanged = c.density[row] !== values.density;
+    c.density[row] = values.density;
+    c.friction[row] = values.friction;
+    c.restitution[row] = values.restitution;
+    return densityChanged;
+  }
+
+  private rebuildBroadPhase(): void {
+    this.broadPhase.margin = this.collision.aabbMargin;
+    const c = this.colliders.columns;
+    for (let row = 0; row < this.colliders.size; row++) {
+      this.broadPhase.destroyProxy(c.proxy[row]!);
+      c.proxy[row] = this.broadPhase.createProxy(c.aabb, row * 6, this.colliders.entityAt(row));
+    }
+  }
+
+  private releaseBody(body: Entity): void {
+    this.destroyingBody = body;
+    try {
+      for (const collider of [...(this.bodyColliders.get(body) ?? [])]) {
+        if (this.ecs.isAlive(collider)) this.ecs.despawn(collider);
+      }
+    } finally {
+      this.destroyingBody = undefined;
+    }
+    this.bodyColliders.delete(body);
+    this.bodyGroups.delete(body);
+    this.configuration.dropObject(body);
+  }
+
+  private releaseCollider(row: number, collider: Entity): void {
+    const c = this.colliders.columns;
+    this.broadPhase.destroyProxy(c.proxy[row]!);
+    this.contacts.removeContactsOf(collider);
+    this.flushContactEvents();
+    const body = c.body[row]! as Entity;
+    const list = this.bodyColliders.get(body);
+    if (list !== undefined) {
+      const index = list.indexOf(collider);
+      if (index >= 0) list.splice(index, 1);
+    }
+    this.configuration.dropObject(collider);
+    if (body !== this.destroyingBody && this.bodies.has(body)) {
+      this.wake(this.bodies.rowOf(body));
+      this.recomputeMass(body);
+    }
+  }
+
+  private flushContactEvents(): void {
+    const c = this.colliders.columns;
+    const bodyOf = (collider: Entity) => {
+      const row = this.colliders.rowOf(collider);
+      return (row >= 0 ? c.body[row]! : -1) as BodyId;
+    };
+    const send = (events: ContactEvent[], type: EventType<ContactEventData>) => {
+      const queue = this.ecs.events(type);
+      for (const event of events) {
+        queue.send({
+          colliderA: event.colliderA as ColliderId,
+          colliderB: event.colliderB as ColliderId,
+          bodyA: bodyOf(event.colliderA),
+          bodyB: bodyOf(event.colliderB),
+          isSensor: event.isSensor,
+        });
+      }
+      events.length = 0;
+    };
+    send(this.contacts.beginEvents, this.setup.began);
+    send(this.contacts.endEvents, this.setup.ended);
+  }
+
+  private clearEvents(): void {
+    this.ecs.events(this.setup.began).clear();
+    this.ecs.events(this.setup.ended).clear();
+  }
+
+  private eventList(type: EventType<ContactEventData>): ContactEventData[] {
+    const list: ContactEventData[] = [];
+    this.ecs.events(type).forEach((event) => list.push(event));
+    return list;
+  }
+}
+
+/** Extracts the per-body configuration parameters present in a descriptor. */
+export function bodyParameters(descriptor: object): SchemaPatch<typeof bodySchema.parameters> {
+  const result: Record<string, unknown> = {};
+  for (const key of Object.keys(bodySchema.parameters)) {
+    const value = (descriptor as Record<string, unknown>)[key];
+    if (value !== undefined) result[key] = value;
+  }
+  return result as SchemaPatch<typeof bodySchema.parameters>;
+}
+
+/** Extracts material overrides present in a collider descriptor. */
+export function materialParameters(descriptor: {
+  readonly density?: number;
+  readonly friction?: number;
+  readonly restitution?: number;
+}): SchemaPatch<typeof materialSchema.parameters> {
+  const result: Record<string, number> = {};
+  if (descriptor.density !== undefined) result.density = descriptor.density;
+  if (descriptor.friction !== undefined) result.friction = descriptor.friction;
+  if (descriptor.restitution !== undefined) result.restitution = descriptor.restitution;
+  return result;
+}
+
+/** Validates collision filter values of a collider descriptor. */
+export function filterParameters(descriptor: {
+  readonly layer?: number;
+  readonly mask?: number;
+  readonly group?: number;
+}): { layer?: number; mask?: number; group?: number } {
+  const result: { layer?: number; mask?: number; group?: number } = {};
+  const check = (value: number | undefined, path: string, min: number, max: number) => {
+    if (value === undefined) return undefined;
+    if (!Number.isInteger(value) || value < min || value > max) {
+      throw new ValidationError(path, `expected an integer in [${min}, ${max}]`);
+    }
+    return value;
+  };
+  const layer = check(descriptor.layer, "layer", 0, 0xffffffff);
+  const mask = check(descriptor.mask, "mask", 0, 0xffffffff);
+  const group = check(descriptor.group, "group", -0x80000000, 0x7fffffff);
+  if (layer !== undefined) result.layer = layer;
+  if (mask !== undefined) result.mask = mask;
+  if (group !== undefined) result.group = group;
+  return result;
+}
+
+/** Validates a body type name from a descriptor. */
+export function requireBodyType(type: unknown): BodyTypeName {
+  const name = type ?? "dynamic";
+  if (name !== "static" && name !== "kinematic" && name !== "dynamic") {
+    throw new ValidationError("type", `unknown body type "${String(name)}"`);
+  }
+  return name;
+}

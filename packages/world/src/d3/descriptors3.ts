@@ -1,13 +1,7 @@
 import { ValidationError } from "@ningy/physics-core";
-import type { Entity } from "@ningy/physics-core";
 import type { Shape3 } from "@ningy/physics-collision";
 import type { BodyTypeName } from "@ningy/physics-dynamics";
 import { Quaternion, type QuaternionLike, Vector3, type Vector3Like } from "@ningy/physics-math";
-
-declare const colliderBrand: unique symbol;
-
-/** Identity of a collider; colliders are ECS entities like bodies. */
-export type ColliderId = Entity & { readonly [colliderBrand]: true };
 
 /** Vectors accept `[x, y, z]` tuples or any `{ x, y, z }` object. */
 export type Vector3Input = readonly [number, number, number] | Vector3Like;
