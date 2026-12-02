@@ -72,6 +72,12 @@ export interface RigidBodyInit3 {
  *   or the integration kernels have run.
  */
 export class RigidBodyStore3 {
+  /**
+   * Runs before a body's row is removed, whichever path removed it (physics
+   * API or ECS despawn), so the owner can release dependent state such as
+   * the body's colliders.
+   */
+  onRemove: ((row: number, entity: Entity) => void) | undefined;
   private readonly rows: EntityRows;
   private readonly store: SoaStore<typeof RIGID_BODY_SCHEMA3>;
 
@@ -143,8 +149,11 @@ export class RigidBodyStore3 {
   }
 
   remove(entity: Entity): boolean {
+    const existing = this.rows.rowOf(entity);
+    if (existing < 0) return false;
+    this.onRemove?.(existing, entity);
+    // The hook may have changed other rows; look the entity up again.
     const row = this.rows.remove(entity);
-    if (row < 0) return false;
     this.store.swapRemove(row);
     return true;
   }

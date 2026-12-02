@@ -56,8 +56,11 @@ describe("RigidBodyStore3", () => {
     const store = new RigidBodyStore3(1);
     for (let i = 1; i <= 3; i++)
       store.insert(entity(i), { type: BODY_DYNAMIC, position: new Vector3(i, 0, 0) }, 0);
+    const removed: number[] = [];
+    store.onRemove = (_row, e) => removed.push(e);
     expect(store.remove(entity(1))).toBe(true);
     expect(store.remove(entity(1))).toBe(false);
+    expect(removed).toEqual([1]);
     expect(store.size).toBe(2);
     expect(store.columns.position[store.rowOf(entity(3)) * 3]).toBe(3);
   });
