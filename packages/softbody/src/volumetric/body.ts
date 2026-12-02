@@ -25,6 +25,7 @@ import {
 } from "../collision/surface-contacts.js";
 import { deformableParameters, type DeformableSettings } from "../material/deformable.js";
 export interface TetrahedralOptions {
+  readonly name?: string;
   readonly vertices: readonly Vector3[];
   readonly cells: readonly Tet[];
   readonly pinned?: readonly number[];
@@ -107,11 +108,13 @@ export class TetrahedralBody {
     private readonly members: (ParticleId | undefined)[],
     private readonly cells: Element[],
     config: Configuration<typeof deformableParameters>,
+    readonly name: string,
   ) {
     this.configuration = config;
     this.exposed = boundary(cells);
     this.updateNeighbors();
     this.detach = particles.addStage({
+      resource: { name, value: this },
       archive: { kind: "tetrahedral", capture: () => this.snapshot() },
       forces: (_, h) => this.accumulate(h),
       project: (_, h) => this.project(h),
@@ -125,6 +128,7 @@ export class TetrahedralBody {
     });
   }
   static create(particles: ParticleSystem3D, o: TetrahedralOptions): TetrahedralBody {
+    const name = particles.stageName("volume/", o.name);
     const cells = elements(o.vertices, o.cells);
     boundary(cells);
     const density = positive(o.density ?? 1000, "density"),
@@ -152,7 +156,7 @@ export class TetrahedralBody {
             fixed: pinned.has(i),
           }),
         );
-      return new TetrahedralBody(particles, vertices, members, cells, config);
+      return new TetrahedralBody(particles, vertices, members, cells, config, name);
     } catch (error) {
       for (const id of members) if (particles.has(id)) particles.destroy(id);
       throw error;
@@ -351,6 +355,7 @@ export class TetrahedralBody {
   }
   snapshot(): StateValue {
     return copyStateValue({
+      name: this.name,
       points: this.points,
       members: this.members.map((p) => (p ? [p.index, p.generation] : null)),
       cells: this.cells.map((c) => ({ nodes: c.nodes, dm: [...c.rest.dm], active: c.active })),
@@ -395,6 +400,7 @@ export class TetrahedralBody {
       members,
       cells,
       config,
+      particles.stageName("volume/", typeof s.name === "string" ? s.name : undefined),
     );
   }
   dispose(): void {

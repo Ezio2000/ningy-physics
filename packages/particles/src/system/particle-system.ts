@@ -60,6 +60,7 @@ export type ParticleStageLoader = (
   state: StateValue,
 ) => void;
 export interface ParticleStage {
+  readonly resource?: { readonly name: string; readonly value: unknown };
   readonly archive?: { readonly kind: string; capture(): StateValue };
   emit?(particles: ParticleSystem3D, dt: number): void;
   /** Accumulate forces before integrating the substep. */
@@ -192,8 +193,22 @@ export class ParticleSystem3D {
     f.fy[i] = f.fy[i]! + force[1];
     f.fz[i] = f.fz[i]! + force[2];
   }
+  stageResource(name: string): unknown {
+    return this.stages.find((s) => s.resource?.name === name)?.resource?.value;
+  }
+  stageName(prefix: string, requested?: string): string {
+    if (requested !== undefined) {
+      if (!requested || this.stages.some((s) => s.resource?.name === requested))
+        throw new Error("Invalid or occupied particle stage name");
+      return requested;
+    }
+    let i = 0;
+    while (this.stages.some((s) => s.resource?.name === prefix + i)) i++;
+    return prefix + i;
+  }
   addStage(stage: ParticleStage): () => void {
     this.requireIdle();
+    if (stage.resource) this.stageName("", stage.resource.name);
     if (this.stages.includes(stage)) throw new Error("Particle stage already attached");
     this.stages = [...this.stages, stage];
     return () => {
