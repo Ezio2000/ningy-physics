@@ -1,6 +1,8 @@
 # @ningy/physics-world
 
-物理世界外观（Facade）：`PhysicsWorld3D`。
+物理世界外观（Facade）：`PhysicsWorld3D` 与 `PhysicsWorld2D`。
+
+两者继承 `PhysicsWorldBase`（模板方法）：生命周期、配置、预设、管线、物理岛、休眠与事件只实现一次，维度相关的积分、约束准备、求解、质量合成与位姿 API 由子类提供。
 
 - 生命周期：刚体与碰撞体都是 ECS 实体；领域存储（`RigidBodyStore3`、`ColliderStore3`）注册为 ECS 组件存储，经物理 API 或 `world.ecs.despawn` 删除时都会释放碰撞体、代理、接触与配置覆盖。
 - 模拟管线：内置阶段（`STAGE`）是按名称约束排序的 ECS 系统，扩展阶段通过 `world.pipeline.add` 插入。顺序：配置更新 → 力场 → 速度积分 → 碰撞包围盒 → Broad Phase → Narrow Phase → 约束准备 → 速度求解 → 位置积分 → 位置求解 → 物理岛与休眠 → 收尾。
@@ -10,3 +12,11 @@
 - 事件与查询：接触开始 / 结束事件（`contactBegan` / `contactEnded`，亦可从 ECS 事件队列读取）、射线、AABB 查询、统计信息。
 
 模拟期间（扩展阶段内）不能直接创建或销毁刚体，应使用 `world.ecs.commands`。
+
+## 2D
+
+`PhysicsWorld2D` 使用平面位姿（位置 + 角度）与标量角速度 / 力矩，支持圆、凸多边形（≤ 8 顶点）与胶囊。
+
+- 向量输入接受 `[x, y]` 或 `{ x, y }`；重力配置为 `[x, y]`，存储为 `world.gravity` 的 x、y 分量。
+- `fixedRotation: true` 锁定旋转。
+- 速度求解默认使用 2×2 法向块求解器（`solver.blockSolving`），两点流形一次迭代即可得到精确的法向冲量；病态流形自动退回顺序扫描。

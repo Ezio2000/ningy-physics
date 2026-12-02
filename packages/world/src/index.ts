@@ -34,3 +34,15 @@ export {
   type ConfigurableSystem3,
   type ContactEvent3,
 } from "./d3/physics-world3.js";
+export {
+  type Vector2Input,
+  type BodyDescriptor2,
+  type ColliderDescriptor2,
+  toVector2,
+} from "./d2/descriptors2.js";
+export { RigidBody2, Collider2, ContactBegan2, ContactEnded2 } from "./d2/components2.js";
+export {
+  PhysicsWorld2D,
+  type WorldConfiguration2,
+  type WorldOptions2,
+} from "./d2/physics-world2.js";
