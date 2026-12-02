@@ -1,0 +1,28 @@
+/**
+ * Runs all benchmark suites and prints Markdown tables. Usage:
+ *   pnpm benchmark            # all suites
+ *   pnpm benchmark world ecs  # selected suites
+ */
+import os from "node:os";
+import { collisionCases } from "../../benchmarks/collision/collision.bench.ts";
+import { ecsCases } from "../../benchmarks/ecs/ecs.bench.ts";
+import { worldCases } from "../../benchmarks/world/world.bench.ts";
+import { type BenchmarkCase, formatResults, runCase } from "./harness.ts";
+
+const suites: Record<string, () => BenchmarkCase[]> = {
+  ecs: ecsCases,
+  collision: collisionCases,
+  world: worldCases,
+};
+
+const selected = process.argv.slice(2);
+const names = selected.length > 0 ? selected : Object.keys(suites);
+console.log(
+  `Node ${process.version}, ${os.cpus()[0]?.model ?? "unknown CPU"}, ${os.cpus().length} cores, ${os.platform()} ${os.arch()}`,
+);
+for (const name of names) {
+  const suite = suites[name];
+  if (suite === undefined) throw new Error(`Unknown suite "${name}"`);
+  console.log(`\n### ${name}\n`);
+  console.log(formatResults(suite().map((benchmark) => runCase(benchmark))));
+}

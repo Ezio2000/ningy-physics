@@ -14,7 +14,8 @@
     "test": "pnpm build && vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "changeset": "changeset",
-    "example": "pnpm build && node examples/getting-started/falling-boxes.ts"
+    "example": "pnpm build && node examples/getting-started/falling-boxes.ts",
+    "benchmark": "pnpm build && node tools/benchmark/run.ts"
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",
