@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics",
-  "version": "0.0.0",
+  "version": "0.1.0-rc.0",
   "description": "Ningy Physics public API for two-dimensional and three-dimensional simulation.",
   "type": "module",
   "license": "UNLICENSED",

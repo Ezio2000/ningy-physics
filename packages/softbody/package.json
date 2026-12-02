@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-softbody",
-  "version": "0.0.0",
+  "version": "0.1.0-rc.0",
   "description": "Rope and cloth topology with pinned vertices and compliant stretch, shear and bending constraints.",
   "type": "module",
   "license": "UNLICENSED",

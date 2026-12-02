@@ -1,7 +1,7 @@
 {
   "name": "@ningy/parameter-lab",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.0.1-rc.0",
   "type": "module",
   "dependencies": {
     "@ningy/physics": "workspace:*"

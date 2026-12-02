@@ -22,4 +22,4 @@
 "@ningy/physics-diagnostics": minor
 ---
 
-Introduce fixed-step rigid-body simulation, continuous round-shape collision, distance joints, diagnostics and coupled particle, soft-body and fluid domains.
+Ship the initial Ningy Physics engine across 21 independent ESM packages. It includes planar and spatial rigid bodies, convex and mesh collision, continuous detection, constraint solvers, articulated bodies, characters and vehicles, coupled particle, soft-body and fluid simulation, hierarchical configuration, portable snapshots, diagnostics and optional JavaScript, WebAssembly, SIMD and worker computation.

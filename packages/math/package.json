@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-math",
-  "version": "0.0.0",
+  "version": "0.1.0-rc.0",
   "description": "Planar and spatial vectors, rotations and unit-quaternion integration.",
   "type": "module",
   "license": "UNLICENSED",

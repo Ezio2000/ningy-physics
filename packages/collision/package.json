@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-collision",
-  "version": "0.0.0",
+  "version": "0.1.0-rc.0",
   "description": "Filtered sweep-and-prune, analytic round-shape contacts and closest ray queries.",
   "type": "module",
   "license": "UNLICENSED",
