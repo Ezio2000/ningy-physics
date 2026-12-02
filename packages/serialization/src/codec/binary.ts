@@ -116,8 +116,12 @@ class Reader {
         return false;
       case 2:
         return true;
-      case 3:
-        return this.view.getFloat64(this.take(8), true);
+      case 3: {
+        const n = this.view.getFloat64(this.take(8), true);
+        // Older embedded engines can hash an integer read as a double differently from the same slot index.
+        // Math.trunc preserves signed zero and the exact value of every integral binary64 number.
+        return Number.isInteger(n) ? Math.trunc(n) : n;
+      }
       case 4:
         return this.string();
       case 5: {

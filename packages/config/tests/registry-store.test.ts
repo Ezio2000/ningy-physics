@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   ParameterRegistry,
   ConfigurationStore,
@@ -39,6 +39,37 @@ function fresh() {
   s.define({ id: "car", level: "object", domain: "vehicle", parent: "cars" });
   return s;
 }
+it("keeps the primary and rollback errors on an embedded host in transactions and restores", () => {
+  const store = fresh(),
+    saved = store.snapshot();
+  const primary = new Error("commit"),
+    secondary = new Error("rollback");
+  store.prepare("car", () => ({
+    commit() {
+      throw primary;
+    },
+    rollback() {
+      throw secondary;
+    },
+  }));
+  store.update("world", { margin: 0.45 });
+  const queued = store.snapshot();
+  vi.stubGlobal("AggregateError", undefined);
+  try {
+    for (const attempt of [() => store.boundary("rebuild"), () => store.restore(saved)]) {
+      expect(attempt).toThrowError(
+        expect.objectContaining({
+          name: "AggregateError",
+          cause: primary,
+          errors: [primary, secondary],
+        }),
+      );
+      expect(store.snapshot()).toEqual(queued);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 it("registers qualified metadata, compound schema fields and normalized engineering units", () => {
   const r = new ParameterRegistry(),
     s = {

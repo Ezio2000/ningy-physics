@@ -1,7 +1,7 @@
 import { build } from "vite";
 import { copyFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { verifyMiniGame } from "./mini-game-host.mjs";
+import { verifyMiniGame, verifyQuickJs } from "./mini-game-host.mjs";
 import { runtimeScenes } from "../../tests/fixtures/runtime-scenes.mjs";
 
 const verify = process.argv.includes("--verify");
@@ -52,6 +52,15 @@ for (const [platform, api] of [
         api,
         acceptance ? references : undefined,
       );
+    if (verify && process.env.NINGY_QUICKJS) {
+      const scenes = verifyQuickJs(
+        process.env.NINGY_QUICKJS,
+        resolve(out, "game.js"),
+        api,
+        acceptance ? references : undefined,
+      );
+      console.log(JSON.stringify({ runtime: "QuickJS", platform, frames: 121, scenes }));
+    }
     console.log(
       platform +
         " · " +

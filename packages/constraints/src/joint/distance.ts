@@ -2,6 +2,7 @@ import { distanceJointParameters } from "./schema.js";
 import {
   HandleTable,
   SparseIndex,
+  integer,
   positive,
   nonnegative,
   stateRecord,
@@ -9,7 +10,7 @@ import {
   type StateValue,
   type Handle,
 } from "@ningy/physics-core";
-import { Float64Columns } from "@ningy/physics-memory";
+import { IndexedFloat64Columns } from "@ningy/physics-memory";
 
 export interface DistanceParameters {
   readonly length?: number;
@@ -34,14 +35,14 @@ const columns = [
 ] as const;
 /** Center-to-center distance constraints. Each endpoint is a stable key in the same point store. */
 export class DistanceConstraints<Kind extends string = "distance-constraint"> {
-  readonly data: Float64Columns<(typeof columns)[number]>;
+  readonly data: IndexedFloat64Columns<(typeof columns)[number], "keyA" | "keyB">;
   constructor(
     private readonly handles = new HandleTable<Kind>(),
     options: number | import("@ningy/physics-memory").ColumnOptions = 16,
   ) {
-    this.data = new Float64Columns(columns, options);
+    this.data = new IndexedFloat64Columns(columns, ["keyA", "keyB"], options);
   }
-  private readonly rows = new SparseIndex();
+  private rows = new SparseIndex();
   get size(): number {
     return this.data.size;
   }
@@ -59,37 +60,55 @@ export class DistanceConstraints<Kind extends string = "distance-constraint"> {
     };
   }
   loadState(input: StateValue, validate: (key: number) => void): void {
-    this.loadRows(input, validate);
-    if (this.handles.size !== this.size) throw new RangeError("Constraint count mismatch");
+    this.restoreRows(input, validate, true);
   }
   /** Load distance membership when the world shares one identity table across joint types. */
   loadRows(input: StateValue, validate: (key: number) => void): void {
+    this.restoreRows(input, validate, false);
+  }
+  private restoreRows(
+    input: StateValue,
+    validate: (key: number) => void,
+    ownsAllHandles: boolean,
+  ): void {
     if (this.size) throw new Error("Expected an empty constraint store");
     const s = stateRecord(input);
-    this.handles.restore(s.handles);
-    this.data.loadState(
-      copyStateValue(s.columns),
-      (name, value) => Number.isFinite(value) || (name === "breakForce" && value === Infinity),
-    );
-
-    this.rows.restoreKeys(s.keys, this.size, (key) => {
-      if (!this.handles.at(key)) throw new RangeError("Invalid joint slot");
+    const nextRows = new SparseIndex();
+    this.handles.restore(s.handles, (liveCount, hasSlot) => {
+      this.data.loadState(copyStateValue(s.columns), (name, value) =>
+        name === "keyA" || name === "keyB"
+          ? value < 0xffffffff
+          : Number.isFinite(value) || (name === "breakForce" && value === Infinity),
+      );
+      try {
+        if (ownsAllHandles && liveCount !== this.size)
+          throw new RangeError("Constraint count mismatch");
+        nextRows.restoreKeys(s.keys, this.size, (key) => {
+          if (!hasSlot(key)) throw new RangeError("Invalid joint slot");
+        });
+        const f = this.data.fields;
+        for (let i = 0; i < this.size; i++) {
+          validate(f.keyA[i]!);
+          validate(f.keyB[i]!);
+          if (
+            f.keyA[i] === f.keyB[i] ||
+            f.length[i]! <= 0 ||
+            f.compliance[i]! < 0 ||
+            f.damping[i]! < 0 ||
+            f.breakForce[i]! <= 0
+          )
+            throw new RangeError("Invalid distance constraint");
+        }
+      } catch (error) {
+        this.data.clear();
+        throw error;
+      }
     });
-    const f = this.data.fields;
-    for (let i = 0; i < this.size; i++) {
-      validate(f.keyA[i]!);
-      validate(f.keyB[i]!);
-      if (
-        f.keyA[i] === f.keyB[i] ||
-        f.length[i]! <= 0 ||
-        f.compliance[i]! < 0 ||
-        f.damping[i]! < 0 ||
-        f.breakForce[i]! <= 0
-      )
-        throw new RangeError("Invalid distance constraint");
-    }
+    this.rows = nextRows;
   }
   create(a: number, b: number, restLength: number, options: DistanceParameters = {}): Handle<Kind> {
+    integer(a, 0, 0xfffffffe, "first endpoint");
+    integer(b, 0, 0xfffffffe, "second endpoint");
     if (a === b) throw new RangeError("A distance constraint needs distinct endpoints");
     const length = positive(options.length ?? restLength, "rest length"),
       compliance = nonnegative(options.compliance ?? 0, "compliance"),

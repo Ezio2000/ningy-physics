@@ -13,7 +13,10 @@ import { benchmarkCcd } from "../../benchmarks/collision/ccd.mjs";
 import { benchmarkSolver } from "../../benchmarks/solver/support.mjs";
 import { benchmarkSolvers } from "../../benchmarks/solver/strategies.mjs";
 import { benchmarkMaterials } from "../../benchmarks/solver/materials.mjs";
-import { benchmarkConstraints } from "../../benchmarks/constraints/custom.mjs";
+import {
+  benchmarkConstraints,
+  benchmarkEndpointRestore,
+} from "../../benchmarks/constraints/custom.mjs";
 import { benchmarkWorld } from "../../benchmarks/world/step.mjs";
 import { benchmarkParticles } from "../../benchmarks/particles/integrate.mjs";
 import { benchmarkFluid } from "../../benchmarks/fluid/step.mjs";
@@ -55,6 +58,7 @@ for (const n of bodies) {
 results.push(
   benchmarkSolver(1000),
   benchmarkConstraints(),
+  ...benchmarkEndpointRestore(full ? 10000 : 1000),
   benchmarkQueries(full ? 100 : 32),
   ...benchmarkBroadPhases(full ? 10000 : 1000),
   ...benchmarkConvex(),

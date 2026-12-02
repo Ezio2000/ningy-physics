@@ -1,3 +1,5 @@
+import { aggregateError } from "../assertion/aggregate-error.js";
+
 export interface Disposable {
   dispose(): void;
 }
@@ -23,6 +25,6 @@ export class ResourceScope implements Disposable {
       } catch (e) {
         errors.push(e);
       }
-    if (errors.length) throw new AggregateError(errors, "Resource disposal failed");
+    if (errors.length) throw aggregateError(errors, "Resource disposal failed");
   }
 }

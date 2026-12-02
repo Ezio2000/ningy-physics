@@ -1,4 +1,5 @@
 import {
+  aggregateError,
   copyStateValue,
   hasOwnKey,
   integer,
@@ -314,7 +315,7 @@ export class ConfigurationStore<S extends Schema> {
           errors.push(e);
         }
       if (errors.length)
-        throw new AggregateError([error, ...errors], "Configuration rollback failed", {
+        throw aggregateError([error, ...errors], "Configuration rollback failed", {
           cause: error,
         });
       throw error;
@@ -429,7 +430,7 @@ export class ConfigurationStore<S extends Schema> {
           failures.push(e);
         }
       if (failures.length)
-        throw new AggregateError([error, ...failures], "Configuration restore rollback failed", {
+        throw aggregateError([error, ...failures], "Configuration restore rollback failed", {
           cause: error,
         });
       throw error;

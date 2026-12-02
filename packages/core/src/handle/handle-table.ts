@@ -51,8 +51,11 @@ export class HandleTable<Kind extends string> {
   snapshot(): HandleSnapshot {
     return { ...this.slots.snapshot(), generations: [...this.generations] };
   }
-  /** Atomically restore recycling order and generations. Acquire new instance-local handles using at(). */
-  restore(input: unknown): void {
+  /** Validate dependent memberships before committing the new recycling order and identities. */
+  restore(
+    input: unknown,
+    validate?: (liveCount: number, hasSlot: (key: number) => boolean) => void,
+  ): void {
     const snapshot = stateRecord(input);
     if (typeof snapshot.slots !== "number" || !Array.isArray(snapshot.free))
       throw new TypeError("Invalid handle snapshot");
@@ -63,6 +66,7 @@ export class HandleTable<Kind extends string> {
         integer(v, 0, Number.MAX_SAFE_INTEGER, "generation"),
       );
     const live = generations.map((g, i) => (slots.has(i) ? identity<Kind>(i, g) : undefined));
+    validate?.(slots.size, (key) => slots.has(key));
     this.slots = slots;
     this.generations = generations;
     this.live = live;

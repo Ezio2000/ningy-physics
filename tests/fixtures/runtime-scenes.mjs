@@ -30,6 +30,44 @@ function run(w, n, extract) {
     resumedHash = stateHash(restored.snapshot());
   return { hash, resumedHash, values: extract(w) };
 }
+function perBodySweep() {
+  const world = createWorld2D({
+    frequency: 64,
+    gravity: [0, 0],
+    sleepingEnabled: false,
+    determinismMode: "ordered",
+  });
+  const shape = circle(0.25),
+    collider = { friction: 0, restitution: 1 };
+  const a = world.createBody({
+    shape,
+    collider,
+    position: [-5.5, 0],
+    velocity: [64, 0],
+    motionQuality: { ccdMode: "sweep" },
+  });
+  const b = world.createBody({ shape, collider, position: [5.5, 0], velocity: [-64, 0] });
+  for (let i = 0; i < 6; i++) {
+    const x = 20 + 3 * i;
+    world.createBody({ type: "static", shape, position: [x, 10], collider: { sensor: true } });
+    world.createBody({ shape, position: [x, 10], velocity: [i === 0 ? -6 : 0, 0] });
+  }
+  // The midpoint save precedes impact. A lost per-body sweep lets the disks trade sides.
+  return run(world, runtimeCriteria.perBodySweep.steps, () => {
+    const left = world.getBody(a),
+      right = world.getBody(b);
+    if (left.velocity[0] !== -64 || right.velocity[0] !== 64)
+      throw new Error("The two equal-mass disks failed to exchange velocities");
+    if (world.contactCount !== 5) throw new Error("Expected five persistent sensor pairs");
+    return [
+      left.position[0],
+      right.position[0],
+      left.velocity[0],
+      right.velocity[0],
+      world.contactCount,
+    ];
+  });
+}
 export function runtimeScenes() {
   const basic = createWorld2D({
     gravity: [0, -4],
@@ -128,6 +166,7 @@ export function runtimeScenes() {
   ]);
   connectParticles2D(surfaceWorld, group, { name: "surface" });
   return {
+    perBodySweep: perBodySweep(),
     articulatedContact: run(linkWorld, runtimeCriteria.articulatedContact.steps, () => [
       ...rig.positions,
       ...rig.velocities,

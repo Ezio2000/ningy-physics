@@ -128,18 +128,22 @@ export class WorkerPool {
       queue[2 * i] = Math.floor((i * chunks) / workers);
       queue[2 * i + 1] = Math.floor(((i + 1) * chunks) / workers);
     }
-    const id = ++this.serial,
-      responses = await Promise.allSettled(
-        this.lanes.map((lane, i) =>
-          lane.send({ id, task, lane: i, lanes: workers, queues: this.queueMemory! }),
+    const id = ++this.serial;
+    // Every lane must finish writing shared storage before the next queued batch may reuse it.
+    const responses = await Promise.all(
+      this.lanes.map((lane, i) =>
+        lane.send({ id, task, lane: i, lanes: workers, queues: this.queueMemory! }).then(
+          (reply) => ({ reply }),
+          (error: unknown) => ({ error }),
         ),
-      );
+      ),
+    );
     const workerChunks: number[] = [];
     let stolen = 0;
     for (const r of responses) {
-      if (r.status === "rejected") throw r.reason;
-      workerChunks.push(r.value.chunks);
-      stolen += r.value.stolen;
+      if ("error" in r) throw r.error;
+      workerChunks.push(r.reply.chunks);
+      stolen += r.reply.stolen;
     }
     if (workerChunks.reduce((a, b) => a + b, 0) !== chunks)
       throw new Error("Worker task coverage mismatch");

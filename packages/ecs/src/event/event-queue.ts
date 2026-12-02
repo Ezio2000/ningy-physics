@@ -1,3 +1,5 @@
+import { aggregateError } from "@ningy/physics-core";
+
 /** Queued observer delivery. Events emitted by callbacks belong to the next dispatch. */
 export class EventQueue<T> {
   private listeners: readonly ((event: T) => void)[] = [];
@@ -38,6 +40,6 @@ export class EventQueue<T> {
     } finally {
       this.delivering = false;
     }
-    if (errors.length) throw new AggregateError(errors, "Event delivery failed");
+    if (errors.length) throw aggregateError(errors, "Event delivery failed");
   }
 }

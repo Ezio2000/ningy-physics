@@ -45,11 +45,21 @@ export interface ColumnStatistics {
 interface Format<T> {
   width: number;
   view: (buffer: ArrayBuffer, offset: number, n: number) => T;
+  accepts?: (value: number) => boolean;
 }
 const f64: Format<Float64Array> = { width: 8, view: (b, o, n) => new Float64Array(b, o, n) },
-  f32: Format<Float32Array> = { width: 4, view: (b, o, n) => new Float32Array(b, o, n) };
+  f32: Format<Float32Array> = {
+    width: 4,
+    view: (b, o, n) => new Float32Array(b, o, n),
+    accepts: (v) => !Number.isFinite(v) || Number.isFinite(Math.fround(v)),
+  },
+  u32: Format<Uint32Array> = {
+    width: 4,
+    view: (b, o, n) => new Uint32Array(b, o, n),
+    accepts: (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffffff,
+  };
 /** Dense, field-major numeric storage. Structural edits invalidate borrowed views or change row identities. */
-class DenseColumns<Field extends string, T extends RealArray> {
+class DenseColumns<Field extends string, T extends RealArray | Uint32Array> {
   private readonly names: readonly Field[];
   private readonly formats: Format<T>[];
   private readonly offsets: number[];
@@ -179,15 +189,15 @@ class DenseColumns<Field extends string, T extends RealArray> {
       previous = this.byteLength,
       view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let offset = 0;
-    for (let n = 0; n < this.names.length; n++)
+    for (let n = 0; n < this.names.length; n++) {
+      const name = this.names[n]!,
+        accepts = this.formats[n]!.accepts;
       for (let i = 0; i < count; i++, offset += 8) {
         const v = view.getFloat64(offset, true);
-        if (
-          !allow(this.names[n]!, v, i) ||
-          (this.formats[n]!.width === 4 && Number.isFinite(v) && !Number.isFinite(Math.fround(v)))
-        )
-          throw new RangeError("Invalid saved value for " + this.names[n]);
+        if (!allow(name, v, i) || (accepts && !accepts(v)))
+          throw new RangeError("Invalid saved value for " + name);
       }
+    }
     const next = capacity === this.reserved ? this.storage : this.allocate(capacity, previous);
     offset = 0;
     for (const name of this.names)
@@ -217,6 +227,28 @@ class DenseColumns<Field extends string, T extends RealArray> {
 export class Float64Columns<Field extends string> extends DenseColumns<Field, Float64Array> {
   constructor(fields: readonly Field[], options: number | ColumnOptions = 16) {
     super(fields, options, () => f64);
+  }
+}
+export type IndexedFloat64Fields<Field extends string, Index extends Field> = {
+  readonly [K in Field]: K extends Index ? Uint32Array : Float64Array;
+};
+/** Keeps stable integer indices and double-precision physical fields in one aligned buffer. */
+export class IndexedFloat64Columns<Field extends string, Index extends Field> extends DenseColumns<
+  Field,
+  Float64Array | Uint32Array
+> {
+  constructor(
+    fields: readonly Field[],
+    indices: readonly Index[],
+    options: number | ColumnOptions = 16,
+  ) {
+    const indexed = new Set<Field>(indices);
+    if (indexed.size !== indices.length || indices.some((field) => !fields.includes(field)))
+      throw new RangeError("Expected unique index columns from the field schema");
+    super(fields, options, (field) => (indexed.has(field) ? u32 : f64));
+  }
+  override get fields(): IndexedFloat64Fields<Field, Index> {
+    return super.fields as IndexedFloat64Fields<Field, Index>;
   }
 }
 export class RealColumns<Field extends string> extends DenseColumns<Field, RealArray> {

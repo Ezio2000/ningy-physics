@@ -1,6 +1,11 @@
-import { withNumericGuides } from "@ningy/physics-config";
-import { copyStateValue, stateRecord, stateArray, type StateValue } from "@ningy/physics-core";
-import { enumParameter, numberParameter } from "@ningy/physics-config";
+import {
+  copyStateValue,
+  hasOwnKey,
+  stateRecord,
+  stateArray,
+  type StateValue,
+} from "@ningy/physics-core";
+import { enumParameter, numberParameter, withNumericGuides } from "@ningy/physics-config";
 import { ConvexProxy } from "../narrowphase/support.js";
 export const ccdModes = ["discrete", "speculative", "sweep"] as const;
 export type CcdMode = (typeof ccdModes)[number];
@@ -50,7 +55,7 @@ export class MotionQualities {
   set(key: number, patch: BodyMotionQuality): void {
     const value = { ...this.get(key), ...patch };
     for (const [k, v] of Object.entries(value)) {
-      if (!Object.hasOwn(motionParameters, k)) throw new Error("Unknown motion quality " + k);
+      if (!hasOwnKey(motionParameters, k)) throw new Error("Unknown motion quality " + k);
       motionParameters[k as keyof BodyMotionQuality].parse(v);
     }
     this.remove(key);

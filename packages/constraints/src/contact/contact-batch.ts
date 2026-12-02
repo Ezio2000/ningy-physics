@@ -7,7 +7,7 @@ import {
   type SparseIndex,
   type StateValue,
 } from "@ningy/physics-core";
-import { Float64Columns } from "@ningy/physics-memory";
+import { IndexedFloat64Columns, type IndexedFloat64Fields } from "@ningy/physics-memory";
 import {
   decodeMixedMaterial,
   type MixedMaterial,
@@ -61,13 +61,13 @@ const columns = [
   "subshapeA",
   "subshapeB",
 ] as const;
-export type ContactFields = Readonly<Record<(typeof columns)[number], Float64Array>>;
+export type ContactFields = IndexedFloat64Fields<(typeof columns)[number], "keyA" | "keyB">;
 
 /** Persistent manifold rows keyed by entity pair and geometric feature, independent of dense body order. */
 export class ContactBatch {
-  readonly data: Float64Columns<(typeof columns)[number]>;
+  readonly data: IndexedFloat64Columns<(typeof columns)[number], "keyA" | "keyB">;
   constructor(options: number | import("@ningy/physics-memory").ColumnOptions = 16) {
-    this.data = new Float64Columns(columns, options);
+    this.data = new IndexedFloat64Columns(columns, ["keyA", "keyB"], options);
   }
   private readonly pairs = new Map<number, Map<number, number[]>>();
   private readonly memberships: number[][] = [];
@@ -112,10 +112,24 @@ export class ContactBatch {
   }
   loadState(input: StateValue, validate: (key: number) => void): void {
     if (this.size) throw new Error("Expected an empty contact cache");
+    const previousFrame = this.frame;
+    try {
+      this.restoreEmpty(input, validate);
+    } catch (error) {
+      this.invalidate();
+      this.frame = previousFrame;
+      throw error;
+    }
+  }
+  private restoreEmpty(input: StateValue, validate: (key: number) => void): void {
     const s = stateRecord(input);
     if (typeof s.frame !== "number") throw new TypeError("Invalid contact epoch");
     this.frame = integer(s.frame, 0, Number.MAX_SAFE_INTEGER, "contact epoch");
-    this.data.loadState(copyStateValue(s.columns));
+    this.data.loadState(
+      copyStateValue(s.columns),
+      (name, value) =>
+        Number.isFinite(value) && ((name !== "keyA" && name !== "keyB") || value < 0xffffffff),
+    );
     for (const entry of stateArray(s.materials ?? [])) {
       const [row, m] = stateArray(entry);
       if (typeof row !== "number" || this.materials.has(row))
@@ -193,28 +207,29 @@ export class ContactBatch {
   }
   touch(c: Readonly<ContactGeometry>, bodies: SparseIndex, p: ContactPose): void {
     let partners = this.pairs.get(c.a);
-    if (!partners) {
-      partners = new Map();
-      this.pairs.set(c.a, partners);
-    }
-    let points = partners.get(c.b);
-    if (!points) {
-      points = [];
-      partners.set(c.b, points);
-    }
+    let points = partners?.get(c.b);
     const fields = this.data.fields;
     let i = -1;
-    for (const row of points)
-      if (
-        fields.feature[row] === c.feature &&
-        fields.subshapeA[row] === c.subshapeA &&
-        fields.subshapeB[row] === c.subshapeB
-      ) {
-        i = row;
-        break;
-      }
+    if (points)
+      for (const row of points)
+        if (
+          fields.feature[row] === c.feature &&
+          fields.subshapeA[row] === c.subshapeA &&
+          fields.subshapeB[row] === c.subshapeB
+        ) {
+          i = row;
+          break;
+        }
     if (i < 0) {
       i = this.data.append();
+      if (!partners) {
+        partners = new Map();
+        this.pairs.set(c.a, partners);
+      }
+      if (!points) {
+        points = [];
+        partners.set(c.b, points);
+      }
       points.push(i);
       this.memberships[i] = points;
     }
