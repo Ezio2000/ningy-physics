@@ -30,4 +30,4 @@
 
 形状工厂可把业务参数编译成可共享几何资源。跨形状算法按类型对分派。自定义约束生成与内置约束相同的雅可比行，能参与求解、破断、唤醒和状态恢复。宿主注册版本化扩展以恢复相同的算法或系统。[扩展契约](docs/adr/0003-extensible-physics.md)
 
-约化坐标关节树拥有自己的广义坐标、速度与空间惯量。Featherstone 递推消去局部关节变量，点冲量可经关节树反馈到浮动基座。角色和车辆则调用世界查询与刚体冲量接口。[关节树数学](docs/mathematics/articulated-dynamics.md)
+约化坐标关节树拥有自己的广义坐标、速度与空间惯量。Featherstone 递推消去局部关节变量，点冲量可经关节树反馈到浮动基座。角色和车辆则调用世界查询与刚体冲量接口。[关节树数学](docs/mathematics/articulated-dynamics.md) · [连杆接触决策](docs/adr/0004-articulated-contacts.md)
