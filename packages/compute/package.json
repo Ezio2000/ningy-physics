@@ -4,7 +4,9 @@
   "description": "Portable JavaScript, WebAssembly and SIMD numerical batches, shared-memory workers and dependency scheduling.",
   "type": "module",
   "license": "UNLICENSED",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/worker/index.js"
+  ],
   "files": [
     "dist",
     "README.md"
@@ -14,6 +16,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "import": "./dist/worker/index.js"
     }
   },
   "scripts": {

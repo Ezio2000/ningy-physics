@@ -59,6 +59,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
   private readonly wakeContactBody = (key: number) => this.wakeKey(key);
   /** Exchange impulses with a dense batch of point-mass particles carrying collision radii. */
   resolveParticleContacts(batch: ParticleContactBatch, surface: ParticleSurface): number {
+    this.requireWritable();
     return coupleParticleContacts(
       batch,
       this.bodies,

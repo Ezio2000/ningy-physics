@@ -318,6 +318,9 @@ importers:
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:../collision
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config

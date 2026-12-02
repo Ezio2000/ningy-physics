@@ -1,14 +1,11 @@
 import type { DistanceConstraints } from "@ningy/physics-constraints";
-export interface PointMotion {
-  readonly x: Float64Array;
-  readonly y: Float64Array;
-  readonly z?: Float64Array;
-  readonly vx: Float64Array;
-  readonly vy: Float64Array;
-  readonly vz?: Float64Array;
-  readonly invMass: Float64Array;
-  readonly sleeping?: Float64Array;
-}
+import {
+  projectDistanceRow,
+  type PointMotion,
+  type WorkerPool,
+  type ConstraintSchedule,
+} from "@ningy/physics-compute";
+export type { PointMotion } from "@ningy/physics-compute";
 export interface PointIndex {
   rowOf(key: number): number;
 }
@@ -21,54 +18,42 @@ export function solveDistances<K extends string>(
   h: number,
   iterations: number,
 ): void {
-  const c = batch.data.fields,
-    invH = 1 / h,
-    invH2 = invH * invH;
+  const c = prepareRows(batch, index);
+  for (let pass = 0; pass < iterations; pass++)
+    for (let i = 0; i < batch.size; i++) projectDistanceRow(c, p, i, 1 / h);
+  finishRows(batch, p, h);
+}
+export async function solveDistancesAsync<K extends string>(
+  batch: DistanceConstraints<K>,
+  index: PointIndex,
+  p: PointMotion,
+  count: number,
+  h: number,
+  iterations: number,
+  pool: WorkerPool,
+  schedule: ConstraintSchedule,
+): Promise<void> {
+  const c = prepareRows(batch, index);
+  await pool.projectDistances(p, count, c, batch.size, h, iterations, schedule);
+  finishRows(batch, p, h);
+}
+function prepareRows<K extends string>(batch: DistanceConstraints<K>, index: PointIndex) {
+  const c = batch.data.fields;
   for (let i = 0; i < batch.size; i++) {
     c.a[i] = index.rowOf(c.keyA[i]!);
     c.b[i] = index.rowOf(c.keyB[i]!);
     c.lambda[i] = 0;
   }
-  for (let pass = 0; pass < iterations; pass++) {
-    for (let i = 0; i < batch.size; i++) {
-      const a = c.a[i]!,
-        b = c.b[i]!,
-        wa = p.invMass[a]!,
-        wb = p.invMass[b]!;
-      if ((!wa || p.sleeping?.[a]) && (!wb || p.sleeping?.[b])) continue;
-      const x = p.x[b]! - p.x[a]!,
-        y = p.y[b]! - p.y[a]!,
-        z = p.z ? p.z[b]! - p.z[a]! : 0,
-        length = Math.hypot(x, y, z);
-      if (length > 0) {
-        c.nx[i] = x / length;
-        c.ny[i] = y / length;
-        c.nz[i] = z / length;
-      }
-      const nx = c.nx[i]!,
-        ny = c.ny[i]!,
-        nz = c.nz[i]!,
-        alpha = c.compliance[i]! * invH2;
-      const dl = -(length - c.length[i]! + alpha * c.lambda[i]!) / (wa + wb + alpha);
-      c.lambda[i] = c.lambda[i]! + dl;
-      const da = wa * dl,
-        db = wb * dl;
-      p.x[a] = p.x[a]! - da * nx;
-      p.y[a] = p.y[a]! - da * ny;
-      p.x[b] = p.x[b]! + db * nx;
-      p.y[b] = p.y[b]! + db * ny;
-      p.vx[a] = p.vx[a]! - da * nx * invH;
-      p.vy[a] = p.vy[a]! - da * ny * invH;
-      p.vx[b] = p.vx[b]! + db * nx * invH;
-      p.vy[b] = p.vy[b]! + db * ny * invH;
-      if (p.z && p.vz) {
-        p.z[a] = p.z[a]! - da * nz;
-        p.z[b] = p.z[b]! + db * nz;
-        p.vz[a] = p.vz[a]! - da * nz * invH;
-        p.vz[b] = p.vz[b]! + db * nz * invH;
-      }
-    }
-  }
+  return c;
+}
+function finishRows<K extends string>(
+  batch: DistanceConstraints<K>,
+  p: PointMotion,
+  h: number,
+): void {
+  const c = batch.data.fields,
+    invH = 1 / h,
+    invH2 = invH * invH;
   for (let i = batch.size - 1; i >= 0; i--) {
     if (
       (!p.invMass[c.a[i]!] || p.sleeping?.[c.a[i]!]) &&

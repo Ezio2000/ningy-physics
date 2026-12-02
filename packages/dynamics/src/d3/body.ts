@@ -330,6 +330,10 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
   integratePositions(dt: number, backend: PositionBackend = javascriptBackend): void {
     const f = this.data.fields;
     backend.advance(f, this.size, dt, f.motion, f.sleeping);
+    this.integrateOrientations(dt);
+  }
+  integrateOrientations(dt: number): void {
+    const f = this.data.fields;
     for (let i = 0; i < this.size; i++) {
       if (f.motion[i] === STATIC || f.sleeping[i]) continue;
       const frame = this.principal[i];

@@ -1,4 +1,9 @@
-import { ComputeDispatch, type PositionBackend } from "@ningy/physics-compute";
+import {
+  ComputeDispatch,
+  type PositionBackend,
+  type WorkerPool,
+  type ConstraintSchedule,
+} from "@ningy/physics-compute";
 import {
   decodeRuntime,
   type RigidWorldSnapshot,
@@ -29,7 +34,7 @@ import {
   DistanceConstraints,
   type DistanceParameters,
 } from "@ningy/physics-constraints";
-import { solveDistances, type SolverSettings } from "@ningy/physics-solver";
+import { solveDistances, solveDistancesAsync, type SolverSettings } from "@ningy/physics-solver";
 import {
   WorldConfiguration,
   type WorldOptions,
@@ -67,6 +72,8 @@ export interface WorldContact<V> {
   readonly sensor: boolean;
 }
 
+type TickWork =
+  { kind: "motion"; dt: number } | { kind: "distance"; dt: number; iterations: number };
 interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
   readonly data: {
     readonly fields: IslandMotion &
@@ -76,6 +83,7 @@ interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
         readonly y: Float64Array;
         readonly z?: Float64Array;
         readonly gravityFactor: Float64Array;
+        readonly motion: Float64Array;
       };
   };
   readonly index: SparseIndex;
@@ -90,6 +98,7 @@ interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
   configure(row: number, patch: BodyParameters): void;
   integrateVelocities(dt: number, gravity: V): void;
   integratePositions(dt: number, backend: PositionBackend): void;
+  integrateOrientations(dt: number): void;
   clearForces(): void;
   applyForce(row: number, force: V, offset?: V): void;
   applyImpulse(row: number, impulse: V, offset?: V): void;
@@ -114,7 +123,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     "after-substep": [],
     "after-step": [],
   };
-  private phase: "idle" | "commands" | "stepping" | "faulted" = "idle";
+  private phase: "idle" | "commands" | "stepping" | "worker" | "faulted" = "idle";
   private accumulator = 0;
   private elapsed = 0;
   private ticks = 0;
@@ -138,6 +147,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.islands.wake(key, this.bodies.index, f);
   }
   wakeBody(id: BodyId): void {
+    this.requireWritable();
     this.wakeKey(this.entities.require(id));
   }
   isBodySleeping(id: BodyId): boolean {
@@ -263,6 +273,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     return this.joints.has(id);
   }
   configureJoint(id: JointId, patch: DistanceParameters): void {
+    this.requireWritable();
     this.joints.configure(id, patch);
     for (const key of this.joints.endpoints(id)) this.wakeKey(key);
   }
@@ -298,10 +309,12 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     return this.bodies.angularMomentum(this.row(body));
   }
   applyTorque(body: BodyId, torque: Spin): void {
+    this.requireWritable();
     this.bodies.applyTorque(this.row(body), torque);
     this.wakeKey(body.index);
   }
   applyAngularImpulse(body: BodyId, impulse: Spin): void {
+    this.requireWritable();
     this.bodies.applyAngularImpulse(this.row(body), impulse);
     this.wakeKey(body.index);
   }
@@ -322,14 +335,17 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     return max;
   }
   applyForce(body: BodyId, force: V, offset?: V): void {
+    this.requireWritable();
     this.bodies.applyForce(this.row(body), force, offset);
     this.wakeKey(body.index);
   }
   applyImpulse(body: BodyId, impulse: V, offset?: V): void {
+    this.requireWritable();
     this.bodies.applyImpulse(this.row(body), impulse, offset);
     this.wakeKey(body.index);
   }
   configureBody(body: BodyId, patch: BodyParameters): void {
+    this.requireWritable();
     this.bodies.configure(this.row(body), patch);
     this.wakeKey(body.index);
   }
@@ -521,8 +537,56 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   step(): void {
     this.requireIdle();
     const settings = this.configuration.resolve(),
-      dt = settings.timeStep / settings.substeps,
       backend = this.compute.resolve(settings.computeBackend);
+    try {
+      for (const job of this.tick(settings)) {
+        if (job.kind === "motion") this.bodies.integratePositions(job.dt, backend);
+        else
+          solveDistances(
+            this.joints,
+            this.bodies.index,
+            this.bodies.data.fields,
+            job.dt,
+            job.iterations,
+          );
+      }
+    } catch (e) {
+      this.phase = "faulted";
+      throw e;
+    }
+  }
+  /** The fixed-step pipeline is shared with step(). Only independent motion and distance rows cross worker barriers. */
+  async stepAsync(pool: WorkerPool, schedule: ConstraintSchedule = "islands"): Promise<void> {
+    this.requireIdle();
+    const settings = this.configuration.resolve();
+    try {
+      for (const job of this.tick(settings)) {
+        this.phase = "worker";
+        const f = this.bodies.data.fields,
+          n = this.bodies.index.size;
+        if (job.kind === "motion") {
+          await pool.advance(f, n, job.dt, f.motion, f.sleeping);
+          this.bodies.integrateOrientations(job.dt);
+        } else
+          await solveDistancesAsync(
+            this.joints,
+            this.bodies.index,
+            f,
+            n,
+            job.dt,
+            job.iterations,
+            pool,
+            schedule,
+          );
+        this.phase = "stepping";
+      }
+    } catch (e) {
+      this.phase = "faulted";
+      throw e;
+    }
+  }
+  private *tick(settings: WorldSettings<V>): Generator<TickWork, void> {
+    const dt = settings.timeStep / settings.substeps;
     try {
       this.tickSettings = settings;
       this.phase = "commands";
@@ -549,8 +613,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       for (let i = 0; i < settings.substeps; i++) {
         this.dispatch("before-substep", dt);
         this.bodies.integrateVelocities(dt, settings.gravity);
-        if (settings.ccdMode === "sweep") this.integrateSwept(dt, settings, backend);
-        else this.bodies.integratePositions(dt, backend);
+        if (settings.ccdMode === "sweep") yield* this.sweptMotion(dt, settings);
+        else yield { kind: "motion", dt };
         this.sync();
         this.contacts.begin();
         this.colliders.detect(this.collect);
@@ -558,14 +622,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         this.rebuildIslands();
         this.islands.synchronizeWake(this.bodies.index, this.bodies.data.fields);
         const jointCount = this.joints.size;
-        if (this.joints.size)
-          solveDistances(
-            this.joints,
-            this.bodies.index,
-            this.bodies.data.fields,
-            dt,
-            settings.jointIterations,
-          );
+        if (this.joints.size) yield { kind: "distance", dt, iterations: settings.jointIterations };
         this.solve(this.contacts, settings, this.previousDt ? dt / this.previousDt : 1);
         this.previousDt = dt;
         if (this.joints.size !== jointCount) this.rebuildIslands();
@@ -618,7 +675,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     const f = this.bodies.data.fields;
     this.colliders.sync(this.bodies.index, f);
   }
-  private integrateSwept(dt: number, settings: WorldSettings<V>, backend: PositionBackend): void {
+  private *sweptMotion(dt: number, settings: WorldSettings<V>): Generator<TickWork, void> {
     const sweep = (this.sweep ??= { broadPhase: new LinearSweep(), impact: new ContactBatch() });
     let remaining = dt,
       events = 0;
@@ -633,10 +690,10 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         settings,
       );
       if (!hit) {
-        this.bodies.integratePositions(remaining, backend);
+        yield { kind: "motion", dt: remaining };
         return;
       }
-      if (hit.time > 0) this.bodies.integratePositions(hit.time, backend);
+      if (hit.time > 0) yield { kind: "motion", dt: hit.time };
       remaining -= hit.time;
       if (hit.clamped || events === settings.maxToiEvents) {
         this.clampedTime += remaining;
@@ -660,6 +717,10 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   }
   private dispatch(stage: Stage, dt: number): void {
     for (const listener of this.stages[stage]) listener(dt);
+  }
+  protected requireWritable(): void {
+    if (this.phase === "worker" || this.phase === "faulted")
+      throw new Error("Cannot change body state during " + this.phase);
   }
   private requireIdle(): void {
     if (this.phase !== "idle") throw new Error("Cannot step a world in phase " + this.phase);
