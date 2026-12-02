@@ -1,0 +1,93 @@
+import { finite } from "@ningy/physics-core";
+import { checkVector, type Vector2 } from "@ningy/physics-math";
+import { BodyStore, DYNAMIC, STATIC, type BodyOptions } from "../shared/body.js";
+
+export interface BodyOptions2D extends BodyOptions {
+  readonly position?: Vector2;
+  readonly velocity?: Vector2;
+  readonly angle?: number;
+  readonly angularVelocity?: number;
+}
+export interface BodyState2D {
+  readonly position: Vector2;
+  readonly velocity: Vector2;
+  readonly angle: number;
+  readonly angularVelocity: number;
+}
+const columns = ["x", "y", "vx", "vy", "angle", "omega", "fx", "fy", "torque"] as const;
+export class Bodies2D extends BodyStore<(typeof columns)[number]> {
+  constructor(capacity = 16) {
+    super(columns, capacity);
+  }
+  add(key: number, options: BodyOptions2D = {}, inertiaScale = 1): number {
+    const p = options.position ?? [0, 0],
+      v = options.velocity ?? [0, 0],
+      angle = finite(options.angle ?? 0, "angle"),
+      omega = finite(options.angularVelocity ?? 0, "angularVelocity");
+    checkVector(p, 2, "position");
+    checkVector(v, 2, "velocity");
+    if (options.type === "static" && (v[0] !== 0 || v[1] !== 0 || omega !== 0))
+      throw new RangeError("Static bodies must be at rest");
+    const i = this.insert(key, options, inertiaScale),
+      f = this.data.fields;
+    f.x[i] = p[0];
+    f.y[i] = p[1];
+    f.vx[i] = v[0];
+    f.vy[i] = v[1];
+    f.angle[i] = angle;
+    f.omega[i] = omega;
+    return i;
+  }
+  state(i: number): BodyState2D {
+    const f = this.data.fields;
+    return {
+      position: [f.x[i]!, f.y[i]!],
+      velocity: [f.vx[i]!, f.vy[i]!],
+      angle: f.angle[i]!,
+      angularVelocity: f.omega[i]!,
+    };
+  }
+  applyForce(i: number, force: Vector2, offset: Vector2 = [0, 0]): void {
+    checkVector(force, 2, "force");
+    checkVector(offset, 2, "offset");
+    const f = this.data.fields;
+    if (f.motion[i] !== DYNAMIC) return;
+    f.fx[i] = f.fx[i]! + force[0];
+    f.fy[i] = f.fy[i]! + force[1];
+    f.torque[i] = f.torque[i]! + offset[0] * force[1] - offset[1] * force[0];
+  }
+  applyImpulse(i: number, impulse: Vector2, offset: Vector2 = [0, 0]): void {
+    checkVector(impulse, 2, "impulse");
+    checkVector(offset, 2, "offset");
+    const f = this.data.fields;
+    f.vx[i] = f.vx[i]! + f.invMass[i]! * impulse[0];
+    f.vy[i] = f.vy[i]! + f.invMass[i]! * impulse[1];
+    f.omega[i] = f.omega[i]! + f.invInertia[i]! * (offset[0] * impulse[1] - offset[1] * impulse[0]);
+  }
+  integrateVelocities(dt: number, gravity: Vector2): void {
+    const f = this.data.fields;
+    for (let i = 0; i < this.size; i++) {
+      if (f.motion[i] !== DYNAMIC) continue;
+      const linear = Math.exp(-f.linearDamping[i]! * dt),
+        angular = Math.exp(-f.angularDamping[i]! * dt);
+      f.vx[i] =
+        (f.vx[i]! + dt * (gravity[0] * f.gravityFactor[i]! + f.fx[i]! * f.invMass[i]!)) * linear;
+      f.vy[i] =
+        (f.vy[i]! + dt * (gravity[1] * f.gravityFactor[i]! + f.fy[i]! * f.invMass[i]!)) * linear;
+      f.omega[i] = (f.omega[i]! + dt * f.torque[i]! * f.invInertia[i]!) * angular;
+    }
+  }
+  integratePositions(dt: number): void {
+    const f = this.data.fields;
+    for (let i = 0; i < this.size; i++) {
+      if (f.motion[i] === STATIC) continue;
+      f.x[i] = f.x[i]! + dt * f.vx[i]!;
+      f.y[i] = f.y[i]! + dt * f.vy[i]!;
+      f.angle[i] = f.angle[i]! + dt * f.omega[i]!;
+    }
+  }
+  clearForces(): void {
+    const f = this.data.fields;
+    for (const field of [f.fx, f.fy, f.torque]) field.fill(0, 0, this.size);
+  }
+}
