@@ -1,3 +1,8 @@
+import {
+  refreshContactArms,
+  witnessSeparation,
+  type ContactPose,
+} from "@ningy/physics-constraints";
 import { hasOwnKey, nonnegative, type Handle, type SparseIndex } from "@ningy/physics-core";
 import { World, type EntityId, type ComponentStorage } from "@ningy/physics-ecs";
 import {
@@ -48,18 +53,22 @@ export interface WorldContact<V> {
   readonly sensor: boolean;
 }
 
-interface RigidStore<V, State> extends ComponentStorage {
+interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
   readonly data: {
-    readonly fields: SweepMotion & {
-      readonly x: Float64Array;
-      readonly y: Float64Array;
-      readonly z?: Float64Array;
-      readonly invInertia: Float64Array;
-      readonly gravityFactor: Float64Array;
-    };
+    readonly fields: SweepMotion &
+      ContactPose & {
+        readonly x: Float64Array;
+        readonly y: Float64Array;
+        readonly z?: Float64Array;
+        readonly gravityFactor: Float64Array;
+      };
   };
   readonly index: SparseIndex;
   row(key: number): number;
+  inverseInertia(row: number): Inertia;
+  angularMomentum(row: number): Spin;
+  applyTorque(row: number, torque: Spin): void;
+  applyAngularImpulse(row: number, impulse: Spin): void;
   state(row: number): State;
   configure(row: number, patch: BodyParameters): void;
   integrateVelocities(dt: number, gravity: V): void;
@@ -73,12 +82,12 @@ interface QueryColliders<V> extends ColliderStore {
 }
 
 /** Shared clock and lifecycle. Dimensional storage and numerical kernels are supplied by each concrete world. */
-export abstract class PhysicsWorld<V extends readonly number[], Definition, State> {
+export abstract class PhysicsWorld<V extends readonly number[], Definition, State, Inertia, Spin> {
   readonly configuration: WorldConfiguration<V>;
   protected readonly entities = new World();
   protected readonly contacts = new ContactBatch();
   private readonly joints = new DistanceConstraints<"distance-joint">();
-  protected abstract readonly bodies: RigidStore<V, State>;
+  protected abstract readonly bodies: RigidStore<V, State, Inertia, Spin>;
   protected abstract readonly colliders: QueryColliders<V>;
   private readonly stages: Record<Stage, readonly ((dt: number) => void)[]> = {
     "before-step": [],
@@ -99,7 +108,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   private impactCount = 0;
   private clampedTime = 0;
   private readonly collect = (contact: Readonly<ContactGeometry>): void =>
-    this.contacts.touch(contact, this.bodies.index);
+    this.contacts.touch(contact, this.bodies.index, this.bodies.data.fields);
 
   protected constructor(gravity: V, options: WorldOptions<V>) {
     this.configuration = new WorldConfiguration(gravity, options);
@@ -190,9 +199,18 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       f = this.bodies.data.fields;
     return {
       inverseMass: f.invMass[row]!,
-      inverseInertia: f.invInertia[row]!,
+      inverseInertia: this.bodies.inverseInertia(row),
       gravityFactor: f.gravityFactor[row]!,
     };
+  }
+  getAngularMomentum(body: BodyId): Spin {
+    return this.bodies.angularMomentum(this.row(body));
+  }
+  applyTorque(body: BodyId, torque: Spin): void {
+    this.bodies.applyTorque(this.row(body), torque);
+  }
+  applyAngularImpulse(body: BodyId, impulse: Spin): void {
+    this.bodies.applyAngularImpulse(this.row(body), impulse);
   }
   maxJointError(): number {
     const j = this.joints.data.fields,
@@ -260,17 +278,14 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     for (let i = 0; i < this.contacts.size; i++) {
       const a = this.bodies.row(f.keyA[i]!),
         b = this.bodies.row(f.keyB[i]!);
-      const dx = motion.x[b]! - motion.x[a]!,
-        dy = motion.y[b]! - motion.y[a]!,
-        dz = motion.z ? motion.z[b]! - motion.z[a]! : 0;
-      const separation =
-        f.armB[i] === 0 ? dx * f.nx[i]! + dy * f.ny[i]! + dz * f.nz[i]! : Math.hypot(dx, dy, dz);
+      refreshContactArms(f, i, motion, a, b);
+      const separation = witnessSeparation(f, i, motion, a, b);
       result.push({
         a: this.entities.entityAt(f.keyA[i]!) as BodyId,
         b: this.entities.entityAt(f.keyB[i]!) as BodyId,
         normal: this.normal(f.nx[i]!, f.ny[i]!, f.nz[i]!),
         penetrationBeforeProjection: f.depth[i]!,
-        penetration: Math.max(0, f.armA[i]! + f.armB[i]! - separation),
+        penetration: Math.max(0, f.targetSeparation[i]! - separation),
         normalImpulse: f.normalImpulse[i]!,
         sensor: !!f.sensor[i],
       });
@@ -373,7 +388,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         return;
       }
       sweep.impact.begin();
-      sweep.impact.touch(hit.contact, this.bodies.index);
+      sweep.impact.touch(hit.contact, this.bodies.index, this.bodies.data.fields);
       sweep.impact.end();
       this.solve(sweep.impact, settings, 0);
       events++;

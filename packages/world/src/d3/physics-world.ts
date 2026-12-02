@@ -1,5 +1,5 @@
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
-import type { Vector3 } from "@ningy/physics-math";
+import type { Vector3, Symmetric3 } from "@ningy/physics-math";
 import type { Shape3D } from "@ningy/physics-geometry";
 import { Bodies3D, type BodyOptions3D, type BodyState3D } from "@ningy/physics-dynamics";
 import { Colliders3D, type ColliderOptions } from "@ningy/physics-collision";
@@ -18,7 +18,13 @@ export interface BodyDefinition3D extends BodyOptions3D {
   readonly shape?: Shape3D;
   readonly collider?: ColliderOptions;
 }
-export class PhysicsWorld3D extends PhysicsWorld<Vector3, BodyDefinition3D, BodyState3D> {
+export class PhysicsWorld3D extends PhysicsWorld<
+  Vector3,
+  BodyDefinition3D,
+  BodyState3D,
+  Symmetric3,
+  Vector3
+> {
   protected readonly bodies = this.entities.register(Bodies3D);
   protected readonly colliders: Colliders3D;
   private readonly contactSolver: WorldContactSolver<Bodies3D>;

@@ -19,13 +19,19 @@ export function benchmarkSolver(count) {
         ny: -1,
         nz: 0,
         depth: 0,
-        armA: 1,
-        armB: 0,
+        feature: 0,
+        rax: 0,
+        ray: -1,
+        raz: 0,
+        rbx: i,
+        rby: 0,
+        rbz: 0,
         friction: 0.5,
         restitution: 0,
         sensor: false,
       },
       bodies.index,
+      bodies.data.fields,
     );
   }
   batch.end();

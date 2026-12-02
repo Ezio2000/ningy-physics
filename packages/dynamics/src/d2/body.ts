@@ -1,10 +1,11 @@
-import { finite } from "@ningy/physics-core";
+import { finite, positive } from "@ningy/physics-core";
 import { checkVector, type Vector2 } from "@ningy/physics-math";
 import { BodyStore, DYNAMIC, STATIC, type BodyOptions } from "../shared/body.js";
 
 export interface BodyOptions2D extends BodyOptions {
   readonly position?: Vector2;
   readonly velocity?: Vector2;
+  readonly inertia?: number;
   readonly angle?: number;
   readonly angularVelocity?: number;
 }
@@ -14,7 +15,18 @@ export interface BodyState2D {
   readonly angle: number;
   readonly angularVelocity: number;
 }
-const columns = ["x", "y", "vx", "vy", "angle", "omega", "fx", "fy", "torque"] as const;
+const columns = [
+  "invInertia",
+  "x",
+  "y",
+  "vx",
+  "vy",
+  "angle",
+  "omega",
+  "fx",
+  "fy",
+  "torque",
+] as const;
 export class Bodies2D extends BodyStore<(typeof columns)[number]> {
   constructor(capacity = 16) {
     super(columns, capacity);
@@ -28,8 +40,11 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
     checkVector(v, 2, "velocity");
     if (options.type === "static" && (v[0] !== 0 || v[1] !== 0 || omega !== 0))
       throw new RangeError("Static bodies must be at rest");
-    const i = this.insert(key, options, inertiaScale),
+    const inertia = positive(options.inertia ?? (options.mass ?? 1) * inertiaScale, "inertia");
+    const inverse = positive(1 / inertia, "inverse inertia");
+    const i = this.insert(key, options),
       f = this.data.fields;
+    f.invInertia[i] = f.motion[i] === DYNAMIC ? inverse : 0;
     f.x[i] = p[0];
     f.y[i] = p[1];
     f.vx[i] = v[0];
@@ -37,6 +52,23 @@ export class Bodies2D extends BodyStore<(typeof columns)[number]> {
     f.angle[i] = angle;
     f.omega[i] = omega;
     return i;
+  }
+  inverseInertia(i: number): number {
+    return this.data.fields.invInertia[i]!;
+  }
+  angularMomentum(i: number): number {
+    const f = this.data.fields;
+    return f.invInertia[i] ? f.omega[i]! / f.invInertia[i]! : 0;
+  }
+  applyTorque(i: number, torque: number): void {
+    finite(torque, "torque");
+    const f = this.data.fields;
+    if (f.motion[i] === DYNAMIC) f.torque[i] = f.torque[i]! + torque;
+  }
+  applyAngularImpulse(i: number, impulse: number): void {
+    finite(impulse, "angular impulse");
+    const f = this.data.fields;
+    f.omega[i] = f.omega[i]! + impulse * f.invInertia[i]!;
   }
   state(i: number): BodyState2D {
     const f = this.data.fields;

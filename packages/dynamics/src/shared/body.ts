@@ -21,20 +21,11 @@ export type BodyType = "static" | "kinematic" | "dynamic";
 export interface BodyOptions extends BodyParameters {
   readonly type?: BodyType;
   readonly mass?: number;
-  /** Planar inertia or isotropic spatial inertia, about the center of mass, in kg m². */
-  readonly inertia?: number;
 }
 export const STATIC = 0,
   KINEMATIC = 1,
   DYNAMIC = 2;
-const shared = [
-  "motion",
-  "invMass",
-  "invInertia",
-  "gravityFactor",
-  "linearDamping",
-  "angularDamping",
-] as const;
+const shared = ["motion", "invMass", "gravityFactor", "linearDamping", "angularDamping"] as const;
 type Common = (typeof shared)[number];
 
 /** Sole owner of rigid-body state. The sparse index follows the same swap as the SoA columns. */
@@ -64,14 +55,12 @@ export abstract class BodyStore<Field extends string> {
     });
     for (const [name, value] of updates) this.data.fields[name][row] = value;
   }
-  protected insert(key: number, options: BodyOptions, inertiaScale: number): number {
+  protected insert(key: number, options: BodyOptions): number {
     const type = options.type ?? "dynamic";
     if (type !== "static" && type !== "kinematic" && type !== "dynamic")
       throw new RangeError("Unknown body type");
-    const mass = positive(options.mass ?? 1, "mass"),
-      inertia = positive(options.inertia ?? mass * inertiaScale, "inertia");
-    const invMass = positive(1 / mass, "inverse mass"),
-      invInertia = positive(1 / inertia, "inverse inertia");
+    const mass = positive(options.mass ?? 1, "mass");
+    const invMass = positive(1 / mass, "inverse mass");
     const gravityFactor = bodyParameters.gravityFactor.parse(options.gravityFactor ?? 1);
     const linearDamping = bodyParameters.linearDamping.parse(options.linearDamping ?? 0);
     const angularDamping = bodyParameters.angularDamping.parse(options.angularDamping ?? 0);
@@ -80,7 +69,6 @@ export abstract class BodyStore<Field extends string> {
     const f = this.data.fields;
     f.motion[row] = type === "dynamic" ? DYNAMIC : type === "kinematic" ? KINEMATIC : STATIC;
     f.invMass[row] = type === "dynamic" ? invMass : 0;
-    f.invInertia[row] = type === "dynamic" ? invInertia : 0;
     f.gravityFactor[row] = gravityFactor;
     f.linearDamping[row] = linearDamping;
     f.angularDamping[row] = angularDamping;

@@ -10,8 +10,13 @@ const geometry = {
   nx: 1,
   ny: 0,
   nz: 0,
-  armA: 1,
-  armB: 1,
+  feature: 0,
+  rax: 1,
+  ray: 0,
+  raz: 0,
+  rbx: -1,
+  rby: 0,
+  rbz: 0,
   depth: 0,
   friction: 0.5,
   restitution: 1,
@@ -23,7 +28,7 @@ it("reproduces an elastic unequal-mass collision", () => {
   b.add(1, { mass: 3 });
   const c = new ContactBatch();
   c.begin();
-  c.touch(geometry, b.index);
+  c.touch(geometry, b.index, b.data.fields);
   c.end();
   solveContacts2D(b, c, s);
   expect(b.state(0).velocity[0]).toBeCloseTo(-2, 12);
@@ -35,7 +40,11 @@ it("bounds spatial friction by the normal impulse and transfers spin", () => {
   b.add(1, { type: "static" });
   const c = new ContactBatch();
   c.begin();
-  c.touch({ ...geometry, nx: 0, ny: -1, restitution: 0, armB: 0 }, b.index);
+  c.touch(
+    { ...geometry, nx: 0, ny: -1, restitution: 0, rax: 0, ray: -1, rbx: 0 },
+    b.index,
+    b.data.fields,
+  );
   c.end();
   solveContacts3D(b, c, s);
   const f = c.data.fields;

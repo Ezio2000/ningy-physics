@@ -23,8 +23,13 @@ export interface ContactGeometry {
   ny: number;
   nz: number;
   depth: number;
-  armA: number;
-  armB: number;
+  feature: number;
+  rax: number;
+  ray: number;
+  raz: number;
+  rbx: number;
+  rby: number;
+  rbz: number;
   friction: number;
   restitution: number;
   sensor: boolean;
@@ -64,8 +69,13 @@ export abstract class ColliderStore {
     ny: 0,
     nz: 0,
     depth: 0,
-    armA: 0,
-    armB: 0,
+    feature: 0,
+    rax: 0,
+    ray: 0,
+    raz: 0,
+    rbx: 0,
+    rby: 0,
+    rbz: 0,
     friction: 0,
     restitution: 0,
     sensor: false,
@@ -155,8 +165,21 @@ export abstract class ColliderStore {
     } else if (!this.roundPair(f, a, b, c)) return;
     c.a = this.index.keyAt(a);
     c.b = this.index.keyAt(b);
-    c.armA = f.radius[a]!;
-    c.armB = f.radius[b]!;
+    c.feature = 0;
+    const ra = f.radius[a]!,
+      rb = f.radius[b]!;
+    c.rax = ra * c.nx;
+    c.ray = ra * c.ny;
+    c.raz = ra * c.nz;
+    if (plane) {
+      c.rbx = f.x[a]! - f.x[b]! + c.rax - c.depth * c.nx;
+      c.rby = f.y[a]! - f.y[b]! + c.ray - c.depth * c.ny;
+      c.rbz = f.z[a]! - f.z[b]! + c.raz - c.depth * c.nz;
+    } else {
+      c.rbx = -rb * c.nx;
+      c.rby = -rb * c.ny;
+      c.rbz = -rb * c.nz;
+    }
     c.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
     c.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
     c.sensor = !!(f.sensor[a] || f.sensor[b]);

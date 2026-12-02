@@ -62,8 +62,13 @@ export class LinearSweep {
       ny: 0,
       nz: 0,
       depth: 0,
-      armA: 0,
-      armB: 0,
+      feature: 0,
+      rax: 0,
+      ray: 0,
+      raz: 0,
+      rbx: 0,
+      rby: 0,
+      rbz: 0,
       friction: 0,
       restitution: 0,
       sensor: false,
@@ -163,8 +168,20 @@ export class LinearSweep {
     hit.ny = ny;
     hit.nz = nz;
     hit.depth = depth;
-    hit.armA = f.radius[a]!;
-    hit.armB = f.radius[b]!;
+    const ra = f.radius[a]!,
+      rb = f.radius[b]!;
+    hit.rax = ra * nx;
+    hit.ray = ra * ny;
+    hit.raz = ra * nz;
+    if (plane) {
+      hit.rbx = hit.rax - dx - vx * t - depth * nx;
+      hit.rby = hit.ray - dy - vy * t - depth * ny;
+      hit.rbz = hit.raz - dz - vz * t - depth * nz;
+    } else {
+      hit.rbx = -rb * nx;
+      hit.rby = -rb * ny;
+      hit.rbz = -rb * nz;
+    }
     hit.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
     hit.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
   }

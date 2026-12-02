@@ -1,5 +1,5 @@
 import { integer } from "@ningy/physics-core";
-import type { Bodies3D } from "@ningy/physics-dynamics";
+import { applyAngularImpulse3D, inverseInertiaDot, type Bodies3D } from "@ningy/physics-dynamics";
 import { materialParameters, type Colliders3D } from "@ningy/physics-collision";
 
 export interface ParticleContactBatch {
@@ -43,8 +43,7 @@ export function coupleParticleContacts(
     if (c.sensor[j] || !(surface.mask & c.layer[j]!) || !(surface.layer & c.mask[j]!)) continue;
     const row = bodies.row(colliders.index.keyAt(j)),
       radius = c.radius[j]!,
-      wr = b.invMass[row]!,
-      inertia = b.invInertia[row]!;
+      wr = b.invMass[row]!;
     const mu = Math.sqrt(surface.friction) * Math.sqrt(c.friction[j]!),
       restitution = Math.max(surface.restitution, c.restitution[j]!);
     for (let i = 0; i < particles.size; i++) {
@@ -93,8 +92,19 @@ export function coupleParticleContacts(
         ty = vy - vn * ny,
         tz = vz - vn * nz,
         slip = Math.hypot(tx, ty, tz);
+      const ax = ny * tz - nz * ty,
+        ay = nz * tx - nx * tz,
+        az = nx * ty - ny * tx;
       const tangent =
-        slip > 0 ? Math.min(1 / (total + radius * radius * inertia), (mu * normal) / slip) : 0;
+        slip > 0
+          ? Math.min(
+              1 /
+                (total +
+                  (radius * radius * inverseInertiaDot(b, row, ax, ay, az, ax, ay, az)) /
+                    (slip * slip)),
+              (mu * normal) / slip,
+            )
+          : 0;
       const jx = normal * nx - tangent * tx,
         jy = normal * ny - tangent * ty,
         jz = normal * nz - tangent * tz;
@@ -104,10 +114,13 @@ export function coupleParticleContacts(
       b.vx[row] = b.vx[row]! - wr * jx;
       b.vy[row] = b.vy[row]! - wr * jy;
       b.vz[row] = b.vz[row]! - wr * jz;
-      const k = inertia * radius;
-      b.wx[row] = b.wx[row]! - k * (ny * jz - nz * jy);
-      b.wy[row] = b.wy[row]! - k * (nz * jx - nx * jz);
-      b.wz[row] = b.wz[row]! - k * (nx * jy - ny * jx);
+      applyAngularImpulse3D(
+        b,
+        row,
+        -radius * (ny * jz - nz * jy),
+        -radius * (nz * jx - nx * jz),
+        -radius * (nx * jy - ny * jx),
+      );
     }
   }
   return contacts;

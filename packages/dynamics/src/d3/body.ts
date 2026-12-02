@@ -4,10 +4,20 @@ import {
   integrateRotation,
   type Vector3,
   type Quaternion,
+  type Symmetric3,
 } from "@ningy/physics-math";
 import { BodyStore, DYNAMIC, STATIC, type BodyOptions } from "../shared/body.js";
 
+import {
+  tensorFields,
+  principalInertia,
+  driftPrincipalFrame,
+  applyAngularImpulse3D,
+  updateWorldInertia,
+  type PrincipalInertia,
+} from "./inertia.js";
 export interface BodyOptions3D extends BodyOptions {
+  readonly inertia?: number | Symmetric3;
   readonly position?: Vector3;
   readonly velocity?: Vector3;
   readonly orientation?: Quaternion;
@@ -20,6 +30,7 @@ export interface BodyState3D {
   readonly angularVelocity: Vector3;
 }
 const columns = [
+  ...tensorFields,
   "x",
   "y",
   "z",
@@ -40,12 +51,21 @@ const columns = [
   "ty",
   "tz",
 ] as const;
-/** Spatial kernel for bodies with isotropic inertia, including a uniform solid sphere. */
+/** Rigid-body integration with a symmetric inertia tensor about the center of mass. */
 export class Bodies3D extends BodyStore<(typeof columns)[number]> {
+  private readonly principal: (PrincipalInertia | undefined)[] = [];
+  private readonly axisScratch = new Float64Array(9);
+  override remove(key: number): void {
+    const row = this.index.rowOf(key);
+    if (row < 0) return;
+    this.principal[row] = this.principal[this.size - 1];
+    this.principal.pop();
+    super.remove(key);
+  }
   constructor(capacity = 16) {
     super(columns, capacity);
   }
-  add(key: number, options: BodyOptions3D = {}, inertiaScale = 1): number {
+  add(key: number, options: BodyOptions3D = {}, unitInertia: number | Symmetric3 = 1): number {
     const p = options.position ?? [0, 0, 0],
       v = options.velocity ?? [0, 0, 0],
       q = unitQuaternion(options.orientation ?? [0, 0, 0, 1]),
@@ -55,13 +75,68 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
     checkVector(w, 3, "angular velocity");
     if (options.type === "static" && (v.some((n) => n !== 0) || w.some((n) => n !== 0)))
       throw new RangeError("Static bodies must be at rest");
-    const i = this.insert(key, options, inertiaScale),
+    const mass = options.mass ?? 1;
+    const inertia = principalInertia(
+      options.inertia ??
+        (typeof unitInertia === "number"
+          ? unitInertia * mass
+          : (unitInertia.map((x) => x * mass) as unknown as Symmetric3)),
+    );
+    const i = this.insert(key, options),
       f = this.data.fields;
     [f.x[i], f.y[i], f.z[i]] = p;
     [f.vx[i], f.vy[i], f.vz[i]] = v;
     [f.qx[i], f.qy[i], f.qz[i], f.qw[i]] = q;
     [f.wx[i], f.wy[i], f.wz[i]] = w;
+    const frame = typeof inertia === "number" || f.motion[i] !== DYNAMIC ? undefined : inertia;
+    this.principal.push(frame);
+    if (frame) updateWorldInertia(f, i, frame, this.axisScratch);
+    else if (typeof inertia === "number" && f.motion[i] === DYNAMIC) {
+      f.inertiaXX[i] = f.inertiaYY[i] = f.inertiaZZ[i] = inertia;
+      f.inverseXX[i] = f.inverseYY[i] = f.inverseZZ[i] = 1 / inertia;
+    }
     return i;
+  }
+  inverseInertia(i: number): Symmetric3 {
+    const f = this.data.fields;
+    return [
+      f.inverseXX[i]!,
+      f.inverseYY[i]!,
+      f.inverseZZ[i]!,
+      f.inverseXY[i]!,
+      f.inverseXZ[i]!,
+      f.inverseYZ[i]!,
+    ];
+  }
+  angularMomentum(i: number): Vector3 {
+    const f = this.data.fields,
+      x = f.wx[i]!,
+      y = f.wy[i]!,
+      z = f.wz[i]!;
+    return [
+      f.inertiaXX[i]! * x + f.inertiaXY[i]! * y + f.inertiaXZ[i]! * z,
+      f.inertiaXY[i]! * x + f.inertiaYY[i]! * y + f.inertiaYZ[i]! * z,
+      f.inertiaXZ[i]! * x + f.inertiaYZ[i]! * y + f.inertiaZZ[i]! * z,
+    ];
+  }
+  applyTorque(i: number, torque: Vector3): void {
+    checkVector(torque, 3, "torque");
+    const f = this.data.fields;
+    if (f.motion[i] !== DYNAMIC) return;
+    f.tx[i] = f.tx[i]! + torque[0];
+    f.ty[i] = f.ty[i]! + torque[1];
+    f.tz[i] = f.tz[i]! + torque[2];
+  }
+  applyAngularImpulse(i: number, impulse: Vector3): void {
+    checkVector(impulse, 3, "angular impulse");
+    applyAngularImpulse3D(this.data.fields, i, ...impulse);
+  }
+  /** World-axis position correction. Angular velocity is held fixed during split projection. */
+  rotateBy(i: number, x: number, y: number, z: number): void {
+    const f = this.data.fields;
+    integrateRotation(f.qx, f.qy, f.qz, f.qw, i, x, y, z, 1);
+    const frame = this.principal[i];
+    if (frame) updateWorldInertia(f, i, frame, this.axisScratch);
   }
   state(i: number): BodyState3D {
     const f = this.data.fields;
@@ -92,14 +167,11 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
     const f = this.data.fields;
     const [x, y, z] = impulse,
       [a, b, c] = offset,
-      im = f.invMass[i]!,
-      ii = f.invInertia[i]!;
+      im = f.invMass[i]!;
     f.vx[i] = f.vx[i]! + im * x;
     f.vy[i] = f.vy[i]! + im * y;
     f.vz[i] = f.vz[i]! + im * z;
-    f.wx[i] = f.wx[i]! + ii * (b * z - c * y);
-    f.wy[i] = f.wy[i]! + ii * (c * x - a * z);
-    f.wz[i] = f.wz[i]! + ii * (a * y - b * x);
+    applyAngularImpulse3D(f, i, b * z - c * y, c * x - a * z, a * y - b * x);
   }
   integrateVelocities(dt: number, gravity: Vector3): void {
     const f = this.data.fields;
@@ -108,14 +180,14 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
       const linear = Math.exp(-f.linearDamping[i]! * dt),
         angular = Math.exp(-f.angularDamping[i]! * dt),
         g = f.gravityFactor[i]!,
-        im = f.invMass[i]!,
-        ii = f.invInertia[i]!;
+        im = f.invMass[i]!;
       f.vx[i] = (f.vx[i]! + dt * (gravity[0] * g + f.fx[i]! * im)) * linear;
       f.vy[i] = (f.vy[i]! + dt * (gravity[1] * g + f.fy[i]! * im)) * linear;
       f.vz[i] = (f.vz[i]! + dt * (gravity[2] * g + f.fz[i]! * im)) * linear;
-      f.wx[i] = (f.wx[i]! + dt * f.tx[i]! * ii) * angular;
-      f.wy[i] = (f.wy[i]! + dt * f.ty[i]! * ii) * angular;
-      f.wz[i] = (f.wz[i]! + dt * f.tz[i]! * ii) * angular;
+      applyAngularImpulse3D(f, i, dt * f.tx[i]!, dt * f.ty[i]!, dt * f.tz[i]!);
+      f.wx[i] = f.wx[i]! * angular;
+      f.wy[i] = f.wy[i]! * angular;
+      f.wz[i] = f.wz[i]! * angular;
     }
   }
   integratePositions(dt: number): void {
@@ -125,7 +197,9 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
       f.x[i] = f.x[i]! + dt * f.vx[i]!;
       f.y[i] = f.y[i]! + dt * f.vy[i]!;
       f.z[i] = f.z[i]! + dt * f.vz[i]!;
-      integrateRotation(f.qx, f.qy, f.qz, f.qw, i, f.wx[i]!, f.wy[i]!, f.wz[i]!, dt);
+      const frame = this.principal[i];
+      if (frame) driftPrincipalFrame(f, i, frame, dt, this.axisScratch);
+      else integrateRotation(f.qx, f.qy, f.qz, f.qw, i, f.wx[i]!, f.wy[i]!, f.wz[i]!, dt);
     }
   }
   clearForces(): void {

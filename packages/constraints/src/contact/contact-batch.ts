@@ -1,24 +1,40 @@
 import type { SparseIndex } from "@ningy/physics-core";
 import { Float64Columns } from "@ningy/physics-memory";
 import type { ContactGeometry } from "@ningy/physics-collision";
-
+import { saveLocalAnchors, witnessSeparation, type ContactPose } from "./anchors.js";
 const columns = [
   "keyA",
   "keyB",
   "a",
   "b",
+  "feature",
   "stamp",
   "nx",
   "ny",
   "nz",
   "depth",
-  "armA",
-  "armB",
+  "rax",
+  "ray",
+  "raz",
+  "rbx",
+  "rby",
+  "rbz",
+  "lax",
+  "lay",
+  "laz",
+  "lbx",
+  "lby",
+  "lbz",
   "friction",
   "restitution",
   "sensor",
   "normalMass",
   "tangentMass",
+  "tangentCross",
+  "bitangentMass",
+  "ux",
+  "uy",
+  "uz",
   "targetVelocity",
   "targetSeparation",
   "normalImpulse",
@@ -28,10 +44,10 @@ const columns = [
 ] as const;
 export type ContactFields = Readonly<Record<(typeof columns)[number], Float64Array>>;
 
-/** Persistent one-point round-shape manifolds. Pair identity uses stable entity slots, independent of dense rows. */
+/** Persistent manifold rows keyed by entity pair and geometric feature, independent of dense body order. */
 export class ContactBatch {
   readonly data = new Float64Columns(columns);
-  private readonly pairs = new Map<number, Map<number, number>>();
+  private readonly pairs = new Map<number, Map<number, number[]>>();
   private frame = 0;
   get size(): number {
     return this.data.size;
@@ -39,19 +55,31 @@ export class ContactBatch {
   begin(): void {
     this.frame++;
   }
-  touch(c: Readonly<ContactGeometry>, bodies: SparseIndex): void {
+  touch(c: Readonly<ContactGeometry>, bodies: SparseIndex, p: ContactPose): void {
     let partners = this.pairs.get(c.a);
     if (!partners) {
       partners = new Map();
       this.pairs.set(c.a, partners);
     }
-    let i = partners.get(c.b);
-    if (i === undefined) {
-      i = this.data.append();
-      partners.set(c.b, i);
+    let points = partners.get(c.b);
+    if (!points) {
+      points = [];
+      partners.set(c.b, points);
     }
-    const f = this.data.fields;
-    // A different contact frame invalidates the cached axis and tangential impulse.
+    const features = this.data.fields.feature;
+    let i = -1;
+    for (const row of points)
+      if (features[row] === c.feature) {
+        i = row;
+        break;
+      }
+    if (i < 0) {
+      i = this.data.append();
+      points.push(i);
+    }
+    const f = this.data.fields,
+      a = bodies.rowOf(c.a),
+      b = bodies.rowOf(c.b);
     if (f.nx[i]! * c.nx + f.ny[i]! * c.ny + f.nz[i]! * c.nz < 0.95) {
       f.normalImpulse[i] = 0;
       f.tx[i] = 0;
@@ -60,18 +88,25 @@ export class ContactBatch {
     }
     f.keyA[i] = c.a;
     f.keyB[i] = c.b;
-    f.a[i] = bodies.rowOf(c.a);
-    f.b[i] = bodies.rowOf(c.b);
+    f.a[i] = a;
+    f.b[i] = b;
+    f.feature[i] = c.feature;
     f.stamp[i] = this.frame;
     f.nx[i] = c.nx;
     f.ny[i] = c.ny;
     f.nz[i] = c.nz;
     f.depth[i] = c.depth;
-    f.armA[i] = c.armA;
-    f.armB[i] = c.armB;
+    f.rax[i] = c.rax;
+    f.ray[i] = c.ray;
+    f.raz[i] = c.raz;
+    f.rbx[i] = c.rbx;
+    f.rby[i] = c.rby;
+    f.rbz[i] = c.rbz;
     f.friction[i] = c.friction;
     f.restitution[i] = c.restitution;
     f.sensor[i] = Number(c.sensor);
+    saveLocalAnchors(f, i, p, a, b);
+    f.targetSeparation[i] = witnessSeparation(f, i, p, a, b) + c.depth;
   }
   end(): void {
     const stamps = this.data.fields.stamp;
@@ -86,10 +121,16 @@ export class ContactBatch {
     const f = this.data.fields,
       a = f.keyA[i]!,
       b = f.keyB[i]!,
-      partners = this.pairs.get(a)!;
-    partners.delete(b);
-    if (partners.size === 0) this.pairs.delete(a);
+      partners = this.pairs.get(a)!,
+      points = partners.get(b)!;
+    points.splice(points.indexOf(i), 1);
+    if (!points.length) partners.delete(b);
+    if (!partners.size) this.pairs.delete(a);
+    const last = this.size - 1;
     this.data.remove(i);
-    if (i < this.size) this.pairs.get(f.keyA[i]!)!.set(f.keyB[i]!, i);
+    if (i < last) {
+      const moved = this.pairs.get(f.keyA[i]!)!.get(f.keyB[i]!)!;
+      moved[moved.indexOf(last)] = i;
+    }
   }
 }

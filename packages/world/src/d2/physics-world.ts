@@ -12,7 +12,13 @@ export interface BodyDefinition2D extends BodyOptions2D {
   readonly shape?: Shape2D;
   readonly collider?: ColliderOptions;
 }
-export class PhysicsWorld2D extends PhysicsWorld<Vector2, BodyDefinition2D, BodyState2D> {
+export class PhysicsWorld2D extends PhysicsWorld<
+  Vector2,
+  BodyDefinition2D,
+  BodyState2D,
+  number,
+  number
+> {
   protected readonly bodies = this.entities.register(Bodies2D);
   protected readonly colliders: Colliders2D;
   private readonly contactSolver: WorldContactSolver<Bodies2D>;
