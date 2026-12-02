@@ -4,3 +4,4 @@ export * from "./resource/resources.js";
 export * from "./system/scheduler.js";
 export * from "./query/compiled-query.js";
 export * from "./event/event-queue.js";
+export * from "./storage/archetypes.js";

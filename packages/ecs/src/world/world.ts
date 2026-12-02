@@ -1,3 +1,5 @@
+import { ArchetypeStorage } from "../storage/archetypes.js";
+import type { NumericSchema } from "@ningy/physics-memory";
 import { SystemScheduler } from "../system/scheduler.js";
 import { WorldResources } from "../resource/resources.js";
 import { EventQueue } from "../event/event-queue.js";
@@ -95,6 +97,32 @@ export class World {
     this.requireStore(tag);
     tag.add(this.require(entity));
   }
+  archetypes<S extends Readonly<Record<string, NumericSchema>>>(
+    name: string,
+    schema: S,
+    chunkSize = 256,
+  ): ArchetypeStorage<S> {
+    return this.named(name, () =>
+      this.register(
+        ArchetypeStorage<S>,
+        schema,
+        chunkSize,
+        (run: () => void) => this.readBatch(run),
+        (key: number) => {
+          this.requireIdle();
+          this.entityAt(key);
+        },
+      ),
+    );
+  }
+  private readBatch(run: () => void): void {
+    this.depth++;
+    try {
+      run();
+    } finally {
+      this.depth--;
+    }
+  }
   lookup(name: string): ComponentStorage | undefined {
     return this.names.get(name);
   }
@@ -121,14 +149,7 @@ export class World {
       sources,
       (visit) => this.forEach(frozen, visit),
       (key) => this.entityAt(key),
-      (run) => {
-        this.depth++;
-        try {
-          run();
-        } finally {
-          this.depth--;
-        }
-      },
+      (run) => this.readBatch(run),
     );
   }
   update(): void {

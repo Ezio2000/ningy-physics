@@ -163,6 +163,9 @@ importers:
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:../core
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
 
   packages/fluid:
     dependencies:
