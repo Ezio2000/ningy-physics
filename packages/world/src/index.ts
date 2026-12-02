@@ -18,3 +18,5 @@ export * from "./shared/events.js";
 export { storageParameters, type WorldStorageSettings } from "./shared/storage.js";
 
 export { environmentParameters, type WorldBounds } from "./shared/environment.js";
+
+export { sleepParameters } from "./shared/islands.js";

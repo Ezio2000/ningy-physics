@@ -55,6 +55,10 @@ export const collisionParameters = {
     { description: "Maximum patch points per pair of subshapes" },
     "integer",
   ),
+  satTolerance: metric(0, 0, 1, "Box separating-axis contact tolerance"),
+  degenerateGeometryTolerance: numberParameter(1e-12, 1e-16, 0.01, {
+    description: "Minimum sine between independent SAT edge axes",
+  }),
   gjkIterations: numberParameter(
     96,
     1,

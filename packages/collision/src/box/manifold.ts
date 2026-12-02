@@ -3,6 +3,7 @@ import type { ContactGeometry, ContactVisitor } from "../shared/colliders.js";
 
 /** SAT over all face normals and 3D edge cross products, then clipping on the chosen feature. Scratch is reused per world. */
 export class BoxManifold {
+  axisTolerance = 1e-12;
   private nx = 0;
   private ny = 0;
   private nz = 0;
@@ -119,7 +120,7 @@ export class BoxManifold {
             y = ua[3 * i + 2]! * ub[3 * j]! - ua[3 * i]! * ub[3 * j + 2]!,
             z = ua[3 * i]! * ub[3 * j + 1]! - ua[3 * i + 1]! * ub[3 * j]!,
             length = Math.hypot(x, y, z);
-          if (length > 1e-12)
+          if (length > this.axisTolerance)
             this.axis(a, b, dx, dy, dz, x / length, y / length, z / length, 2, i, j);
         }
     return -this.depth;

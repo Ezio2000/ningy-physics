@@ -669,6 +669,7 @@ export abstract class ColliderStore {
         (f.radius[i] === 0 ? this.planes : this.finite).push(i);
       this.isDirty = false;
     }
+    this.manifolds.axisTolerance = this.policy.settings.degenerateGeometryTolerance;
     this.candidateCount = 0;
     const order = this.orderedPairs;
     let count = 0;
@@ -722,7 +723,9 @@ export abstract class ColliderStore {
     this.mixContact(a, b, c);
     c.sensor = !!(f.sensor[a] || f.sensor[b]);
     const max = this.policy.settings.maximumManifoldPoints,
-      generation = this.policy.generationDistance,
+      generation =
+        this.policy.generationDistance +
+        (this.boxes[a] && this.boxes[b] ? this.policy.settings.satTolerance : 0),
       rest = this.policy.settings.restOffset;
     const deliver: ContactVisitor = this.hooks.modify
       ? (p) => {
@@ -777,6 +780,19 @@ export abstract class ColliderStore {
       compositeContacts(this, a, b, plane, c, visit, generation);
       return;
     }
+    if (this.boxes[a] && this.boxes[b]) {
+      this.manifolds.boxes(
+        this.boxes[a]!,
+        this.boxes[b]!,
+        f.x[b]! - f.x[a]!,
+        f.y[b]! - f.y[a]!,
+        f.z[b]! - f.z[a]!,
+        c,
+        visit,
+        generation,
+      );
+      return;
+    }
     if (
       this.advanced[a] ||
       this.advanced[b] ||
@@ -801,8 +817,7 @@ export abstract class ColliderStore {
       const dx = f.x[b]! - f.x[a]!,
         dy = f.y[b]! - f.y[a]!,
         dz = f.z[b]! - f.z[a]!;
-      if (boxA && boxB) this.manifolds.boxes(boxA, boxB, dx, dy, dz, c, visit);
-      else if (boxA && plane)
+      if (boxA && plane)
         this.manifolds.plane(boxA, dx, dy, dz, f.nx[b]!, f.ny[b]!, f.nz[b]!, c, visit);
       else if (boxA) this.manifolds.round(boxA, f.radius[b]!, dx, dy, dz, false, c, visit);
       else this.manifolds.round(boxB!, f.radius[a]!, -dx, -dy, -dz, true, c, visit);

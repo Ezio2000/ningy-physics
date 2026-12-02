@@ -16,6 +16,7 @@ export interface RotationPath {
   angularSweepBound(row: number, h: number): number;
 }
 export interface SweepSettings {
+  readonly degenerateGeometryTolerance?: number;
   readonly toiTolerance: number;
   readonly ccdMotionThreshold?: number;
   readonly ccdSlop?: number;
@@ -69,6 +70,7 @@ export class BoxSweep {
     limit: number,
     settings: SweepSettings,
   ): ConvexImpact | undefined {
+    this.manifold.axisTolerance = settings.degenerateGeometryTolerance ?? 1e-12;
     const f = proxies.data.fields,
       ka = proxies.index.keyAt(a),
       kb = proxies.index.keyAt(b),

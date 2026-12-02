@@ -127,7 +127,8 @@ export class RigidRowSolver {
         c.wbx[i]! * c.abx[i]! +
         c.wby[i]! * c.aby[i]! +
         c.wbz[i]! * c.abz[i]!;
-      c.mass[i] = k > 0 ? 1 / (k + c.softness[i]!) : 0;
+      c.effectiveSoftness[i] = c.softness[i]! + k * c.normalizedSoftness[i]!;
+      c.mass[i] = k > 0 ? 1 / (k + c.effectiveSoftness[i]!) : 0;
     }
   }
   private speed(c: RowFields, i: number): number {
@@ -296,7 +297,7 @@ export class RigidRowSolver {
           const m = f.mass[i]!;
           if (!m) continue;
           const old = f.impulse[i]!,
-            violation = f.target[i]! - this.speed(f, i) - f.softness[i]! * old,
+            violation = f.target[i]! - this.speed(f, i) - f.effectiveSoftness[i]! * old,
             projected = Math.min(f.upper[i]!, Math.max(f.lower[i]!, old + m * violation)) - old;
           residual = Math.max(residual, Math.abs(projected) / m);
           const scale =

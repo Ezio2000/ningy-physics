@@ -31,6 +31,8 @@ export interface AxisDrive {
   readonly velocity?: number;
   readonly position?: number;
   readonly maximum?: number;
+  readonly frequency?: number;
+  readonly dampingRatio?: number;
   readonly stiffness?: number;
   readonly damping?: number;
 }
@@ -47,6 +49,8 @@ export interface FrameJointTuning {
   readonly ratio?: number;
   readonly swingLimit?: number;
   readonly compliance?: number;
+  readonly frequency?: number;
+  readonly dampingRatio?: number;
   readonly stiffness?: number;
   readonly damping?: number;
   readonly breakForce?: number;
@@ -76,6 +80,8 @@ export interface FrameDefinition {
   readonly ratio: number;
   readonly swingLimit: number;
   readonly compliance: number;
+  readonly frequency: number;
+  readonly dampingRatio: number;
   readonly stiffness: number;
   readonly damping: number;
   readonly breakForce: number;
@@ -129,7 +135,7 @@ function axis(value: JointAxis): JointAxis {
     if (d.velocity === undefined && d.position === undefined)
       throw new RangeError("Motor needs a target");
     for (const v of [d.velocity, d.position]) if (v !== undefined) finite(v, "motor target");
-    for (const v of [d.maximum, d.stiffness, d.damping])
+    for (const v of [d.maximum, d.frequency, d.dampingRatio, d.stiffness, d.damping])
       if (v !== undefined) nonnegative(v, "motor parameter");
   }
   return Object.freeze({
@@ -164,6 +170,8 @@ export function tuneFrameJoint(
     rest: nonnegative(patch.length ?? base.rest, "constraint length"),
     ratio,
     swingLimit: swing,
+    frequency: nonnegative(patch.frequency ?? base.frequency, "spring frequency"),
+    dampingRatio: nonnegative(patch.dampingRatio ?? base.dampingRatio, "damping ratio"),
     stiffness: nonnegative(patch.stiffness ?? base.stiffness, "joint stiffness"),
     compliance: nonnegative(patch.compliance ?? base.compliance, "joint compliance"),
     damping: nonnegative(patch.damping ?? base.damping, "joint damping"),
@@ -227,6 +235,8 @@ export function makeFrameJoint(
       ratio: 1,
       swingLimit: Math.PI / 4,
       compliance: 0,
+      frequency: 0,
+      dampingRatio: 1,
       stiffness: o.kind === "spring" ? 100 : 0,
       damping: 0,
       breakForce: Infinity,

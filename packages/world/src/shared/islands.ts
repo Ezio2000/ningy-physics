@@ -1,6 +1,11 @@
 import type { RealArray } from "@ningy/physics-core";
 import type { SparseIndex } from "@ningy/physics-core";
-import { booleanParameter, numberParameter, type Values } from "@ningy/physics-config";
+import {
+  enumParameter,
+  booleanParameter,
+  numberParameter,
+  type Values,
+} from "@ningy/physics-config";
 import type {
   FrameConstraints,
   CustomConstraints,
@@ -8,6 +13,18 @@ import type {
   DistanceConstraints,
 } from "@ningy/physics-constraints";
 export const sleepParameters = {
+  islandSleeping: booleanParameter(true, { description: "Sleep linked dynamic bodies together" }),
+  sleepEnergyThreshold: numberParameter(0, 0, 1e12, {
+    description: "Maximum per-body kinetic energy for sleep; zero disables",
+    unit: "J",
+  }),
+  wakeImpulseThreshold: numberParameter(0, 0, 1e12, {
+    description: "Minimum external impulse to wake a sleeping body",
+    unit: "N s",
+  }),
+  wakePropagationMode: enumParameter(["island", "body"] as const, "island", {
+    description: "Propagate explicit wake through the island or only the body",
+  }),
   sleepingEnabled: booleanParameter(true, { description: "Enable island sleeping" }),
   linearSleepThreshold: numberParameter(0.035, 0, 1e6, {
     description: "Linear sleep threshold",
@@ -32,6 +49,7 @@ const ANCHORED = 1,
   HAS_AWAKE = 8,
   DEFORMING = 16;
 export interface IslandMotion {
+  readonly linearLock?: RealArray;
   readonly linearSleepThreshold?: RealArray;
   readonly angularSleepThreshold?: RealArray;
   readonly sleepDelay?: RealArray;
@@ -173,10 +191,11 @@ export class IslandGraph {
     index: SparseIndex,
     f: IslandMotion,
     s: Values<typeof sleepParameters>,
-    gravity: boolean,
+    gravity: boolean | readonly number[],
     h: number,
     frames: FrameConstraints,
     custom?: CustomConstraints,
+    energy?: (i: number) => number,
   ): void {
     if (!s.sleepingEnabled) return;
     const mark = (a: number, b: number, motor: boolean) => {
@@ -201,6 +220,19 @@ export class IslandGraph {
           if (root >= 0) this.rootFlags[root] = this.rootFlags[root]! | DEFORMING;
         }
       }
+    const needsSupport = (i: number) =>
+      typeof gravity === "boolean"
+        ? gravity
+        : gravity.some((g, k) => g !== 0 && !((f.linearLock?.[i] ?? 0) & (1 << k)));
+    const sleepBody = (i: number) => {
+      f.sleeping[i] = 1;
+      f.vx[i] = f.vy[i] = 0;
+      if (f.vz) f.vz[i] = 0;
+      if (f.omega) f.omega[i] = 0;
+      else {
+        f.wx![i] = f.wy![i] = f.wz![i] = 0;
+      }
+    };
     const linear = s.linearSleepThreshold ** 2,
       angular = s.angularSleepThreshold ** 2;
     for (const root of this.roots) {
@@ -211,7 +243,8 @@ export class IslandGraph {
         const i = index.rowOf(key);
         if (
           flags & (MOVING_ANCHOR | DEFORMING) ||
-          (!(flags & ANCHORED) && gravity && f.gravityFactor[i] !== 0) ||
+          (!(flags & ANCHORED) && needsSupport(i) && f.gravityFactor[i] !== 0) ||
+          (s.sleepEnergyThreshold > 0 && energy && energy(i) > s.sleepEnergyThreshold) ||
           linearSpeed2(f, i) >
             ((f.linearSleepThreshold?.[i] ?? -1) >= 0
               ? f.linearSleepThreshold![i]! ** 2
@@ -221,6 +254,11 @@ export class IslandGraph {
               ? f.angularSleepThreshold![i]! ** 2
               : angular)
         ) {
+          if (!s.islandSleeping) {
+            f.sleeping[i] = 0;
+            f.quietTime[i] = 0;
+            continue;
+          }
           quiet = false;
           break;
         }
@@ -228,8 +266,10 @@ export class IslandGraph {
           f.quietTime[i] = f.quietTime[i]! + h;
           if (f.quietTime[i]! < ((f.sleepDelay?.[i] ?? -1) >= 0 ? f.sleepDelay![i]! : s.sleepDelay))
             ready = false;
+          else if (!s.islandSleeping) sleepBody(i);
         }
       }
+      if (!s.islandSleeping) continue;
       if (!quiet) {
         this.wakeRoot(root, index, f);
         continue;
@@ -237,16 +277,7 @@ export class IslandGraph {
       if (!ready) continue;
       for (let key = this.head[root]!; key >= 0; key = this.next[key]!) {
         const i = index.rowOf(key);
-        f.sleeping[i] = 1;
-        f.vx[i] = 0;
-        f.vy[i] = 0;
-        if (f.vz) f.vz[i] = 0;
-        if (f.omega) f.omega[i] = 0;
-        else {
-          f.wx![i] = 0;
-          f.wy![i] = 0;
-          f.wz![i] = 0;
-        }
+        sleepBody(i);
       }
     }
   }

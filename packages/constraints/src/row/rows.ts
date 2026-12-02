@@ -15,6 +15,7 @@ export interface RowDefinition extends Jacobian {
   readonly target: number;
   readonly lower: number;
   readonly upper: number;
+  readonly normalizedSoftness?: number;
   readonly softness: number;
   readonly impulse: number;
   readonly joint: number;
@@ -31,6 +32,8 @@ const columns = [
   "lower",
   "upper",
   "softness",
+  "normalizedSoftness",
+  "effectiveSoftness",
   "impulse",
   "delta",
   "mass",
@@ -83,6 +86,8 @@ export class ConstraintRows {
       !Number.isFinite(row.error) ||
       !Number.isFinite(row.target) ||
       !Number.isFinite(row.impulse) ||
+      (row.normalizedSoftness !== undefined &&
+        (!Number.isFinite(row.normalizedSoftness) || row.normalizedSoftness < 0)) ||
       !Number.isFinite(row.softness) ||
       row.softness < 0 ||
       !(row.lower <= row.upper) ||
@@ -107,6 +112,7 @@ export class ConstraintRows {
     s.lower[i] = row.lower;
     s.upper[i] = row.upper;
     s.softness[i] = row.softness;
+    s.normalizedSoftness[i] = row.normalizedSoftness ?? 0;
     s.impulse[i] = row.impulse;
     s.positional[i] = Number(row.positional);
     s.scaleA[i] = row.scaleA ?? 1;

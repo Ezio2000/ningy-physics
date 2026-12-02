@@ -89,6 +89,7 @@ export function frameRows(
     upper: number,
     positional: boolean,
     softness = 0,
+    normalizedSoftness = 0,
   ) => {
     if (positional) s.error = Math.max(s.error, Math.abs(error));
     batch.append({
@@ -102,11 +103,19 @@ export function frameRows(
       lower,
       upper,
       softness,
+      normalizedSoftness,
       impulse: s.impulses[ch]!,
       positional,
     });
   };
   const equation = (jac: Jacobian, ch: number, error: number, lo = -Infinity, hi = Infinity) => {
+    if (d.frequency) {
+      const omega = 2 * Math.PI * d.frequency,
+        den = 2 * d.dampingRatio * omega + dt * omega * omega;
+      row(jac, ch, error, (-error * omega * omega) / den, lo, hi, false, 0, 1 / (dt * den));
+      s.error = Math.max(s.error, Math.abs(error));
+      return;
+    }
     const stiffness = d.stiffness || (d.compliance ? 1 / d.compliance : 0);
     if (stiffness) {
       const den = d.damping + dt * stiffness;
@@ -133,6 +142,22 @@ export function frameRows(
         k = drive.stiffness ?? (drive.position === undefined ? 0 : 1000),
         damp = drive.damping ?? (k ? 2 * Math.sqrt(k) : 0),
         den = damp + dt * k;
+      if (drive.frequency) {
+        const w = 2 * Math.PI * drive.frequency,
+          den = 2 * (drive.dampingRatio ?? 1) * w + dt * w * w;
+        row(
+          jac,
+          ch + 2,
+          error,
+          (drive.velocity ?? 0) + (-error * w * w) / den,
+          -limit,
+          limit,
+          false,
+          0,
+          1 / (dt * den),
+        );
+        return;
+      }
       const target = (drive.velocity ?? 0) + (k ? clamp((-k * error) / den) : 0);
       row(jac, ch + 2, error, target, -limit, limit, false, den ? 1 / (dt * den) : 0);
     }

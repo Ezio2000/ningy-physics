@@ -244,6 +244,16 @@ export abstract class PhysicsWorld<
       ...this.customConstraints.slotsInUse(),
     ].map((key) => this.jointHandles.at(key)!);
   }
+  private readonly kineticEnergyAt = (i: number) => {
+    const f = this.bodies.data.fields,
+      v2 = f.vx[i]! ** 2 + f.vy[i]! ** 2 + (f.vz?.[i] ?? 0) ** 2,
+      l = this.bodies.angularMomentum(i);
+    const rot =
+      typeof l === "number"
+        ? l * (f.omega?.[i] ?? 0)
+        : Vector3.dot(l as unknown as Vector3, [f.wx?.[i] ?? 0, f.wy?.[i] ?? 0, f.wz?.[i] ?? 0]);
+    return 0.5 * (v2 / f.invMass[i]! + rot);
+  };
   private readonly eventBody = (key: number) => this.entities.entityAt(key) as BodyId;
   private phase: "idle" | "commands" | "stepping" | "worker" | "faulted" = "idle";
   private accumulator = 0;
@@ -337,6 +347,11 @@ export abstract class PhysicsWorld<
     const i = this.bodies.index.rowOf(key),
       f = this.bodies.data.fields;
     if (i < 0 || !f.invMass[i] || (!f.sleeping[i] && !f.quietTime[i])) return;
+    if (this.effectiveSettings.wakePropagationMode === "body") {
+      f.sleeping[i] = 0;
+      f.quietTime[i] = 0;
+      return;
+    }
     this.ensureIslands();
     this.islands.wake(key, this.bodies.index, f);
   }
@@ -878,7 +893,13 @@ export abstract class PhysicsWorld<
   }
   applyImpulse(body: BodyId, impulse: V, offset?: V): void {
     this.requireWritable();
-    this.bodies.applyImpulse(this.row(body), impulse, offset);
+    const row = this.row(body);
+    if (this.bodies.data.fields.sleeping[row] && this.effectiveSettings.wakeImpulseThreshold > 0) {
+      checkVector(impulse, this.dimension, "impulse");
+      if (offset) checkVector(offset, this.dimension, "lever arm");
+      if (Math.hypot(...impulse) < this.effectiveSettings.wakeImpulseThreshold) return;
+    }
+    this.bodies.applyImpulse(row, impulse, offset);
     this.wakeKey(body.index);
   }
   /** Apply an instantaneous radial impulse with linear distance falloff. Return the number of affected dynamic bodies. */
@@ -895,7 +916,13 @@ export abstract class PhysicsWorld<
         y = f.y[i]! - center[1]!,
         z = (f.z?.[i] ?? 0) - (center[2] ?? 0),
         r = Math.hypot(x, y, z);
-      if (r <= 0 || r >= radius) continue;
+      if (
+        r <= 0 ||
+        r >= radius ||
+        (f.sleeping[i] &&
+          Math.abs(impulse) * (1 - r / radius) < this.effectiveSettings.wakeImpulseThreshold)
+      )
+        continue;
       const j = (impulse * (1 - r / radius)) / r;
       this.bodies.applyImpulse(i, this.vector(j * x, j * y, j * z));
       this.wakeKey(this.bodies.index.keyAt(i));
@@ -1121,7 +1148,7 @@ export abstract class PhysicsWorld<
     this.sync();
     return {
       format: "ningy-physics",
-      version: 10,
+      version: 11,
       storage: this.memory.settings,
       bodyGroups: this.bodyGroups.capture(),
       ...(this.materialMass.size ? { materialMass: [...this.materialMass] } : {}),
@@ -1479,10 +1506,11 @@ export abstract class PhysicsWorld<
             this.bodies.index,
             this.bodies.data.fields,
             settings,
-            !!this.forceFields.size || settings.gravity.some((v) => v !== 0),
+            this.forceFields.size ? true : settings.gravity,
             dt,
             this.frames,
             this.customConstraints,
+            this.kineticEnergyAt,
           );
         if (this.eventQueue)
           this.eventQueue.update(

@@ -56,6 +56,8 @@ function encoded(d: FrameDefinition, dim: number) {
     ratio: d.ratio,
     swingLimit: d.swingLimit,
     compliance: d.compliance,
+    frequency: d.frequency,
+    dampingRatio: d.dampingRatio,
     stiffness: d.stiffness,
     damping: d.damping,
     priority: d.priority,

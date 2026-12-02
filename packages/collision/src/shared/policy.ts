@@ -61,7 +61,8 @@ export class CollisionPolicy {
     return s.collisionMargin + Math.max(0, s.contactOffset, s.restOffset);
   }
   bounds(f: BroadPhaseBounds, n: number): BroadPhaseBounds {
-    const padding = this.settings.aabbExtension + this.generationDistance / 2;
+    const padding =
+      this.settings.aabbExtension + (this.generationDistance + this.settings.satTolerance) / 2;
     if (!padding) return f;
     while (this.padded.size < n) this.padded.append();
     const out = this.padded.fields;
