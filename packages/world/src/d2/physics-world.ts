@@ -1,3 +1,4 @@
+import { RigidRowSolver } from "@ningy/physics-solver";
 import { WorldQueries } from "../shared/scene-queries.js";
 import { ConvexProxy } from "@ningy/physics-collision";
 import type { Transform2D } from "@ningy/physics-math";
@@ -31,6 +32,7 @@ export class PhysicsWorld2D extends PhysicsWorld<
   protected readonly bodies: Bodies2D;
   protected readonly colliders: Colliders2D;
   readonly queries: WorldQueries<Vector2, ConvexShape2D, Transform2D>;
+  protected readonly rowSolver: RigidRowSolver;
   private readonly contactSolver: WorldContactSolver<Bodies2D>;
   constructor(
     options: WorldOptions<Vector2> = {},
@@ -47,6 +49,7 @@ export class PhysicsWorld2D extends PhysicsWorld<
     );
     super([0, -9.81], options, context.ecs, 2, context.algorithmState);
     this.bodies = context.bodies;
+    this.rowSolver = new RigidRowSolver(this.bodies);
     this.colliders = context.colliders;
     this.contactSolver = context.solver;
     this.queries = new WorldQueries(

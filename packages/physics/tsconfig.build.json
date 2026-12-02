@@ -57,6 +57,9 @@
     },
     {
       "path": "../vehicle/tsconfig.build.json"
+    },
+    {
+      "path": "../constraints/tsconfig.build.json"
     }
   ]
 }

@@ -34,7 +34,7 @@ const columns = [
 /** Center-to-center distance constraints. Each endpoint is a stable key in the same point store. */
 export class DistanceConstraints<Kind extends string = "distance-constraint"> {
   readonly data = new Float64Columns(columns);
-  private readonly handles = new HandleTable<Kind>();
+  constructor(private readonly handles = new HandleTable<Kind>()) {}
   private readonly rows = new SparseIndex();
   get size(): number {
     return this.data.size;
@@ -50,6 +50,11 @@ export class DistanceConstraints<Kind extends string = "distance-constraint"> {
     };
   }
   loadState(input: StateValue, validate: (key: number) => void): void {
+    this.loadRows(input, validate);
+    if (this.handles.size !== this.size) throw new RangeError("Constraint count mismatch");
+  }
+  /** Load distance membership when the world shares one identity table across joint types. */
+  loadRows(input: StateValue, validate: (key: number) => void): void {
     if (this.size) throw new Error("Expected an empty constraint store");
     const s = stateRecord(input);
     this.handles.restore(s.handles);
@@ -57,7 +62,7 @@ export class DistanceConstraints<Kind extends string = "distance-constraint"> {
       copyStateValue(s.columns),
       (name, value) => Number.isFinite(value) || (name === "breakForce" && value === Infinity),
     );
-    if (this.handles.size !== this.size) throw new RangeError("Joint count mismatch");
+
     this.rows.restoreKeys(s.keys, this.size, (key) => {
       if (!this.handles.at(key)) throw new RangeError("Invalid joint slot");
     });
@@ -96,12 +101,21 @@ export class DistanceConstraints<Kind extends string = "distance-constraint"> {
     return id;
   }
   has(id: Handle<Kind>): boolean {
-    return this.handles.has(id);
+    return this.handles.has(id) && this.rows.rowOf(id.index) >= 0;
   }
   endpoints(id: Handle<Kind>): readonly [number, number] {
     const i = this.rows.rowOf(this.handles.require(id)),
       f = this.data.fields;
     return [f.keyA[i]!, f.keyB[i]!];
+  }
+  sample(id: Handle<Kind>) {
+    const i = this.rows.rowOf(this.handles.require(id)),
+      f = this.data.fields;
+    return {
+      normal: [f.nx[i]!, f.ny[i]!, f.nz[i]!] as const,
+      signedForce: Math.sign(f.lambda[i]!) * f.force[i]!,
+      restLength: f.length[i]!,
+    };
   }
   reactionForce(id: Handle<Kind>): number {
     return this.data.fields.force[this.rows.rowOf(this.handles.require(id))]!;

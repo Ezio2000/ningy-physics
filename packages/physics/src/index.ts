@@ -44,3 +44,10 @@ export {
   createBroadPhase,
   type BroadPhaseDescription,
 } from "@ningy/physics-collision";
+export type {
+  FrameJointKind,
+  JointAxis,
+  AxisDrive,
+  DegreeOfFreedom,
+  FrameJointTuning,
+} from "@ningy/physics-constraints";

@@ -1,6 +1,10 @@
 import type { SparseIndex } from "@ningy/physics-core";
 import { booleanParameter, numberParameter, type Values } from "@ningy/physics-config";
-import type { ContactBatch, DistanceConstraints } from "@ningy/physics-constraints";
+import type {
+  FrameConstraints,
+  ContactBatch,
+  DistanceConstraints,
+} from "@ningy/physics-constraints";
 export const sleepParameters = {
   sleepingEnabled: booleanParameter(true, { description: "Enable island sleeping" }),
   linearSleepThreshold: numberParameter(0.035, 0, 1e6, {
@@ -63,7 +67,8 @@ export class IslandGraph {
     index: SparseIndex,
     f: IslandMotion,
     contacts: ContactBatch,
-    joints: DistanceConstraints<"distance-joint">,
+    joints: DistanceConstraints<"joint">,
+    frames: FrameConstraints,
   ): void {
     let max = -1;
     for (let row = 0; row < index.size; row++) max = Math.max(max, index.keyAt(row));
@@ -92,6 +97,7 @@ export class IslandGraph {
     for (let i = 0; i < contacts.size; i++)
       if (!c.sensor[i]) this.edge(c.keyA[i]!, c.keyB[i]!, index, f);
     for (let i = 0; i < joints.size; i++) this.edge(j.keyA[i]!, j.keyB[i]!, index, f);
+    frames.edges((a, b) => this.edge(a, b, index, f));
     for (let row = 0; row < index.size; row++) {
       const key = index.keyAt(row);
       if (this.parent[key] === -1) continue;
@@ -155,14 +161,21 @@ export class IslandGraph {
     }
   }
   evaluate(
-    joints: DistanceConstraints<"distance-joint">,
+    joints: DistanceConstraints<"joint">,
     index: SparseIndex,
     f: IslandMotion,
     s: Values<typeof sleepParameters>,
     gravity: boolean,
     h: number,
+    frames: FrameConstraints,
   ): void {
     if (!s.sleepingEnabled) return;
+    frames.edges((a, b, motor) => {
+      if (motor) {
+        const root = this.component[f.invMass[index.rowOf(a)] ? a : b]!;
+        if (root >= 0) this.rootFlags[root] = this.rootFlags[root]! | DEFORMING;
+      }
+    });
     const j = joints.data.fields;
     for (let n = 0; n < joints.size; n++)
       if (j.compliance[n]) {

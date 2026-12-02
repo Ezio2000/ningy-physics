@@ -18,7 +18,8 @@ import {
   copyStateValue,
   hasOwnKey,
   nonnegative,
-  type Handle,
+  HandleTable,
+  stateRecord,
   type SparseIndex,
 } from "@ningy/physics-core";
 import { World, type EntityId, type ComponentStorage } from "@ningy/physics-ecs";
@@ -33,9 +34,18 @@ import { STATIC, KINEMATIC, type BodyType, type BodyParameters } from "@ningy/ph
 import {
   ContactBatch,
   DistanceConstraints,
+  FrameConstraints,
+  type FrameJointOptions,
+  type FrameJointTuning,
+  type JointHandle,
   type DistanceParameters,
 } from "@ningy/physics-constraints";
-import { solveDistances, solveDistancesAsync, type SolverSettings } from "@ningy/physics-solver";
+import {
+  type RigidRowSolver,
+  solveDistances,
+  solveDistancesAsync,
+  type SolverSettings,
+} from "@ningy/physics-solver";
 import {
   WorldConfiguration,
   type WorldOptions,
@@ -45,7 +55,11 @@ import {
 
 declare const bodyKind: unique symbol;
 export type BodyId = EntityId & { readonly [bodyKind]: true };
-export type JointId = Handle<"distance-joint">;
+export type JointId = JointHandle;
+export type JointOptions<V extends readonly number[]> = FrameJointOptions<V> & {
+  readonly bodyA: BodyId;
+  readonly bodyB: BodyId;
+};
 export interface DistanceJointOptions extends DistanceParameters {
   readonly bodyA: BodyId;
   readonly bodyB: BodyId;
@@ -118,7 +132,10 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   private readonly disconnect = new Map<string, () => void>();
   private opaqueStages = 0;
   protected readonly contacts = new ContactBatch();
-  private readonly joints = new DistanceConstraints<"distance-joint">();
+  private readonly jointHandles = new HandleTable<"joint">();
+  private readonly joints = new DistanceConstraints<"joint">(this.jointHandles);
+  private readonly frames: FrameConstraints;
+  protected abstract readonly rowSolver: RigidRowSolver;
   protected abstract readonly bodies: RigidStore<V, State, Inertia, Spin>;
   protected abstract readonly colliders: QueryColliders<V>;
   private readonly stages: Record<Stage, readonly ((dt: number) => void)[]> = {
@@ -137,7 +154,13 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   private topologyDirty = true;
   private previousSettings: WorldSettings<V> | undefined;
   private rebuildIslands(): void {
-    this.islands.rebuild(this.bodies.index, this.bodies.data.fields, this.contacts, this.joints);
+    this.islands.rebuild(
+      this.bodies.index,
+      this.bodies.data.fields,
+      this.contacts,
+      this.joints,
+      this.frames,
+    );
     this.topologyDirty = false;
   }
   private ensureIslands(): void {
@@ -177,6 +200,10 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   }
   protected wakeAffected(key: number): void {
     this.wakeKey(key);
+    this.frames.edges((a, b) => {
+      if (a === key) this.wakeKey(b);
+      else if (b === key) this.wakeKey(a);
+    });
     const contacts = this.contacts.data.fields,
       joints = this.joints.data.fields;
     for (let i = 0; i < this.contacts.size; i++)
@@ -206,6 +233,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     private readonly dimension: 2 | 3,
     private readonly algorithmState: StateParticipant | undefined,
   ) {
+    this.frames = new FrameConstraints(this.jointHandles, dimension);
     this.configuration = new WorldConfiguration(gravity, options);
   }
   protected abstract insert(key: number, options: Definition): void;
@@ -254,6 +282,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.wakeAffected(key);
     this.contacts.forget(key);
     this.joints.forget(key);
+    this.frames.forget(key);
     this.entities.destroy(body);
     this.topologyDirty = true;
   }
@@ -261,7 +290,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     return this.entities.has(body);
   }
   get jointCount(): number {
-    return this.joints.size;
+    return this.jointHandles.size;
   }
   createDistanceJoint(options: DistanceJointOptions): JointId {
     this.requireStructural();
@@ -275,21 +304,58 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.wakeKey(options.bodyB.index);
     return joint;
   }
-  hasJoint(id: JointId): boolean {
-    return this.joints.has(id);
+  createJoint(options: JointOptions<V>): JointId {
+    this.requireStructural();
+    const a = this.row(options.bodyA),
+      b = this.row(options.bodyB),
+      id = this.frames.create(
+        options.bodyA.index,
+        options.bodyB.index,
+        this.rowSolver.bodyFrame(a),
+        this.rowSolver.bodyFrame(b),
+        options,
+      );
+    this.wakeKey(options.bodyA.index);
+    this.wakeKey(options.bodyB.index);
+    this.topologyDirty = true;
+    return id;
   }
-  configureJoint(id: JointId, patch: DistanceParameters): void {
+  jointFeedback(id: JointId) {
+    if (!this.joints.has(id)) return this.frames.feedback(id);
+    const s = this.joints.sample(id),
+      [a, b] = this.joints.endpoints(id),
+      f = this.bodies.data.fields,
+      i = this.bodies.row(a),
+      j = this.bodies.row(b),
+      length = Math.hypot(f.x[j]! - f.x[i]!, f.y[j]! - f.y[i]!, f.z ? f.z[j]! - f.z[i]! : 0);
+    return {
+      force: s.normal.map(
+        (n) => n * s.signedForce,
+      ) as unknown as import("@ningy/physics-math").Vector3,
+      torque: [0, 0, 0] as const,
+      coordinates: [length],
+      error: Math.abs(length - s.restLength),
+    };
+  }
+  hasJoint(id: JointId): boolean {
+    return this.jointHandles.has(id);
+  }
+  configureJoint(id: JointId, patch: DistanceParameters | FrameJointTuning): void {
     this.requireWritable();
-    this.joints.configure(id, patch);
-    for (const key of this.joints.endpoints(id)) this.wakeKey(key);
+    const store = this.joints.has(id) ? this.joints : this.frames;
+    store.configure(id, patch);
+    for (const key of store.endpoints(id)) this.wakeKey(key);
   }
   jointForce(id: JointId): number {
-    return this.joints.reactionForce(id);
+    return this.joints.has(id)
+      ? this.joints.reactionForce(id)
+      : Math.hypot(...this.frames.feedback(id).force);
   }
   destroyJoint(id: JointId): void {
     this.requireStructural();
-    for (const key of this.joints.endpoints(id)) this.wakeKey(key);
-    this.joints.destroy(id);
+    const store = this.joints.has(id) ? this.joints : this.frames;
+    for (const key of store.endpoints(id)) this.wakeKey(key);
+    store.destroy(id);
     this.topologyDirty = true;
   }
   getBody(body: BodyId): State {
@@ -381,7 +447,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   maxJointError(): number {
     const j = this.joints.data.fields,
       f = this.bodies.data.fields;
-    let max = 0;
+    let max = this.frames.maximumError;
     for (let i = 0; i < this.joints.size; i++) {
       const a = this.bodies.row(j.keyA[i]!),
         b = this.bodies.row(j.keyB[i]!);
@@ -529,7 +595,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     return this.entities.entityAt(slot) as BodyId;
   }
   jointAt(slot: number): JointId | undefined {
-    return this.joints.at(slot);
+    return this.jointHandles.at(slot);
   }
   snapshot(): RigidWorldSnapshot {
     this.requireIdle();
@@ -553,7 +619,10 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       impacts: this.impactCount,
       clamped: this.clampedTime,
       contacts: this.contacts.captureState(),
-      joints: this.joints.captureState(),
+      joints: copyStateValue({
+        ...stateRecord(this.joints.captureState()),
+        ...(this.frames.size ? { frames: this.frames.capture() } : {}),
+      }),
       algorithms: {
         name: this.algorithmState.name,
         state: copyStateValue(this.algorithmState.capture()),
@@ -586,7 +655,14 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.entities.entityAt(key);
     };
     this.contacts.loadState(s.contacts, check);
-    this.joints.loadState(s.joints, check);
+    this.joints.loadRows(s.joints, check);
+    this.frames.load(stateRecord(s.joints).frames ?? [], check);
+    if (this.frames.size + this.joints.size !== this.jointHandles.size)
+      throw new RangeError("Joint ownership mismatch");
+    for (const key of this.frames.slotsInUse()) {
+      const id = this.jointHandles.at(key)!;
+      if (this.joints.has(id)) throw new RangeError("Duplicate joint ownership");
+    }
     this.algorithmState!.restore(s.algorithm);
     install(s.extensions);
     const extensions = [...this.extensions.values()];
@@ -693,11 +769,18 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         this.contacts.end();
         this.rebuildIslands();
         this.islands.synchronizeWake(this.bodies.index, this.bodies.data.fields);
-        const jointCount = this.joints.size;
+        const jointCount = this.jointCount;
         if (this.joints.size) yield { kind: "distance", dt, iterations: settings.jointIterations };
+        if (this.frames.size)
+          this.rowSolver.solveJoints(
+            this.frames,
+            dt,
+            settings,
+            this.previousDt ? dt / this.previousDt : 1,
+          );
         this.solve(this.contacts, settings, this.previousDt ? dt / this.previousDt : 1);
         this.previousDt = dt;
-        if (this.joints.size !== jointCount) this.rebuildIslands();
+        if (this.jointCount !== jointCount) this.rebuildIslands();
         this.dispatch("after-substep", dt);
         this.islands.evaluate(
           this.joints,
@@ -706,6 +789,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
           settings,
           settings.gravity.some((v) => v !== 0),
           dt,
+          this.frames,
         );
       }
       this.bodies.clearForces();

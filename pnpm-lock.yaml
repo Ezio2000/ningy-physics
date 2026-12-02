@@ -197,6 +197,9 @@ importers:
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:../core
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
       '@ningy/physics-memory':
         specifier: workspace:*
         version: link:../memory
@@ -312,6 +315,9 @@ importers:
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config
+      '@ningy/physics-constraints':
+        specifier: workspace:*
+        version: link:../constraints
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:../core
@@ -405,6 +411,9 @@ importers:
       '@ningy/physics-dynamics':
         specifier: workspace:*
         version: link:../dynamics
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
 
   packages/vehicle:
     dependencies:

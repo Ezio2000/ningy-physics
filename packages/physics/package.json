@@ -89,6 +89,7 @@
     "@ningy/physics-compute": "workspace:*",
     "@ningy/physics-articulation": "workspace:*",
     "@ningy/physics-character": "workspace:*",
-    "@ningy/physics-vehicle": "workspace:*"
+    "@ningy/physics-vehicle": "workspace:*",
+    "@ningy/physics-constraints": "workspace:*"
   }
 }
