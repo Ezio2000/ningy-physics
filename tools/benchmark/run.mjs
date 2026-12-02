@@ -20,6 +20,9 @@ import { benchmarkFluid } from "../../benchmarks/fluid/step.mjs";
 import { benchmarkPlanarFluid } from "../../benchmarks/fluid/planar.mjs";
 import { benchmarkPlanarSheet } from "../../benchmarks/softbody/planar-sheet.mjs";
 import { benchmarkVolumes } from "../../benchmarks/softbody/volume.mjs";
+import { benchmarkArticulationContacts } from "../../benchmarks/articulation/contacts.mjs";
+import { benchmarkPlanarMaterials } from "../../benchmarks/fluid/planar-material.mjs";
+import { benchmarkShellMaterial } from "../../benchmarks/softbody/shell.mjs";
 import { benchmarkArticulation } from "../../benchmarks/articulation/tree.mjs";
 import { benchmarkPresets } from "../../benchmarks/world/presets.mjs";
 import { benchmarkIslandSettings } from "../../benchmarks/world/island-policy.mjs";
@@ -64,6 +67,9 @@ results.push(
   benchmarkPlanarSheet(full ? 24 : 8),
   ...benchmarkVolumes(full ? 128 : 16),
   ...benchmarkArticulation(full ? 256 : 32),
+  benchmarkArticulationContacts(),
+  ...benchmarkPlanarMaterials(full ? 16 : 8),
+  ...benchmarkShellMaterial(full ? 12 : 6),
   benchmarkBoxStacks(full ? 40 : 4, 5),
   ...benchmarkSolvers(),
   ...benchmarkMaterials(),
