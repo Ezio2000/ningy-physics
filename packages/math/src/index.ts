@@ -7,3 +7,4 @@ export * from "./transform/rigid.js";
 export * from "./scalar/interpolation.js";
 export * from "./numerical/root.js";
 export * from "./integration/ode.js";
+export { PolarRotation } from "./tensor/polar-rotation.js";
