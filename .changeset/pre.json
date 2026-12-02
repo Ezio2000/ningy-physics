@@ -28,5 +28,5 @@
     "@ningy/physics-vehicle": "0.0.0",
     "@ningy/physics-world": "0.0.0"
   },
-  "changesets": ["initial-rigid-world"]
+  "changesets": ["initial-rigid-world", "multiphysics-runtime"]
 }

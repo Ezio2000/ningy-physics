@@ -1,5 +1,13 @@
 # @ningy/physics-diagnostics
 
+## 0.1.0-rc.1
+
+### Patch Changes
+
+- Updated dependencies [2d49606]
+  - @ningy/physics-geometry@0.1.0-rc.1
+  - @ningy/physics-world@0.1.0-rc.1
+
 ## 0.1.0-rc.0
 
 ### Minor Changes

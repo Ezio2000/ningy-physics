@@ -1,6 +1,6 @@
 # Ningy Physics
 
-Ningy Physics 是自研 TypeScript 物理引擎。21 个 ESM 包提供二维与三维刚体、凸体与网格碰撞、关节、角色和车辆，以及二维和三维的粒子、软体和 SPH/PBF 流体。三维还包含四面体有限元。引擎运行时的第三方依赖为零。当前本地候选版本为 `0.1.0-rc.0`。
+Ningy Physics 是自研 TypeScript 物理引擎。21 个 ESM 包提供二维与三维刚体、凸体与网格碰撞、关节、角色和车辆，以及二维和三维的粒子、软体和 SPH/PBF 流体。三维还包含四面体有限元。引擎运行时的第三方依赖为零。当前主入口的本地候选版本为 `0.1.0-rc.1`。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -21,7 +21,7 @@ console.log(world.getBody(ball).position);
 
 | 入口                                              | 能做什么                                                             |
 | ------------------------------------------------- | -------------------------------------------------------------------- |
-| `@ningy/physics/d2`、`/d3`、`/rigidbody`          | 创建刚体、材质和关节，计算离散与连续碰撞，执行场景查询               |
+| `@ningy/physics/d2`、`/d3`、`/rigidbody`          | 创建相应维度的刚体、材质和关节，计算离散与连续碰撞，执行场景查询     |
 | `@ningy/physics/particles`、`/softbody`、`/fluid` | 构建粒子组、XPBD 网格和 SPH/PBF 流体，与刚体或其他粒子组进行双向耦合 |
 | `@ningy/physics/configuration`、`/diagnostics`    | 解析分层参数、恢复配置、采样能量、动量、约束误差和时间分布           |
 
@@ -32,4 +32,4 @@ console.log(world.getBody(ball).position);
 
 执行 `pnpm pack:release` 会在临时工作区从源文件重新编译。干净检出会在 `artifacts/npm/<版本>/<提交>/` 写入 21 个压缩包和 SHA-256 清单。有本地修改时，目录名额外包含产物摘要。在另一个项目里执行 `npm install --offline /绝对路径/到该目录/*.tgz` 即可引用示例中的包。每个子包也经过仅安装自身和必要内部依赖的验收。
 
-关节树、角色与车辆均可通过主入口或独立子路径使用。已提供可执行的[双连杆机械臂](examples/articulation/chain.mjs)、[台阶角色](examples/character/steps.mjs)和[四轮车辆](examples/vehicle/drive.mjs)。
+三维专用入口 `@ningy/physics/d3` 也提供粒子、软体、液体、关节树、角色及车辆。已提供可执行的[双连杆机械臂](examples/articulation/chain.mjs)、[台阶角色](examples/character/steps.mjs)和[四轮车辆](examples/vehicle/drive.mjs)。

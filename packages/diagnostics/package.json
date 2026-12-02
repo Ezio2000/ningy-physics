@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-diagnostics",
-  "version": "0.1.0-rc.0",
+  "version": "0.1.0-rc.1",
   "description": "On-demand kinetic energy, momentum and constraint error metrics plus bounded timing samples.",
   "type": "module",
   "license": "UNLICENSED",

@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-fluid",
-  "version": "0.1.0-rc.0",
+  "version": "0.1.0-rc.1",
   "description": "Three-dimensional SPH and position-based fluids with symmetric pressure, viscosity and density projection.",
   "type": "module",
   "license": "UNLICENSED",

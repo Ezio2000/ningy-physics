@@ -1,5 +1,11 @@
 # @ningy/physics-geometry
 
+## 0.1.0-rc.1
+
+### Minor Changes
+
+- 2d49606: Resolve articulated contacts against rigid bodies, add planar fluid surface forces and moving boundaries, and tune shell constraints and particle lifetimes at runtime. Reinstall built-in extensions and independent algorithm registries when restarting or replaying a world. Expose spatial multiphysics through the 3D package entry. Publish hard bounds, suggested and display ranges, increment, units and update policy in the configuration schemas consumed by Parameter Lab.
+
 ## 0.1.0-rc.0
 
 ### Minor Changes

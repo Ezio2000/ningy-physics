@@ -1,5 +1,12 @@
 # @ningy/parameter-lab
 
+## 0.0.1-rc.1
+
+### Patch Changes
+
+- Updated dependencies [2d49606]
+  - @ningy/physics@0.1.0-rc.1
+
 ## 0.0.1-rc.0
 
 ### Patch Changes

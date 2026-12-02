@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-config",
-  "version": "0.1.0-rc.0",
+  "version": "0.1.0-rc.1",
   "description": "Typed parameter schemas, inherited overrides, atomic transactions and portable configuration snapshots.",
   "type": "module",
   "license": "UNLICENSED",

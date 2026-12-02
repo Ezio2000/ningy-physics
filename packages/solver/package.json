@@ -1,6 +1,6 @@
 {
   "name": "@ningy/physics-solver",
-  "version": "0.1.0-rc.0",
+  "version": "0.1.0-rc.1",
   "description": "Projected Gauss–Seidel contact response with Coulomb friction, warm starting and position projection.",
   "type": "module",
   "license": "UNLICENSED",
