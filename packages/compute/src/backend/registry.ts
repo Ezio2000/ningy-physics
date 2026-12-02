@@ -12,6 +12,12 @@ interface Factory {
 }
 /** Per-owner backend factories. A named version identifies the numerical contract required by an archive. */
 export class BackendRegistry {
+  /** Copy the registered definitions. Each world builds its own execution state. */
+  fork(): BackendRegistry {
+    const next = new BackendRegistry();
+    for (const [k, v] of this.entries) next.entries.set(k, v);
+    return next;
+  }
   private readonly entries = new Map<RegisteredBackendName, Factory>();
   register(
     name: RegisteredBackendName,

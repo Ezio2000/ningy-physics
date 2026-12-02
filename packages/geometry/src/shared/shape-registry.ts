@@ -21,6 +21,11 @@ export interface ShapeFactory<P, G> {
 }
 /** Compile a domain-specific, serializable shape into ordinary collision geometry once per asset. */
 export class ShapeRegistry<G> {
+  fork(): ShapeRegistry<G> {
+    const copy = new ShapeRegistry<G>();
+    copy.factories = new Map(this.factories);
+    return copy;
+  }
   private factories = new Map<string, (s: unknown) => RegisteredShape<G>>();
   register<P, S extends G>(
     name: string,

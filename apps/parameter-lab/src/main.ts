@@ -2,7 +2,6 @@ import { collisionParameters } from "@ningy/physics-collision";
 import {
   Fluid2D,
   connectedParticles2D,
-  restorePlanarExtensions,
   createParameterCatalog,
   sampleWorld,
   solverParameters,
@@ -515,7 +514,7 @@ function wireTiming(sim: (typeof simulations)[number]) {
   );
 }
 function applyStorage(sim: (typeof simulations)[number]) {
-  const next = sim.world.restart({}, sim.isFluid ? restorePlanarExtensions : undefined);
+  const next = sim.world.restart();
   for (const object of sim.objects)
     object.id = next.resolveBody(object.id.index, object.id.generation);
   for (const link of sim.links) {

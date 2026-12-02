@@ -1,5 +1,5 @@
 import { Articulation } from "@ningy/physics-articulation";
-import type { PhysicsWorld3D, PhysicsExtension } from "@ningy/physics-world";
+import type { PhysicsWorld3D, PhysicsExtension, SavedExtension } from "@ningy/physics-world";
 import type { StateValue } from "@ningy/physics-core";
 
 import { ArticulationContacts } from "./contacts.js";
@@ -32,7 +32,13 @@ export function connectArticulation(
   name: string,
   articulation: Articulation,
 ): () => void {
-  return world.addExtension(new ArticulationConnection(world, name, articulation));
+  return world.addExtension(
+    new ArticulationConnection(world, name, articulation),
+    restoreArticulationConnection,
+  );
+}
+export function restoreArticulationConnection(world: PhysicsWorld3D, entry: SavedExtension): void {
+  connectArticulation(world, entry.name, Articulation.fromState(entry.state));
 }
 export function connectedArticulation(world: PhysicsWorld3D, name: string): Articulation {
   const extension = world.getExtension(name);

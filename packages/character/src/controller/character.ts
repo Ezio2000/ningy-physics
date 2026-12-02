@@ -111,7 +111,9 @@ export class CapsuleCharacter implements PhysicsExtension {
   ): CapsuleCharacter {
     const c = new CapsuleCharacter(world, name, options);
     try {
-      world.addExtension(c);
+      world.addExtension(c, (target, entry) => {
+        CapsuleCharacter.installSaved(target, entry.name, entry.state);
+      });
     } catch (e) {
       world.destroyBody(c.body);
       throw e;
@@ -138,7 +140,9 @@ export class CapsuleCharacter implements PhysicsExtension {
       },
       bodyFromState(world, s.body),
     );
-    world.addExtension(c);
+    world.addExtension(c, (target, entry) => {
+      CapsuleCharacter.installSaved(target, entry.name, entry.state);
+    });
     return c;
   }
   get ground(): CharacterGround | undefined {

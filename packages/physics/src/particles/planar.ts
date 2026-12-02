@@ -57,14 +57,18 @@ export function connectParticles2D(
 ): () => void {
   let i = 0;
   while (world.getExtension("planar-group-" + i)) i++;
+  const loader = options.loader ?? restorePlanarStage;
   return world.addExtension(
     new PlanarConnection(
       options.name ?? "planar-group-" + i,
       world,
       particles,
       new ParticleSurface(options),
-      options.loader ?? restorePlanarStage,
+      loader,
     ),
+    (target, entry) => {
+      connectParticles2D(target, new ParticleSystem2D(), { name: entry.name, loader });
+    },
   );
 }
 export function connectedParticles2D(world: PhysicsWorld2D, name: string): ParticleSystem2D {
@@ -101,29 +105,32 @@ function installBoundary(
   };
   if (verify) mesh();
   connectedParticles2D(world, otherGroup);
-  return world.addExtension({
-    name,
-    kind: "planar-edge-boundary",
-    stage: "after-substep",
-    after: [meshGroup, otherGroup],
-    dependencies: [meshGroup, otherGroup],
-    step: () => {
-      couplePlanarEdges(mesh(), connectedParticles2D(world, otherGroup), thickness, friction);
+  return world.addExtension(
+    {
+      name,
+      kind: "planar-edge-boundary",
+      stage: "after-substep",
+      after: [meshGroup, otherGroup],
+      dependencies: [meshGroup, otherGroup],
+      step: () => {
+        couplePlanarEdges(mesh(), connectedParticles2D(world, otherGroup), thickness, friction);
+      },
+      capture: () => ({ meshGroup, otherGroup, meshIndex, thickness, friction }),
+      restore(raw) {
+        mesh();
+        const s = stateRecord(raw);
+        if (
+          s.meshGroup !== meshGroup ||
+          s.otherGroup !== otherGroup ||
+          s.meshIndex !== meshIndex ||
+          s.thickness !== thickness ||
+          s.friction !== friction
+        )
+          throw new RangeError("Planar boundary settings differ");
+      },
     },
-    capture: () => ({ meshGroup, otherGroup, meshIndex, thickness, friction }),
-    restore(raw) {
-      mesh();
-      const s = stateRecord(raw);
-      if (
-        s.meshGroup !== meshGroup ||
-        s.otherGroup !== otherGroup ||
-        s.meshIndex !== meshIndex ||
-        s.thickness !== thickness ||
-        s.friction !== friction
-      )
-        throw new RangeError("Planar boundary settings differ");
-    },
-  });
+    (target, entry) => restorePlanarExtensions(target, [entry]),
+  );
 }
 export function restorePlanarExtensions(
   world: PhysicsWorld2D,

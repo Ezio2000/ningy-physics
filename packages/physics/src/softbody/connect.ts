@@ -110,7 +110,7 @@ export function connectSoftSurface(
     name,
     surfaceDefinition({ surfaceGroup, surface, otherGroup, options }),
   );
-  const off = world.addExtension(binding);
+  const off = world.addExtension(binding, installSoftConnection);
   try {
     binding.bind();
   } catch (e) {
@@ -307,7 +307,7 @@ export function attachParticleToRigid(
     iterations: options.iterations ?? 4,
   });
   const e = new RigidAttachment(world, name, data),
-    off = world.addExtension(e);
+    off = world.addExtension(e, installSoftConnection);
   try {
     e.bind();
   } catch (err) {
@@ -318,6 +318,13 @@ export function attachParticleToRigid(
 }
 export function installSoftConnection(world: PhysicsWorld3D, e: SavedExtension): void {
   if (e.kind === "soft-surface-contact")
-    world.addExtension(new SoftSurfaceConnection(world, e.name, surfaceDefinition(e.state)));
-  else world.addExtension(new RigidAttachment(world, e.name, readAttachment(world, e.state)));
+    world.addExtension(
+      new SoftSurfaceConnection(world, e.name, surfaceDefinition(e.state)),
+      installSoftConnection,
+    );
+  else
+    world.addExtension(
+      new RigidAttachment(world, e.name, readAttachment(world, e.state)),
+      installSoftConnection,
+    );
 }

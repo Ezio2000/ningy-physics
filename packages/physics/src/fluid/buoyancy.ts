@@ -56,7 +56,7 @@ export class Buoyancy implements PhysicsExtension {
   }
   static create(world: PhysicsWorld3D, name: string, def: BuoyancyOptions): Buoyancy {
     const e = new Buoyancy(world, name, def);
-    e.off = world.addExtension(e);
+    e.off = world.addExtension(e, Buoyancy.installSaved);
     try {
       e.bind();
     } catch (error) {
@@ -88,7 +88,7 @@ export class Buoyancy implements PhysicsExtension {
       samples,
       drag: s.drag,
     });
-    e.off = world.addExtension(e);
+    e.off = world.addExtension(e, Buoyancy.installSaved);
   }
   private bind(): void {
     const group = connectedParticles(this.world, this.def.particleGroup),

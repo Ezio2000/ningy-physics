@@ -2,9 +2,8 @@ import { Buoyancy } from "../fluid/buoyancy.js";
 import { installSoftConnection } from "../softbody/connect.js";
 import { RaycastVehicle } from "@ningy/physics-vehicle";
 import { CapsuleCharacter } from "@ningy/physics-character";
-import { Articulation } from "@ningy/physics-articulation";
 import type { PhysicsWorld3D, SavedExtension } from "@ningy/physics-world";
-import { connectArticulation } from "../articulation/connect.js";
+import { restoreArticulationConnection } from "../articulation/connect.js";
 import { restoreParticleConnection } from "../particles/connect.js";
 type Loader = (world: PhysicsWorld3D, entry: SavedExtension) => void;
 const factories: ReadonlyMap<string, Loader> = new Map<string, Loader>([
@@ -25,12 +24,7 @@ const factories: ReadonlyMap<string, Loader> = new Map<string, Loader>([
   ["buoyancy", Buoyancy.installSaved],
   ["particle-group", restoreParticleConnection],
   ["group-contacts", restoreParticleConnection],
-  [
-    "articulation",
-    (world, e) => {
-      connectArticulation(world, e.name, Articulation.fromState(e.state));
-    },
-  ],
+  ["articulation", restoreArticulationConnection],
 ]);
 export function restoreStandardExtensions(
   world: PhysicsWorld3D,

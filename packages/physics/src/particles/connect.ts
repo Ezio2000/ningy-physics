@@ -61,7 +61,7 @@ class ParticleConnection implements PhysicsExtension {
   restore(input: StateValue): void {
     const s = stateRecord(input),
       surface = new ParticleSurface(stateRecord(s.surface));
-    const group = ParticleSystem3D.fromSnapshot(s.group, this.loader);
+    const group = ParticleSystem3D.fromSnapshot(s.group, this.loader, this.world.backends);
     this.group = group;
     this.surface = surface;
   }
@@ -75,14 +75,18 @@ export function connectParticles(
     readonly loadStage?: ParticleStageLoader;
   } = {},
 ): () => void {
+  const loader = options.loadStage ?? restoreParticleStage;
   return world.addExtension(
     new ParticleConnection(
       options.name ?? nextName(world, "particles/"),
       world,
       particles,
       new ParticleSurface(options),
-      options.loadStage ?? restoreParticleStage,
+      loader,
     ),
+    (fresh, entry) => {
+      connectParticles(fresh, new ParticleSystem3D(), { name: entry.name, loadStage: loader });
+    },
   );
 }
 export function connectedParticles(world: PhysicsWorld3D, name: string): ParticleSystem3D {
@@ -168,6 +172,7 @@ export function connectParticleGroups(
       options.friction ?? 0.3,
       options.restitution ?? 0,
     ),
+    restoreParticleConnection,
   );
 }
 /** Reinstall a saved particle group or a pair of connected groups. */

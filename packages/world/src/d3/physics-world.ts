@@ -47,11 +47,13 @@ export class PhysicsWorld3D extends PhysicsWorld<
   BodyDefinition3D,
   BodyState3D,
   Symmetric3,
-  Vector3
+  Vector3,
+  PhysicsWorld3D
 > {
   protected readonly bodies: Bodies3D;
   protected readonly colliders: Colliders3D;
-  readonly shapes = new ShapeRegistry<Shape3D>();
+  private readonly archiveLoader: WorldRestoration<PhysicsWorld3D>["extensions"];
+  readonly shapes: ShapeRegistry<Shape3D>;
   readonly queries: WorldQueries<Vector3, ConvexShape3D, Transform3D>;
   protected readonly rowSolver: RigidRowSolver;
   protected readonly rowContacts: ContactRowSolver;
@@ -59,7 +61,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
   constructor(
     options: WorldOptions<Vector3> = {},
     algorithms: WorldAlgorithms<Bodies3D> = {},
-    restore?: WorldRestoration<PhysicsWorld3D>,
+    restore?: WorldRestoration<PhysicsWorld3D> & { readonly shapes?: ShapeRegistry<Shape3D> },
   ) {
     const context = rigidContext(
       3,
@@ -83,6 +85,8 @@ export class PhysicsWorld3D extends PhysicsWorld<
       algorithms.constraintRegistry,
       algorithms.backends,
     );
+    this.shapes = restore?.shapes ?? new ShapeRegistry<Shape3D>();
+    this.archiveLoader = restore?.extensions;
     this.bodies = context.bodies;
     const columns = context.memory.columns(context.memory.settings.initialConstraintCapacity);
     this.rowSolver = new RigidRowSolver(this.bodies, columns);
@@ -107,11 +111,17 @@ export class PhysicsWorld3D extends PhysicsWorld<
     algorithms: WorldAlgorithms<Bodies3D> = {},
     extensions?: WorldRestoration<PhysicsWorld3D>["extensions"],
   ): PhysicsWorld3D {
-    return new PhysicsWorld3D({}, algorithms, {
-      snapshot: this.snapshot(),
-      restart: true,
-      ...(extensions ? { extensions } : {}),
-    });
+    const load = extensions ?? this.restartLoader(this.archiveLoader);
+    return new PhysicsWorld3D(
+      {},
+      { ...this.restartRegistries(), ...algorithms },
+      {
+        shapes: this.shapes.fork(),
+        snapshot: this.snapshot(),
+        restart: true,
+        ...(load ? { extensions: load } : {}),
+      },
+    );
   }
   static fromSnapshot(
     snapshot: unknown,

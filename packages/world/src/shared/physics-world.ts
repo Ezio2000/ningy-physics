@@ -185,6 +185,7 @@ export abstract class PhysicsWorld<
   State,
   Inertia,
   Spin,
+  ConcreteWorld = unknown,
 > {
   readonly configuration: WorldConfiguration<V>;
   readonly forceFields: ForceFields<V>;
@@ -192,6 +193,10 @@ export abstract class PhysicsWorld<
   private restoringFields = false;
   private readonly retirements = new Set<PhysicsExtension>();
   private readonly extensions = new Map<string, PhysicsExtension>();
+  private readonly extensionInstallers = new Map<
+    string,
+    (target: ConcreteWorld, entry: SavedExtension) => void
+  >();
   private readonly disconnect = new Map<string, () => void>();
   private opaqueStages = 0;
   protected readonly contacts: ContactBatch;
@@ -1332,7 +1337,34 @@ export abstract class PhysicsWorld<
     if (this.phase === "idle" || this.phase === "commands") this.disconnect.get(extension.name)!();
     else this.retirements.add(extension);
   }
-  addExtension(extension: PhysicsExtension): () => void {
+  /** Restart copies installation functions, never a stage object bound to the source world. */
+  protected restartRegistries() {
+    return {
+      backends: this.backends.fork(),
+      constraintRegistry: this.constraintTypes.fork(),
+      fieldRegistry: this.forceFields.registry.fork(),
+    };
+  }
+  protected restartLoader(
+    fallback?: (target: ConcreteWorld, entries: readonly SavedExtension[]) => void,
+  ) {
+    if (!this.extensions.size) return undefined;
+    if (this.extensionInstallers.size !== this.extensions.size) {
+      if (fallback) return fallback;
+      const missing = [...this.extensions.keys()].filter(
+        (name) => !this.extensionInstallers.has(name),
+      );
+      throw new Error("Supply restart installers for " + missing.join(", "));
+    }
+    const installers = new Map(this.extensionInstallers);
+    return (target: ConcreteWorld, entries: readonly SavedExtension[]) => {
+      for (const entry of entries) installers.get(entry.name)!(target, entry);
+    };
+  }
+  addExtension(
+    extension: PhysicsExtension,
+    install?: (target: ConcreteWorld, entry: SavedExtension) => void,
+  ): () => void {
     this.requireStructural();
     if (!extension.name || this.extensions.has(extension.name))
       throw new Error("Duplicate extension name");
@@ -1341,6 +1373,7 @@ export abstract class PhysicsWorld<
       if (!this.extensions.has(name)) throw new Error("Missing extension dependency " + name);
     const off = this.schedule.register(extension);
     this.extensions.set(extension.name, extension);
+    if (install) this.extensionInstallers.set(extension.name, install);
     const dispose = () => {
       this.requireStructural();
       if (this.extensions.get(extension.name) !== extension) return;
@@ -1348,6 +1381,7 @@ export abstract class PhysicsWorld<
         if (other.dependencies?.includes(extension.name)) this.disconnect.get(other.name)!();
       this.disconnect.delete(extension.name);
       this.extensions.delete(extension.name);
+      this.extensionInstallers.delete(extension.name);
       off();
       extension.onDetach?.();
     };

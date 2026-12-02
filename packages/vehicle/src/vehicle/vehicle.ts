@@ -154,7 +154,9 @@ export class RaycastVehicle implements PhysicsExtension {
   }
   static create(world: PhysicsWorld3D, name: string, options: VehicleOptions): RaycastVehicle {
     const v = new RaycastVehicle(world, name, options);
-    world.addExtension(v);
+    world.addExtension(v, (target, entry) => {
+      RaycastVehicle.installSaved(target, entry.name, entry.state);
+    });
     return v;
   }
   static installSaved(world: PhysicsWorld3D, name: string, state: unknown): RaycastVehicle {

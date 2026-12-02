@@ -43,6 +43,12 @@ interface Recipe {
 }
 /** Installed rules parse their portable parameters once. Each generated row is checked at the extension boundary. */
 export class ConstraintRegistry {
+  /** Copy the registered definitions. Each world builds its own execution state. */
+  fork(): ConstraintRegistry {
+    const next = new ConstraintRegistry();
+    for (const [k, v] of this.types) next.types.set(k, v);
+    return next;
+  }
   private readonly types = new Map<string, Recipe>();
   register<P>(
     name: string,

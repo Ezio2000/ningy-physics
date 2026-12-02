@@ -51,6 +51,12 @@ export interface ForceField {
 export type FieldFactory = (state: StateValue, dimension: 2 | 3) => ForceField;
 /** Named executable factories are supplied by the application when restoring custom fields. */
 export class ForceFieldRegistry {
+  /** Copy the registered definitions. Each world builds its own execution state. */
+  fork(): ForceFieldRegistry {
+    const next = new ForceFieldRegistry();
+    for (const [k, v] of this.factories) next.factories.set(k, v);
+    return next;
+  }
   private readonly factories = new Map<string, FieldFactory>();
   register(kind: string, factory: FieldFactory): void {
     if (!kind || kind.startsWith("builtin/") || this.factories.has(kind))
