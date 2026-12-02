@@ -4,6 +4,7 @@ export {
   closestPointsSegmentSegment,
   closestPointOnTriangle,
   closestPointOnBox,
+  closestPointsSegmentBox,
   signedDistanceToPlane,
   type SegmentPairParameters,
 } from "./d3/distance/closest-points.js";

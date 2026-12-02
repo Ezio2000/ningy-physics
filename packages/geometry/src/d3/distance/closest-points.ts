@@ -187,3 +187,107 @@ export function closestPointOnBox(p: Vector3Like, halfExtents: Vector3Like, out:
 export function signedDistanceToPlane(p: Vector3Like, normal: Vector3Like, d: number): number {
   return normal.x * p.x + normal.y * p.y + normal.z * p.z - d;
 }
+
+/** Scratch for {@link closestPointsSegmentBox}; module-private, never escapes a call. */
+const BREAKPOINTS = new Float64Array(8);
+const START = new Float64Array(3);
+const DELTA = new Float64Array(3);
+const HALF = new Float64Array(3);
+
+/**
+ * Exact closest points between segment `[p0, p1]` and the solid box of
+ * `halfExtents` centred at the origin (local frame).
+ *
+ * The squared distance from p(t) = p0 + t·d to the box is Σᵢ (pᵢ(t) −
+ * clamp(pᵢ(t), −hᵢ, hᵢ))², a convex piecewise quadratic whose pieces change
+ * where pᵢ(t) = ±hᵢ. Between consecutive breakpoints the clamping pattern is
+ * fixed, so the minimizer of each piece is found in closed form; the global
+ * minimum is the best of at most seven pieces. Returns the squared distance
+ * (0 when the segment touches or enters the box) and writes the closest
+ * points; for intersecting segments `onSegment` is a point inside the box.
+ * Allocation-free: it runs in the narrow phase every step.
+ */
+export function closestPointsSegmentBox(
+  p0: Vector3Like,
+  p1: Vector3Like,
+  halfExtents: Vector3Like,
+  onSegment: Vector3,
+  onBox: Vector3,
+): number {
+  START[0] = p0.x;
+  START[1] = p0.y;
+  START[2] = p0.z;
+  DELTA[0] = p1.x - p0.x;
+  DELTA[1] = p1.y - p0.y;
+  DELTA[2] = p1.z - p0.z;
+  HALF[0] = halfExtents.x;
+  HALF[1] = halfExtents.y;
+  HALF[2] = halfExtents.z;
+  let count = 0;
+  BREAKPOINTS[count++] = 0;
+  for (let axis = 0; axis < 3; axis++) {
+    const delta = DELTA[axis]!;
+    if (delta === 0) continue;
+    const h = HALF[axis]!;
+    const lower = (-h - START[axis]!) / delta;
+    const upper = (h - START[axis]!) / delta;
+    if (lower > 0 && lower < 1) BREAKPOINTS[count++] = lower;
+    if (upper > 0 && upper < 1) BREAKPOINTS[count++] = upper;
+  }
+  BREAKPOINTS[count++] = 1;
+  // Insertion sort: at most eight values.
+  for (let i = 1; i < count; i++) {
+    const value = BREAKPOINTS[i]!;
+    let j = i - 1;
+    while (j >= 0 && BREAKPOINTS[j]! > value) {
+      BREAKPOINTS[j + 1] = BREAKPOINTS[j]!;
+      j--;
+    }
+    BREAKPOINTS[j + 1] = value;
+  }
+  let bestT = 0;
+  let bestDistance = Infinity;
+  for (let k = 0; k + 1 < count && bestDistance > 0; k++) {
+    const ta = BREAKPOINTS[k]!;
+    const tb = BREAKPOINTS[k + 1]!;
+    const mid = 0.5 * (ta + tb);
+    // Axes violated on this piece contribute (s + t·d − c)², c the violated bound.
+    let numerator = 0;
+    let denominator = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      const start = START[axis]!;
+      const delta = DELTA[axis]!;
+      const h = HALF[axis]!;
+      const x = start + mid * delta;
+      if (x >= -h && x <= h) continue;
+      const c = x < -h ? -h : h;
+      numerator -= (start - c) * delta;
+      denominator += delta * delta;
+    }
+    const t = denominator > 0 ? clamp(numerator / denominator, ta, tb) : ta;
+    const distance = boxDistanceSquared(
+      START[0]! + t * DELTA[0]!,
+      START[1]! + t * DELTA[1]!,
+      START[2]! + t * DELTA[2]!,
+      halfExtents,
+    );
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestT = t;
+    }
+  }
+  onSegment.set(
+    START[0]! + bestT * DELTA[0]!,
+    START[1]! + bestT * DELTA[1]!,
+    START[2]! + bestT * DELTA[2]!,
+  );
+  closestPointOnBox(onSegment, halfExtents, onBox);
+  return bestDistance;
+}
+
+function boxDistanceSquared(x: number, y: number, z: number, h: Vector3Like): number {
+  const ex = x - clamp(x, -h.x, h.x);
+  const ey = y - clamp(y, -h.y, h.y);
+  const ez = z - clamp(z, -h.z, h.z);
+  return ex * ex + ey * ey + ez * ez;
+}

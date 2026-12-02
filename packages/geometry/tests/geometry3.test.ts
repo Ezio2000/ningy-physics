@@ -9,6 +9,7 @@ import {
   boxMassProperties,
   capsuleMassProperties,
   closestPointOnTriangle,
+  closestPointsSegmentBox,
   closestPointsSegmentSegment,
   cylinderMassProperties,
   polyhedronMassProperties,
@@ -245,5 +246,34 @@ describe("mass properties", () => {
     const total = accumulateMassProperties(new MassProperties3(), rod, rotation, new Vector3());
     expect(total.inertia.m00).toBeCloseTo(rod.inertia.m11, 12);
     expect(total.inertia.m11).toBeCloseTo(rod.inertia.m00, 12);
+  });
+});
+
+describe("closestPointsSegmentBox", () => {
+  it("matches dense sampling for random segments", () => {
+    const rng = new SeededRandom(21);
+    const h = new Vector3(1, 0.5, 2);
+    const onSegment = new Vector3();
+    const onBox = new Vector3();
+    const sample = new Vector3();
+    const clamped = new Vector3();
+    for (let trial = 0; trial < 200; trial++) {
+      const p0 = new Vector3(rng.range(-4, 4), rng.range(-4, 4), rng.range(-4, 4));
+      const p1 = new Vector3(rng.range(-4, 4), rng.range(-4, 4), rng.range(-4, 4));
+      const d2 = closestPointsSegmentBox(p0, p1, h, onSegment, onBox);
+      let best = Infinity;
+      for (let i = 0; i <= 2000; i++) {
+        sample.copy(p0).lerp(p1, i / 2000);
+        clamped.set(
+          Math.max(-h.x, Math.min(h.x, sample.x)),
+          Math.max(-h.y, Math.min(h.y, sample.y)),
+          Math.max(-h.z, Math.min(h.z, sample.z)),
+        );
+        best = Math.min(best, sample.distanceSquared(clamped));
+      }
+      expect(d2).toBeLessThanOrEqual(best + 1e-12);
+      expect(Math.sqrt(d2)).toBeGreaterThan(Math.sqrt(best) - 1e-2);
+      expect(onSegment.distanceSquared(onBox)).toBeCloseTo(d2, 12);
+    }
   });
 });
