@@ -1,15 +1,7 @@
-import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { readFile, readdir } from "node:fs/promises";
 import { once } from "node:events";
-
-const executable =
-  process.env.CHROME_BIN ??
-  (process.platform === "darwin"
-    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-    : "google-chrome");
+import { launchChromium } from "./chromium.mjs";
 const imports = {};
 for (const name of await readdir("packages")) {
   const manifest = JSON.parse(await readFile("packages/" + name + "/package.json", "utf8"));
@@ -47,34 +39,14 @@ const server = createServer(async (req, res) => {
 });
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
-const profile = await mkdtemp(join(tmpdir(), "ningy-chromium-"));
+let browser;
 try {
-  const child = spawn(
-    executable,
-    [
-      "--headless",
-      "--disable-gpu",
-      "--disable-background-networking",
-      "--no-first-run",
-      "--user-data-dir=" + profile,
-      "--dump-dom",
-      "http://127.0.0.1:" + server.address().port + "/",
-    ],
-    { stdio: ["ignore", "pipe", "pipe"], timeout: 30000 },
-  );
-  let dom = "",
-    errors = "";
-  child.stdout.on("data", (s) => {
-    dom += s;
-  });
-  child.stderr.on("data", (s) => {
-    errors += s;
-  });
-  const [code] = await once(child, "close");
-  if (code !== 0 || !dom.includes("<body>simulation-passed</body>"))
-    throw new Error("Browser simulation failed: " + dom + " " + errors);
-  console.log("Headless Chromium loaded native ESM and ran both worlds.");
+  browser = await launchChromium();
+  const page = await browser.newPage();
+  await page.goto("http://127.0.0.1:" + server.address().port + "/");
+  await page.getByText("simulation-passed", { exact: true }).waitFor();
+  console.log("Chromium " + browser.version() + " loaded native ESM and ran both worlds.");
 } finally {
+  await browser?.close();
   server.close();
-  await rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
 }

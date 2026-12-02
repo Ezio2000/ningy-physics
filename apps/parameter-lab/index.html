@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>物理参数实验室 · Ningy Physics</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <span>Ningy Physics</span>
+      <h1>物理参数实验室</h1>
+    </header>
+    <main>
+      <section class="workbench">
+        <div class="toolbar">
+          <label
+            >场景
+            <select id="scene">
+              <option value="stack">圆盘堆叠</option>
+              <option value="chain">悬挂关节链</option>
+              <option value="crossing">高速对撞</option>
+            </select></label
+          >
+          <div class="actions">
+            <button id="restart">重置场景</button><button id="once">单步</button
+            ><button id="play" class="primary">暂停</button>
+          </div>
+        </div>
+        <div id="views" class="views"></div>
+        <section>
+          <h2>模拟指标</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>指标</th>
+                <th>方案 A</th>
+                <th>方案 B</th>
+              </tr>
+            </thead>
+            <tbody id="metrics"></tbody>
+          </table>
+        </section>
+        <details>
+          <summary>参数修改记录</summary>
+          <ol id="history"></ol>
+        </details>
+      </section>
+      <aside>
+        <h2>参数配置</h2>
+        <div class="switches">
+          <label
+            >编辑方案
+            <select id="active">
+              <option value="0">方案 A</option>
+              <option value="1" selected>方案 B</option>
+            </select></label
+          ><label
+            >预设
+            <select id="preset">
+              <option value="default">默认</option>
+              <option value="balanced">均衡</option>
+              <option value="mobile">移动</option>
+              <option value="high-precision">高精度</option>
+              <option value="custom" disabled>自定义</option>
+            </select></label
+          >
+        </div>
+        <input id="search" type="search" placeholder="搜索参数" aria-label="搜索参数" />
+        <div id="controls"></div>
+        <details>
+          <summary>配置 JSON</summary>
+          <textarea id="json" aria-label="配置 JSON" spellcheck="false"></textarea>
+          <div class="actions">
+            <button id="export">导出当前配置</button><button id="import">应用 JSON</button>
+          </div>
+        </details>
+        <p id="status" role="status"></p>
+      </aside>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

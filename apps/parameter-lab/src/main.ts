@@ -1,0 +1,344 @@
+import {
+  sampleWorld,
+  solverParameters,
+  type PhysicsWorld2D,
+  type WorldPreset,
+} from "@ningy/physics";
+import { draw, makeScene, type Scene } from "./scenes.js";
+
+function element<T extends HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+const views = element("views"),
+  controls = element("controls"),
+  metrics = element("metrics"),
+  history = element("history");
+const status = element("status"),
+  scene = element<HTMLSelectElement>("scene"),
+  active = element<HTMLSelectElement>("active"),
+  preset = element<HTMLSelectElement>("preset"),
+  search = element<HTMLInputElement>("search"),
+  json = element<HTMLTextAreaElement>("json");
+let simulations = [makeScene("stack", "default"), makeScene("stack", "high-precision")];
+let running = true,
+  lastFrame = 0,
+  lastReport = 0;
+const selected = () => simulations[Number(active.value)]!;
+const colors = ["#8ccec3", "#f5bf78"];
+const canvases: HTMLCanvasElement[] = [],
+  times: HTMLElement[] = [];
+for (const name of ["A", "B"]) {
+  const view = document.createElement("article");
+  view.className = "view";
+  view.innerHTML =
+    '<div class="view-title"><strong>方案 ' +
+    name +
+    '</strong><time></time></div><canvas width="480" height="360" aria-label="方案 ' +
+    name +
+    ' 模拟"></canvas>';
+  views.append(view);
+  canvases.push(view.querySelector("canvas")!);
+  times.push(view.querySelector("time")!);
+}
+type Settings = ReturnType<PhysicsWorld2D["configuration"]["resolve"]>;
+type Key = keyof Settings;
+const groups: Record<string, readonly Key[]> = {
+  世界: ["gravity", "timeStep", "substeps", "timeScale", "maxFrameDelta", "maxStepsPerFrame"],
+  约束求解: [
+    "velocityIterations",
+    "positionIterations",
+    "jointIterations",
+    "warmStarting",
+    "warmStartFactor",
+    "penetrationSlop",
+    "positionCorrection",
+    "maxCorrection",
+    "restitutionThreshold",
+  ],
+  连续碰撞: ["ccdMode", "maxToiEvents"],
+};
+const names: Record<Key, string> = {
+  gravity: "重力",
+  timeStep: "固定步长",
+  substeps: "子步数",
+  timeScale: "时间倍率",
+  maxFrameDelta: "最大帧间隔",
+  maxStepsPerFrame: "追赶步数上限",
+  velocityIterations: "速度迭代",
+  positionIterations: "位置迭代",
+  jointIterations: "关节迭代",
+  warmStarting: "接触热启动",
+  warmStartFactor: "热启动比例",
+  penetrationSlop: "允许穿透",
+  positionCorrection: "位置校正比例",
+  maxCorrection: "单次校正上限",
+  restitutionThreshold: "反弹速度阈值",
+  ccdMode: "连续碰撞模式",
+  maxToiEvents: "碰撞事件上限",
+};
+const ranges: Partial<Record<Key, [number, number, number]>> = {
+  substeps: [1, 12, 1],
+  timeScale: [0, 4, 0.05],
+  velocityIterations: [1, 48, 1],
+  positionIterations: [0, 24, 1],
+  jointIterations: [1, 48, 1],
+  warmStartFactor: [0, 1, 0.01],
+  positionCorrection: [0, 1, 0.01],
+  penetrationSlop: [0, 0.05, 0.0001],
+  maxCorrection: [0, 1, 0.01],
+  restitutionThreshold: [0, 8, 0.05],
+};
+function pretty(v: unknown): string {
+  return Array.isArray(v)
+    ? v.join(", ")
+    : typeof v === "number"
+      ? Number(v.toPrecision(5)).toString()
+      : String(v);
+}
+function log(text: string) {
+  const item = document.createElement("li");
+  item.textContent = "方案 " + (active.value === "0" ? "A" : "B") + " · " + text;
+  history.prepend(item);
+  while (history.children.length > 25) history.lastElementChild!.remove();
+}
+function action(run: () => void) {
+  try {
+    run();
+    status.textContent = "";
+  } catch (e) {
+    status.textContent = e instanceof Error ? e.message : String(e);
+  }
+}
+function update(key: Key, value: unknown) {
+  const w = selected().world;
+  if (Object.hasOwn(solverParameters, key)) w.configure({ solver: { [key]: value } });
+  else w.configure({ [key]: value });
+  log(names[key] + " → " + pretty(w.configuration.resolve()[key]));
+  showMetrics();
+}
+function renderControls() {
+  const sim = selected(),
+    w = sim.world,
+    settings = w.configuration.resolve(),
+    filter = search.value.trim().toLowerCase();
+  controls.replaceChildren();
+  preset.value = w.configuration.presetName;
+  for (const [group, keys] of Object.entries(groups)) {
+    const matches = keys.filter((k) => (names[k] + k).toLowerCase().includes(filter));
+    if (!matches.length) continue;
+    const title = document.createElement("h3");
+    title.textContent = group;
+    controls.append(title);
+    for (const key of matches) {
+      const value = settings[key],
+        meta = w.configuration.schema[key],
+        box = document.createElement("div");
+      box.className = "param";
+      box.dataset.key = key;
+      const head = document.createElement("div");
+      head.className = "param-head";
+      const label = document.createElement("label");
+      label.textContent = names[key];
+      label.htmlFor = "field-" + key;
+      const defaults = document.createElement("small");
+      defaults.textContent = "默认 " + pretty(meta.defaultValue);
+      const reset = document.createElement("button");
+      reset.textContent = "恢复继承";
+      reset.onclick = () =>
+        action(() => {
+          w.configuration.resetWorld(key);
+          if (Object.hasOwn(solverParameters, key))
+            w.configuration.resetSolver(key as keyof typeof solverParameters);
+          log(names[key] + "恢复继承");
+          renderControls();
+        });
+      head.append(label, defaults, reset);
+      box.append(head);
+      const inputs = document.createElement("div");
+      inputs.className = "inputs";
+      box.append(inputs);
+      const submit = (next: unknown) =>
+        action(() => {
+          update(key, next);
+          renderControls();
+        });
+      if (typeof value === "number") {
+        const input = document.createElement("input");
+        input.type = "number";
+        input.step = meta.type === "integer" ? "1" : "any";
+        input.value = String(value);
+        input.id = label.htmlFor;
+        input.onchange = () => submit(input.valueAsNumber);
+        inputs.append(input);
+        const range = ranges[key];
+        if (range) {
+          const slider = document.createElement("input");
+          slider.type = "range";
+          slider.min = String(range[0]);
+          slider.max = String(range[1]);
+          slider.step = String(range[2]);
+          slider.value = String(value);
+          slider.setAttribute("aria-label", names[key] + "滑块");
+          slider.oninput = () => {
+            input.value = slider.value;
+            action(() => update(key, slider.valueAsNumber));
+          };
+          inputs.append(slider);
+        }
+      } else if (typeof value === "boolean") {
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.id = label.htmlFor;
+        input.checked = value;
+        input.onchange = () => submit(input.checked);
+        inputs.append(input);
+      } else if (key === "ccdMode") {
+        const select = document.createElement("select");
+        select.id = label.htmlFor;
+        select.add(new Option("离散检测", "discrete"));
+        select.add(new Option("连续扫掠", "sweep"));
+        select.value = String(value);
+        select.onchange = () => submit(select.value);
+        inputs.append(select);
+      } else if (Array.isArray(value)) {
+        value.forEach((v, index) => {
+          const input = document.createElement("input");
+          input.type = "number";
+          input.step = "any";
+          input.value = String(v);
+          input.setAttribute("aria-label", names[key] + " " + ["X", "Y"][index]);
+          if (!index) input.id = label.htmlFor;
+          input.onchange = () => {
+            const next = [...value];
+            next[index] = input.valueAsNumber;
+            submit(next);
+          };
+          inputs.append(input);
+        });
+      }
+      controls.append(box);
+    }
+  }
+}
+function showMetrics() {
+  const rows = simulations.map((sim) => {
+    const d = sampleWorld(sim.world),
+      t = sim.timings.percentiles();
+    return [
+      String(d.contacts),
+      d.kineticEnergy.toFixed(3),
+      (d.kineticEnergy + d.potentialEnergy).toFixed(3),
+      (d.maxPenetration * 1000).toFixed(3),
+      (d.maxJointError * 1000).toFixed(3),
+      t?.p50.toFixed(3) ?? "—",
+      t?.p95.toFixed(3) ?? "—",
+      String(d.toiEvents),
+    ];
+  });
+  const labels = [
+    "接触数",
+    "动能 (J)",
+    "机械能 (J)",
+    "最大穿透 (mm)",
+    "最大关节误差 (mm)",
+    "每步 P50 (ms)",
+    "每步 P95 (ms)",
+    "步内连续碰撞数",
+  ];
+  metrics.replaceChildren();
+  labels.forEach((label, i) => {
+    const tr = document.createElement("tr"),
+      th = document.createElement("th");
+    th.textContent = label;
+    tr.append(th);
+    for (const values of rows) {
+      const td = document.createElement("td");
+      td.textContent = values[i]!;
+      tr.append(td);
+    }
+    metrics.append(tr);
+  });
+}
+function wireTiming() {
+  for (const sim of simulations) {
+    let start = 0;
+    sim.world.on("before-step", () => {
+      start = performance.now();
+    });
+    sim.world.on("after-step", () => sim.timings.record(performance.now() - start));
+  }
+}
+function redraw() {
+  simulations.forEach((sim, i) => {
+    draw(canvases[i]!, sim, colors[i]!);
+    times[i]!.textContent = sim.world.time.toFixed(2) + " s";
+  });
+}
+function resetScene(keep: boolean) {
+  const snapshots = simulations.map((s) => s.world.configuration.snapshot());
+  simulations = simulations.map((s, i) => {
+    const next = makeScene(scene.value as Scene, s.preset);
+    const previous = snapshots[i]!;
+    next.world.configuration.restore(
+      keep ? previous : { ...next.world.configuration.snapshot(), preset: previous.preset },
+    );
+    return next;
+  });
+  wireTiming();
+  renderControls();
+  redraw();
+  showMetrics();
+  lastFrame = 0;
+}
+function toggle(value: boolean) {
+  running = value;
+  element("play").textContent = running ? "暂停" : "继续";
+  lastFrame = 0;
+}
+element("play").onclick = () => toggle(!running);
+element("once").onclick = () => {
+  toggle(false);
+  simulations.forEach((s) => s.world.step());
+  redraw();
+  showMetrics();
+};
+element("restart").onclick = () => resetScene(true);
+scene.onchange = () => resetScene(false);
+active.onchange = renderControls;
+search.oninput = renderControls;
+preset.onchange = () =>
+  action(() => {
+    const sim = selected();
+    sim.world.applyPreset(preset.value as WorldPreset);
+    sim.preset = preset.value as WorldPreset;
+    log("预设 " + preset.selectedOptions[0]!.textContent);
+    renderControls();
+  });
+element("export").onclick = () => {
+  json.value = JSON.stringify(selected().world.configuration.snapshot(), null, 2);
+  status.textContent = "";
+};
+element("import").onclick = () =>
+  action(() => {
+    selected().world.configuration.restore(JSON.parse(json.value));
+    log("导入配置");
+    renderControls();
+    showMetrics();
+  });
+function animate(now: number) {
+  if (running && lastFrame) {
+    const dt = (now - lastFrame) / 1000;
+    simulations.forEach((s) => s.world.advance(dt));
+  }
+  lastFrame = now;
+  redraw();
+  if (now - lastReport > 250) {
+    showMetrics();
+    lastReport = now;
+  }
+  requestAnimationFrame(animate);
+}
+wireTiming();
+renderControls();
+showMetrics();
+requestAnimationFrame(animate);

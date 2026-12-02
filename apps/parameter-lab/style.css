@@ -1,0 +1,263 @@
+:root {
+  color-scheme: light;
+  font:
+    15px/1.5 "Inter",
+    system-ui,
+    sans-serif;
+  color: #192d32;
+  background: #f5f6f2;
+  --edge: #cbd4cf;
+  --accent: #145854;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+header,
+main {
+  max-width: 1510px;
+  margin: auto;
+  padding: 24px clamp(16px, 3vw, 48px);
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  border-bottom: 1px solid var(--edge);
+}
+header span {
+  font-family: "IBM Plex Mono", monospace;
+  color: var(--accent);
+  font-weight: 700;
+}
+h1 {
+  font-size: clamp(21px, 2vw, 30px);
+  margin: 0;
+  letter-spacing: -0.04em;
+}
+h2 {
+  font-size: 18px;
+  margin: 0 0 12px;
+}
+h3 {
+  font-size: 14px;
+  margin: 18px 0 6px;
+  color: #3e5b55;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(275px, 340px);
+  gap: 28px;
+  align-items: start;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+select,
+input[type="search"],
+input[type="number"],
+textarea {
+  background: white;
+  border: 1px solid #b9c6c1;
+  border-radius: 5px;
+  padding: 5px 9px;
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  background: #e8eeea;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+summary:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #348673;
+  outline-offset: 2px;
+}
+.primary {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+.primary:hover {
+  background: #0b4440;
+}
+.toolbar,
+.actions,
+.switches,
+.view-title,
+.param-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.toolbar,
+.view-title,
+.param-head {
+  justify-content: space-between;
+}
+.toolbar {
+  flex-wrap: wrap;
+}
+.views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 16px 0 22px;
+}
+.view {
+  overflow: hidden;
+  border-radius: 8px;
+  background: #132e32;
+  color: #e6f4ef;
+}
+.view-title {
+  padding: 10px 13px;
+  font-size: 13px;
+}
+.view-title strong {
+  font-size: 15px;
+}
+.view canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4/3;
+}
+.view time {
+  font-variant-numeric: tabular-nums;
+  color: #c9d9d5;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  text-align: right;
+  border-bottom: 1px solid var(--edge);
+  padding: 7px 9px;
+}
+th:first-child {
+  text-align: left;
+  font-weight: 500;
+}
+thead {
+  background: #e6ece7;
+}
+aside {
+  background: #fcfdfa;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 17px;
+}
+.switches {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.switches label,
+.toolbar label {
+  font-size: 13px;
+}
+#search {
+  width: 100%;
+  margin: 13px 0 2px;
+}
+.param {
+  border-top: 1px solid #e0e5df;
+  padding: 8px 0;
+}
+.param-head label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.param-head small {
+  font-size: 11px;
+  color: #4a605c;
+}
+.param-head button {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+.inputs {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-top: 4px;
+}
+.inputs input[type="number"] {
+  min-width: 0;
+  width: 84px;
+}
+.inputs input[type="range"] {
+  min-width: 40px;
+  flex: 1;
+  accent-color: var(--accent);
+}
+.inputs input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+details {
+  margin-top: 14px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#json {
+  width: 100%;
+  height: 155px;
+  margin: 8px 0;
+  font: 12px/1.4 monospace;
+}
+#status {
+  color: #9a371e;
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+#history {
+  font-size: 13px;
+  margin: 6px 0;
+  padding-left: 20px;
+}
+#history:empty {
+  display: none;
+}
+@media (max-width: 900px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+  aside {
+    width: 100%;
+  }
+}
+@media (max-width: 550px) {
+  header,
+  main {
+    padding: 14px;
+  }
+  .views {
+    gap: 6px;
+  }
+  .view-title {
+    padding: 7px;
+  }
+  th,
+  td {
+    padding: 6px 3px;
+  }
+  .toolbar button,
+  .toolbar select {
+    padding: 4px 6px;
+  }
+}

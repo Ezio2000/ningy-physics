@@ -10,6 +10,7 @@
   "include": [
     "../../packages/*/tests/**/*.ts",
     "../../tests/**/*.ts",
+    "../../apps/**/*.ts",
     "../../vitest.config.ts",
     "../../examples/**/*.ts"
   ]

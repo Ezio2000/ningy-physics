@@ -102,6 +102,19 @@ export class WorldConfiguration<V extends readonly number[]> {
   applyPreset(name: WorldPreset): void {
     this.layers.preset.replace(this.presets.compose(name));
   }
+  get presetName(): WorldPreset | "custom" {
+    const selected = this.layers.preset.snapshot().overrides;
+    for (const name of ["default", "balanced", "high-precision", "mobile"] as const) {
+      const builtin = this.presets.compose(name),
+        keys = Object.keys(builtin) as (keyof WorldSchema<V>)[];
+      if (
+        keys.length === Object.keys(selected).length &&
+        keys.every((key) => selected[key] === builtin[key])
+      )
+        return name;
+    }
+    return "custom";
+  }
   resetWorld(...keys: (keyof WorldSchema<V> & string)[]): void {
     this.layers.world.reset(...keys);
   }
