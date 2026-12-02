@@ -95,3 +95,9 @@ export {
   type CustomRow,
   type Jacobian,
 } from "@ningy/physics-constraints";
+
+export {
+  createParameterCatalog,
+  distanceJointParameters,
+  jointParameters,
+} from "./configuration/index.js";

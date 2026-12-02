@@ -43,7 +43,46 @@ try {
   await page.selectOption("#scene", "crossing");
   await page.selectOption("#field-ccdMode", "sweep");
   await page.locator("#once").click();
-  assert.equal(await page.locator("#metrics tr").count(), 8);
+  assert.equal(await page.locator("#metrics tr").count(), 10);
+  await page.locator("#search").fill("");
+  await page.selectOption("#scope", "group");
+  await page.locator("#scoped-gravityFactor").fill("0.4");
+  await page.locator("#scoped-gravityFactor").press("Tab");
+  await page.selectOption("#scope", "body");
+  assert.equal(await page.locator("#scoped-gravityFactor").inputValue(), "0.4");
+  await page.locator("#scoped-gravityFactor").fill("0.8");
+  await page.locator("#scoped-gravityFactor").press("Tab");
+  await page.locator('.param[data-key="gravityFactor"] button').click();
+  assert.equal(await page.locator("#scoped-gravityFactor").inputValue(), "0.4");
+  await page.selectOption("#scope", "material");
+  await page.locator("#scoped-dynamicFriction").fill("0.17");
+  await page.locator("#scoped-dynamicFriction").press("Tab");
+  await page.locator("#export").click();
+  assert.equal(JSON.parse(await page.locator("#json").inputValue()).values.dynamicFriction, 0.17);
+  await page.selectOption("#scene", "fluid");
+  await page.selectOption("#scope", "fluid");
+  await page.locator("#scoped-restDensity").fill("1.25");
+  await page.locator("#scoped-restDensity").press("Tab");
+  await page.selectOption("#scoped-method", "sph");
+  await page.locator("#once").click();
+  assert.equal(await page.locator("#metrics tr").count(), 12);
+  await page.selectOption("#scope", "mesh");
+  await page.locator("#scoped-iterations").fill("9");
+  await page.locator("#scoped-iterations").press("Tab");
+  await page.selectOption("#scope", "emitter");
+  await page.locator("#scoped-rate").fill("7");
+  await page.locator("#scoped-rate").press("Tab");
+  await page.locator("#export").click();
+  assert.equal(JSON.parse(await page.locator("#json").inputValue()).values.rate, 7);
+  await page.getByText("参数目录", { exact: true }).click();
+  await page.selectOption("#catalog-dimension", "3");
+  await page.selectOption("#catalog-domain", "vehicle");
+  assert((await page.locator("#catalog li").count()) > 3);
+  await page.selectOption("#scope", "world");
+  await page.locator("#search").fill("刚体存储精度");
+  await page.selectOption("#field-storagePrecision", "float32");
+  await page.locator("#once").click();
+  assert.equal(await page.locator("#status").textContent(), "");
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(
     await page.locator("html").evaluate((root) => root.scrollWidth <= root.clientWidth),
@@ -51,7 +90,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Parameter Lab passed two-world simulation, search, live edits, inheritance, JSON restore, errors and mobile layout.",
+    "Parameter Lab passed two-world simulation, search, live edits, inheritance, JSON restore, errors, active body/material/fluid/mesh/emitter scopes, restart, 3D catalog and mobile layout.",
   );
 } finally {
   await browser?.close();

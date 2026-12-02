@@ -27,6 +27,24 @@ export class BodyGroups {
     this.parent(name).update(patch);
     for (const [key, m] of this.members) if (m.group === name) this.write(key, m.layer.resolve());
   }
+  groupSettings(name: string) {
+    return this.parent(name).resolve();
+  }
+  groupOverrides(name: string) {
+    return this.parent(name).snapshot().overrides;
+  }
+  bodyOverrides(key: number): Readonly<BodyParameters> {
+    return this.members.get(key)?.layer.snapshot().overrides ?? {};
+  }
+  replaceGroup(name: string, patch: BodyParameters): void {
+    this.validate(patch);
+    const l = this.parent(name);
+    l.replace(patch);
+    for (const [k, m] of this.members) if (m.group === name) this.write(k, m.layer.resolve());
+  }
+  replaceBody(key: number, patch: BodyParameters): void {
+    this.attach(key, this.members.get(key)?.group, patch);
+  }
   private parent(group: string | undefined): Layer {
     if (group === undefined) return this.root;
     const layer = this.groups.get(group);

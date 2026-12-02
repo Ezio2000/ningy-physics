@@ -261,3 +261,27 @@ summary {
     padding: 4px 6px;
   }
 }
+
+#catalog {
+  list-style: none;
+  padding: 0;
+}
+#catalog li {
+  display: grid;
+  gap: 2px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+#catalog li strong {
+  font:
+    600 0.86rem "IBM Plex Mono",
+    monospace;
+}
+#catalog li span {
+  font-size: 0.82rem;
+  color: #52645e;
+}
+#target-label[hidden] {
+  display: none;
+}

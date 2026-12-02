@@ -20,6 +20,7 @@
               <option value="stack">圆盘堆叠</option>
               <option value="chain">悬挂关节链</option>
               <option value="crossing">高速对撞</option>
+              <option value="fluid">液体与弹性网</option>
             </select></label
           >
           <div class="actions">
@@ -66,8 +67,27 @@
             </select></label
           >
         </div>
+        <div class="switches">
+          <label
+            >参数作用域<select id="scope">
+              <option value="world">世界</option>
+            </select></label
+          ><label id="target-label" hidden>对象<select id="scope-target"></select></label>
+        </div>
         <input id="search" type="search" placeholder="搜索参数" aria-label="搜索参数" />
         <div id="controls"></div>
+        <details id="catalog-panel">
+          <summary>参数目录</summary>
+          <div class="switches">
+            <label
+              >维度<select id="catalog-dimension">
+                <option value="2">二维</option>
+                <option value="3">三维</option>
+              </select></label
+            ><label>领域<select id="catalog-domain"></select></label>
+          </div>
+          <ul id="catalog"></ul>
+        </details>
         <details>
           <summary>配置 JSON</summary>
           <textarea id="json" aria-label="配置 JSON" spellcheck="false"></textarea>

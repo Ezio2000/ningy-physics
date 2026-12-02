@@ -1,3 +1,4 @@
+import { Configuration, numberParameter } from "@ningy/physics-config";
 import {
   positive,
   integer,
@@ -15,6 +16,14 @@ import {
   type PlanarStage,
   type PlanarParticleId,
 } from "@ningy/physics-particles";
+export const planarElasticParameters = {
+  stretchCompliance: numberParameter(0, 0, 1e10, {
+    description: "Edge stretch compliance",
+    unit: "m/N",
+  }),
+  areaCompliance: numberParameter(0, 0, 1e10, { description: "Triangle area compliance" }),
+  iterations: numberParameter(12, 1, 1024, { description: "Projection passes" }, "integer"),
+};
 type Triangle = readonly [number, number, number];
 export interface PlanarMeshOptions {
   readonly positions: readonly Vector2[];
@@ -37,12 +46,22 @@ export class SoftMesh2D implements PlanarStage {
   readonly kind = "planar-mesh";
   private readonly links = new DistanceConstraints<"planar-edge">();
   private faces: Face[] = [];
+  readonly configuration = new Configuration(planarElasticParameters, "object");
+  private previousStretch = 0;
   private constructor(
     readonly particles: ParticleSystem2D,
     readonly vertices: PlanarParticleId[],
-    private compliance: number,
-    readonly iterations: number,
-  ) {}
+    compliance: number,
+    iterations: number,
+    stretch = 0,
+  ) {
+    this.previousStretch = stretch;
+    this.configuration.update({
+      areaCompliance: compliance,
+      iterations,
+      stretchCompliance: stretch,
+    });
+  }
   static sheet(p: ParticleSystem2D, o: PlanarMeshOptions): SoftMesh2D {
     const n = o.positions.length;
     if (!n || !o.triangles.length) throw new RangeError("A sheet needs triangles");
@@ -68,7 +87,7 @@ export class SoftMesh2D implements PlanarStage {
     const verts = o.positions.map((pos, i) =>
         p.create({ position: pos, fixed: fixed.has(i), mass }),
       ),
-      mesh = new SoftMesh2D(p, verts, compliance, iterations),
+      mesh = new SoftMesh2D(p, verts, compliance, iterations, stretch),
       used = new Set<string>();
     for (const [i, tri] of o.triangles.entries()) {
       const keys = tri.map((j) => verts[j]!.index) as unknown as Triangle;
@@ -126,7 +145,7 @@ export class SoftMesh2D implements PlanarStage {
         mass,
       }),
     );
-    const mesh = new SoftMesh2D(p, verts, 0, iterations);
+    const mesh = new SoftMesh2D(p, verts, 0, iterations, compliance);
     for (let i = 0; i < k; i++)
       mesh.links.create(verts[i]!.index, verts[i + 1]!.index, length, { compliance });
     p.addStage(mesh);
@@ -140,10 +159,15 @@ export class SoftMesh2D implements PlanarStage {
   project(h: number): void {
     const p = this.particles,
       f = p.data.fields;
-    solveDistances(this.links, p.index, f, h, this.iterations);
-    const alpha = this.compliance / (h * h);
+    const settings = this.configuration.resolve();
+    if (settings.stretchCompliance !== this.previousStretch) {
+      this.links.data.fields.compliance.fill(settings.stretchCompliance, 0, this.links.size);
+      this.previousStretch = settings.stretchCompliance;
+    }
+    solveDistances(this.links, p.index, f, h, settings.iterations);
+    const alpha = settings.areaCompliance / (h * h);
     for (const face of this.faces) face.lambda = 0;
-    for (let k = 0; k < this.iterations; k++)
+    for (let k = 0; k < settings.iterations; k++)
       for (const face of this.faces) {
         const [a, b, c] = face.keys.map((key) => p.index.rowOf(key)) as [number, number, number],
           ax = f.x[a]!,
@@ -182,8 +206,9 @@ export class SoftMesh2D implements PlanarStage {
     return copyStateValue({
       vertices: this.vertices.map((v) => [v.index, v.generation]),
       faces: this.faces.map((f) => [...f.keys, f.rest]),
-      compliance: this.compliance,
-      iterations: this.iterations,
+      compliance: this.configuration.get("areaCompliance"),
+      iterations: this.configuration.get("iterations"),
+      configuration: this.configuration.snapshot(),
       links: this.links.captureState(),
     });
   }
@@ -220,6 +245,10 @@ export class SoftMesh2D implements PlanarStage {
       const [a, b, c, d] = values as [number, number, number, number];
       [a, b, c].forEach(validate);
       mesh.faces.push({ keys: [a, b, c], rest: d, lambda: 0 });
+    }
+    if (s.configuration !== undefined) {
+      mesh.configuration.restore(s.configuration);
+      mesh.previousStretch = NaN;
     }
     p.addStage(mesh);
     return mesh;

@@ -1,3 +1,4 @@
+import { distanceJointParameters } from "./schema.js";
 import {
   HandleTable,
   SparseIndex,
@@ -126,6 +127,16 @@ export class DistanceConstraints<Kind extends string = "distance-constraint"> {
       restLength: f.length[i]!,
     };
   }
+  settings(id: Handle<Kind>) {
+    const i = this.rows.rowOf(this.handles.require(id)),
+      f = this.data.fields;
+    return {
+      length: f.length[i]!,
+      damping: f.damping[i]!,
+      compliance: f.compliance[i]!,
+      breakForce: f.breakForce[i]!,
+    };
+  }
   reactionForce(id: Handle<Kind>): number {
     return this.data.fields.force[this.rows.rowOf(this.handles.require(id))]!;
   }
@@ -133,8 +144,8 @@ export class DistanceConstraints<Kind extends string = "distance-constraint"> {
     const i = this.rows.rowOf(this.handles.require(id)),
       f = this.data.fields;
     const updates = Object.entries(options).map(([key, value]) => {
-      if (key === "length" || key === "breakForce") return [key, positive(value, key)] as const;
-      if (key === "compliance" || key === "damping") return [key, nonnegative(value, key)] as const;
+      if (key === "length" || key === "breakForce" || key === "compliance" || key === "damping")
+        return [key, distanceJointParameters[key].parse(value)] as const;
       throw new RangeError("Unknown distance parameter " + key);
     });
     for (const [name, value] of updates) f[name][i] = value;

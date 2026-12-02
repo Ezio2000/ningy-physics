@@ -1,10 +1,15 @@
 import { collisionParameters } from "@ningy/physics-collision";
 import {
+  Fluid2D,
+  connectedParticles2D,
+  restorePlanarExtensions,
+  createParameterCatalog,
   sampleWorld,
   solverParameters,
   type PhysicsWorld2D,
   type WorldPreset,
 } from "@ningy/physics";
+import { binding, scopes, scopeLabel, renderScope, importScoped } from "./scope-editor.js";
 import { draw, makeScene, type Scene } from "./scenes.js";
 
 function element<T extends HTMLElement>(id: string): T {
@@ -24,7 +29,31 @@ let simulations = [makeScene("stack", "default"), makeScene("stack", "high-preci
 let running = true,
   lastFrame = 0,
   lastReport = 0;
+const scope = element<HTMLSelectElement>("scope"),
+  target = element<HTMLSelectElement>("scope-target");
 const selected = () => simulations[Number(active.value)]!;
+function refreshScopes() {
+  const sim = selected(),
+    last = scope.value,
+    targets = target.value;
+  scope.replaceChildren(...scopes(sim).map((k) => new Option(scopeLabel(k), k)));
+  scope.value = scopes(sim).includes(last) ? last : "world";
+  const values =
+    scope.value === "joint"
+      ? sim.world.getJointIds()
+      : scope.value === "body"
+        ? sim.objects.map((o) => o.id)
+        : [];
+  element("target-label").hidden = !values.length;
+  target.replaceChildren(
+    ...values.map(
+      (id, i) => new Option((scope.value === "joint" ? "关节 " : "刚体 ") + id.index, String(i)),
+    ),
+  );
+  if (Number(targets) < values.length) target.value = targets || "0";
+}
+const currentBinding = () => binding(selected(), scope.value, Number(target.value) || 0);
+
 const colors = ["#8ccec3", "#f5bf78"];
 const canvases: HTMLCanvasElement[] = [],
   times: HTMLElement[] = [];
@@ -287,6 +316,7 @@ function renderControls() {
     settings = w.configuration.resolve(),
     filter = search.value.trim().toLowerCase();
   controls.replaceChildren();
+  refreshScopes();
   const presetLabels: Record<string, string> = {
     default: "默认",
     performance: "性能",
@@ -307,6 +337,14 @@ function renderControls() {
     ...w.configuration.presetNames().map((name) => new Option(presetLabels[name] ?? name, name)),
   );
   preset.value = w.configuration.presetName;
+  if (scope.value !== "world") {
+    renderScope(controls, currentBinding(), filter, names, action, (note) => {
+      log(scopeLabel(scope.value) + " · " + note);
+      renderControls();
+      showMetrics();
+    });
+    return;
+  }
   for (const [group, keys] of Object.entries(groups)) {
     const matches = keys.filter((k) => (names[k] + k).toLowerCase().includes(filter));
     if (!matches.length) continue;
@@ -331,10 +369,6 @@ function renderControls() {
       reset.onclick = () =>
         action(() => {
           w.configuration.resetWorld(key);
-          if (Object.hasOwn(solverParameters, key))
-            w.configuration.resetSolver(key as keyof typeof solverParameters);
-          if (Object.hasOwn(collisionParameters, key))
-            w.configuration.resetCollision(key as keyof typeof collisionParameters);
           log(names[key] + "恢复继承");
           renderControls();
         });
@@ -433,6 +467,18 @@ function showMetrics() {
       t?.p50.toFixed(3) ?? "—",
       t?.p95.toFixed(3) ?? "—",
       String(d.toiEvents),
+      d.solver.residual.toPrecision(3),
+      (sim.world.managedBufferBytes / 1024).toFixed(1),
+      ...(sim.isFluid
+        ? [
+            String(connectedParticles2D(sim.world, "water").size),
+            Math.max(
+              ...(
+                connectedParticles2D(sim.world, "water").stagesOf("planar-fluid")[0] as Fluid2D
+              ).densities(),
+            ).toFixed(3),
+          ]
+        : []),
     ];
   });
   const labels = [
@@ -444,6 +490,9 @@ function showMetrics() {
     "每步 P50 (ms)",
     "每步 P95 (ms)",
     "步内连续碰撞数",
+    "求解残差 (m/s)",
+    "数值缓冲 (KiB)",
+    ...(selected().isFluid ? ["流体粒子", "最大面积密度 (kg/m²)"] : []),
   ];
   metrics.replaceChildren();
   labels.forEach((label, i) => {
@@ -466,7 +515,7 @@ function wireTiming(sim: (typeof simulations)[number]) {
   );
 }
 function applyStorage(sim: (typeof simulations)[number]) {
-  const next = sim.world.restart();
+  const next = sim.world.restart({}, sim.isFluid ? restorePlanarExtensions : undefined);
   for (const object of sim.objects)
     object.id = next.resolveBody(object.id.index, object.id.generation);
   for (const link of sim.links) {
@@ -513,6 +562,8 @@ element("once").onclick = () => {
 element("restart").onclick = () => resetScene(true);
 scene.onchange = () => resetScene(false);
 active.onchange = renderControls;
+scope.onchange = renderControls;
+target.onchange = renderControls;
 search.oninput = renderControls;
 preset.onchange = () =>
   action(() => {
@@ -523,13 +574,21 @@ preset.onchange = () =>
     renderControls();
   });
 element("export").onclick = () => {
-  json.value = JSON.stringify(selected().world.configuration.snapshot(), null, 2);
+  json.value = JSON.stringify(
+    scope.value === "world"
+      ? selected().world.configuration.snapshot()
+      : { version: 1, scope: scope.value, values: currentBinding().local() },
+    null,
+    2,
+  );
   status.textContent = "";
 };
 element("import").onclick = () =>
   action(() => {
-    selected().world.configuration.restore(JSON.parse(json.value));
-    applyStorage(selected());
+    if (scope.value === "world") {
+      selected().world.configuration.restore(JSON.parse(json.value));
+      applyStorage(selected());
+    } else importScoped(currentBinding(), JSON.parse(json.value), scope.value);
     log("导入配置");
     renderControls();
     showMetrics();
@@ -547,6 +606,41 @@ function animate(now: number) {
   }
   requestAnimationFrame(animate);
 }
+const catalog = element("catalog"),
+  catalogPanel = element<HTMLDetailsElement>("catalog-panel"),
+  catalogDimension = element<HTMLSelectElement>("catalog-dimension"),
+  catalogDomain = element<HTMLSelectElement>("catalog-domain");
+function refreshCatalog() {
+  if (!catalogPanel.open) return;
+  const entries = createParameterCatalog(catalogDimension.value === "3" ? 3 : 2).entries(),
+    domains = [...new Set(entries.map((e) => e.category))],
+    previous = catalogDomain.value;
+  catalogDomain.replaceChildren(...domains.map((n) => new Option(scopeLabel(n), n)));
+  if (domains.includes(previous)) catalogDomain.value = previous;
+  catalog.replaceChildren();
+  for (const e of entries.filter((e) => e.category === catalogDomain.value)) {
+    const item = document.createElement("li"),
+      title = document.createElement("strong"),
+      detail = document.createElement("span"),
+      p = e.parameter;
+    title.textContent = e.id;
+    detail.textContent = [
+      p.description,
+      "默认 " + pretty(p.defaultValue),
+      p.unit ?? "",
+      "v" + e.version,
+      p.updatePolicy ?? "immediate",
+      ...("min" in p && "max" in p ? [String(p.min) + " … " + String(p.max)] : []),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    item.append(title, detail);
+    catalog.append(item);
+  }
+}
+catalogPanel.ontoggle = refreshCatalog;
+catalogDomain.onchange = refreshCatalog;
+catalogDimension.onchange = refreshCatalog;
 simulations.forEach(wireTiming);
 renderControls();
 showMetrics();

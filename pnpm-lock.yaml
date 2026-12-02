@@ -206,6 +206,9 @@ importers:
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:../collision
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:../core

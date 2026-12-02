@@ -1003,6 +1003,26 @@ export abstract class PhysicsWorld<
     this.motionQualities.remove(key);
     this.wakeKey(key);
   }
+  getBodyGroupParameters(name: string) {
+    return this.bodyGroups.groupSettings(name);
+  }
+  bodyOverrides(body: BodyId) {
+    return this.bodyGroups.bodyOverrides(this.entities.require(body));
+  }
+  bodyGroupOverrides(name: string) {
+    return this.bodyGroups.groupOverrides(name);
+  }
+  replaceBodyParameters(body: BodyId, patch: BodyParameters): void {
+    this.requireWritable();
+    this.bodyGroups.replaceBody(this.entities.require(body), patch);
+  }
+  replaceBodyGroupParameters(name: string, patch: BodyParameters): void {
+    this.requireWritable();
+    this.bodyGroups.replaceGroup(name, patch);
+  }
+  distanceJointSettings(id: JointId) {
+    return this.joints.settings(id);
+  }
   createBodyGroup(name: string, settings: BodyParameters = {}): void {
     this.requireStructural();
     this.bodyGroups.create(name, settings);
