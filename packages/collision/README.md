@@ -1,6 +1,6 @@
 # @ningy/physics-collision
 
-3D 碰撞检测（2D 内核尚未实现）。
+2D 与 3D 碰撞检测。
 
 - 形状（Flyweight）：`SphereShape`、`CapsuleShape`（局部 Y 轴）、`BoxShape`。
 - `ColliderStore3`：碰撞体状态的唯一所有者（SoA + 形状数组），结构上满足 ECS 存储契约；`onRemove` 钩子在行删除前释放代理与接触。
@@ -10,3 +10,10 @@
 - 过滤：层 / 掩码 / 组（Box2D 约定）。
 - 查询：`raycastColliders3` 最近命中。
 - 参数：`collisionSchema`（胖包围盒边距、推测接触距离、边轴容差）、`materialSchema`（密度、摩擦、恢复系数与组合方式）。
+
+## 2D
+
+- 形状：`CircleShape2`、`PolygonShape2`（凸包，最多 8 个顶点，`PolygonShape2.box`）、`CapsuleShape2`。多边形与胶囊统一视为圆角多边形。
+- 接触生成：圆–圆；多边形–圆（面 / 顶点区域）；胶囊–圆（核心线段）；多边形 / 胶囊之间按 Box2D v3 方式做双向 SAT，分离时以线段距离识别顶点–顶点，否则裁剪入射边，最多 2 个点。
+- `ColliderStore2`、`ContactStore2`、`ContactManager2`（共享的接触生命周期）、`raycastColliders2`。
+- Broad Phase 与 3D 共用 `DynamicAabbTree`（2D 使用周长代价，包围盒 z = 0）。

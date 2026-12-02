@@ -83,3 +83,44 @@ export {
 } from "./d3/contact/contact-store3.js";
 export { ContactManager3 } from "./d3/contact/contact-manager3.js";
 export { raycastColliders3, type RaycastHit3, type RaycastOptions } from "./d3/query/raycast3.js";
+export {
+  type Shape2,
+  type RoundedPolygon2,
+  CircleShape2,
+  CapsuleShape2,
+  PolygonShape2,
+  SHAPE2_CIRCLE,
+  SHAPE2_POLYGON,
+  SHAPE2_CAPSULE,
+  MAX_POLYGON_VERTICES,
+} from "./d2/shape/shapes2.js";
+export {
+  ColliderStore2,
+  COLLIDER_SCHEMA2,
+  type ColliderColumns2,
+  type ColliderInit2,
+  type BodyPoses2,
+} from "./d2/collider/collider-store2.js";
+export {
+  ManifoldBuilder2,
+  Pose2,
+  MAX_MANIFOLD_POINTS2,
+} from "./d2/narrowphase/manifold-builder2.js";
+export {
+  collideCircles2,
+  collideCapsuleCircle2,
+  collidePolygonCircle2,
+  collidePolygons2,
+  LINEAR_SLOP2,
+} from "./d2/narrowphase/contacts2.js";
+export {
+  createDefaultDispatcher2,
+  type ContactDispatcher2,
+} from "./d2/narrowphase/default-dispatcher2.js";
+export {
+  ContactStore2,
+  CONTACT_SCHEMA2,
+  type ContactColumns2,
+} from "./d2/contact/contact-store2.js";
+export { ContactManager2 } from "./d2/contact/contact-manager2.js";
+export { raycastColliders2, type RaycastHit2 } from "./d2/query/raycast2.js";
