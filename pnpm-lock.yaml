@@ -14,6 +14,9 @@ importers:
       '@eslint/js':
         specifier: 10.0.1
         version: 10.0.1(eslint@10.13.0(supports-color@7.2.0))
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:packages/collision
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:packages/config
@@ -56,6 +59,24 @@ importers:
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4))
+
+  packages/collision:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
 
   packages/config:
     dependencies:

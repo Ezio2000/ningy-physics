@@ -1,0 +1,30 @@
+{
+  "name": "@ningy/physics-collision",
+  "version": "0.0.0",
+  "description": "Collision shapes, colliders, broad phase, contact generation, persistent manifolds and ray queries.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "test": "pnpm build && vitest run tests"
+  },
+  "dependencies": {
+    "@ningy/physics-config": "workspace:*",
+    "@ningy/physics-core": "workspace:*",
+    "@ningy/physics-geometry": "workspace:*",
+    "@ningy/physics-math": "workspace:*",
+    "@ningy/physics-memory": "workspace:*"
+  }
+}

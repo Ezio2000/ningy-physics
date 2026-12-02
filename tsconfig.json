@@ -21,6 +21,9 @@
     },
     {
       "path": "./packages/dynamics/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/collision/tsconfig.build.json"
     }
   ]
 }

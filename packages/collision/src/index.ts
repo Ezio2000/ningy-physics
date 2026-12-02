@@ -1,0 +1,69 @@
+export {
+  shouldCollide,
+  type CollisionFilter,
+  DEFAULT_LAYER,
+  DEFAULT_MASK,
+} from "./shared/filter/collision-filter.js";
+export {
+  type CombineMode,
+  combineMaterialValues,
+  materialSchema,
+} from "./shared/material/material.js";
+export { collisionSchema } from "./d3/collision-schema.js";
+export {
+  type Shape3,
+  SphereShape,
+  CapsuleShape,
+  BoxShape,
+  SHAPE_SPHERE,
+  SHAPE_CAPSULE,
+  SHAPE_BOX,
+  BUILTIN_SHAPE_TYPES,
+} from "./d3/shape/shapes3.js";
+export {
+  ColliderStore3,
+  COLLIDER_SCHEMA3,
+  COLLIDER_SENSOR,
+  type ColliderColumns3,
+  type ColliderInit3,
+  type BodyPoses3,
+} from "./d3/collider/collider-store3.js";
+export { DynamicAabbTree } from "./d3/broadphase/dynamic-aabb-tree.js";
+export { type BroadPhase3, TreeBroadPhase3 } from "./d3/broadphase/broad-phase3.js";
+export {
+  ManifoldBuilder3,
+  Pose3,
+  MAX_MANIFOLD_POINTS,
+  MAX_MANIFOLD_CANDIDATES,
+} from "./d3/narrowphase/manifold-builder3.js";
+export {
+  ContactDispatcher3,
+  type ContactGenerator3,
+  type NarrowPhaseSettings,
+} from "./d3/narrowphase/dispatch/contact-dispatcher3.js";
+export { createDefaultDispatcher3 } from "./d3/narrowphase/dispatch/default-dispatcher3.js";
+export {
+  collideSphereSphere,
+  collideSphereCapsule,
+  collideSphereBox,
+  capsuleSegment,
+} from "./d3/narrowphase/primitive/sphere-contacts.js";
+export {
+  collideCapsuleCapsule,
+  collideCapsuleBox,
+} from "./d3/narrowphase/primitive/capsule-contacts.js";
+export { collideBoxBox } from "./d3/narrowphase/primitive/box-box.js";
+export {
+  ContactStore3,
+  CONTACT_SCHEMA3,
+  CONTACT_TOUCHING,
+  CONTACT_SENSOR,
+  type ContactColumns3,
+  type ContactId,
+} from "./d3/contact/contact-store3.js";
+export {
+  ContactManager3,
+  type ContactEvent,
+  type CollideOptions,
+} from "./d3/contact/contact-manager3.js";
+export { raycastColliders3, type RaycastHit3, type RaycastOptions } from "./d3/query/raycast3.js";

@@ -1,0 +1,126 @@
+import { type Entity, type Handle, HandleTable, SparseSet } from "@ningy/physics-core";
+import { type SoaColumns, SoaStore } from "@ningy/physics-memory";
+import { MAX_MANIFOLD_POINTS, type ManifoldBuilder3 } from "../narrowphase/manifold-builder3.js";
+
+export type ContactId = Handle<"contact">;
+
+export const CONTACT_TOUCHING = 1;
+export const CONTACT_SENSOR = 2;
+
+/**
+ * Persistent contact of one collider pair. Per-point arrays hold
+ * {@link MAX_MANIFOLD_POINTS} slots; `pointCount` of them are valid. Witness
+ * points are in world space at the time of the last narrow phase; impulses
+ * are accumulated by the solver and reused for warm starting.
+ */
+export const CONTACT_SCHEMA3 = {
+  colliderA: "f64",
+  colliderB: "f64",
+  pairKey: "f64",
+  flags: "u8",
+  pointCount: "u8",
+  normal: { type: "f64", components: 3 },
+  friction: "f64",
+  restitution: "f64",
+  pointA: { type: "f64", components: 3 * MAX_MANIFOLD_POINTS },
+  pointB: { type: "f64", components: 3 * MAX_MANIFOLD_POINTS },
+  separation: { type: "f64", components: MAX_MANIFOLD_POINTS },
+  normalImpulse: { type: "f64", components: MAX_MANIFOLD_POINTS },
+  tangentImpulse: { type: "f64", components: 2 * MAX_MANIFOLD_POINTS },
+  featureId: { type: "u32", components: MAX_MANIFOLD_POINTS },
+} as const;
+
+export type ContactColumns3 = SoaColumns<typeof CONTACT_SCHEMA3>;
+
+/** Dense contact table keyed by generational contact ids. */
+export class ContactStore3 {
+  private readonly ids = new HandleTable<"contact">(256);
+  private readonly rows = new SparseSet(256);
+  private readonly store = new SoaStore(CONTACT_SCHEMA3, { initialCapacity: 256 });
+
+  get columns(): ContactColumns3 {
+    return this.store.columns;
+  }
+
+  get size(): number {
+    return this.rows.size;
+  }
+
+  idAt(row: number): ContactId {
+    return this.rows.keyAt(row) as ContactId;
+  }
+
+  rowOf(id: ContactId): number {
+    return this.rows.rowOf(id);
+  }
+
+  create(colliderA: Entity, colliderB: Entity, pairKey: number, isSensor: boolean): ContactId {
+    const id = this.ids.allocate();
+    this.rows.insert(id);
+    const row = this.store.push();
+    const c = this.store.columns;
+    c.colliderA[row] = colliderA;
+    c.colliderB[row] = colliderB;
+    c.pairKey[row] = pairKey;
+    c.flags[row] = isSensor ? CONTACT_SENSOR : 0;
+    return id;
+  }
+
+  destroy(id: ContactId): void {
+    const row = this.rows.remove(id);
+    this.store.swapRemove(row);
+    this.ids.release(id);
+  }
+
+  isTouching(row: number): boolean {
+    return (this.store.columns.flags[row]! & CONTACT_TOUCHING) !== 0;
+  }
+
+  /**
+   * Replaces the manifold of `row` with `builder`'s points. Accumulated
+   * impulses carry over to new points with the same feature id (warm start
+   * data); unmatched points start from zero.
+   */
+  updateManifold(row: number, builder: ManifoldBuilder3): void {
+    const c = this.store.columns;
+    const oldCount = c.pointCount[row]!;
+    const base = row * MAX_MANIFOLD_POINTS;
+    for (let k = 0; k < oldCount; k++) {
+      OLD_ID[k] = c.featureId[base + k]!;
+      OLD_NORMAL[k] = c.normalImpulse[base + k]!;
+      OLD_TANGENT[2 * k] = c.tangentImpulse[2 * base + 2 * k]!;
+      OLD_TANGENT[2 * k + 1] = c.tangentImpulse[2 * base + 2 * k + 1]!;
+    }
+    const count = builder.count;
+    builder.normal.toArray(c.normal, row * 3);
+    for (let k = 0; k < count; k++) {
+      for (let a = 0; a < 3; a++) {
+        c.pointA[3 * base + 3 * k + a] = builder.pointA[3 * k + a]!;
+        c.pointB[3 * base + 3 * k + a] = builder.pointB[3 * k + a]!;
+      }
+      c.separation[base + k] = builder.separation[k]!;
+      const id = builder.id[k]!;
+      c.featureId[base + k] = id;
+      let match = -1;
+      for (let j = 0; j < oldCount; j++) {
+        if (OLD_ID[j] === id) {
+          match = j;
+          break;
+        }
+      }
+      c.normalImpulse[base + k] = match >= 0 ? OLD_NORMAL[match]! : 0;
+      c.tangentImpulse[2 * base + 2 * k] = match >= 0 ? OLD_TANGENT[2 * match]! : 0;
+      c.tangentImpulse[2 * base + 2 * k + 1] = match >= 0 ? OLD_TANGENT[2 * match + 1]! : 0;
+    }
+    c.pointCount[row] = count;
+  }
+
+  clear(): void {
+    for (let row = this.rows.size - 1; row >= 0; row--) this.destroy(this.idAt(row));
+  }
+}
+
+/** Previous-manifold scratch for impulse matching. */
+const OLD_ID = new Uint32Array(MAX_MANIFOLD_POINTS);
+const OLD_NORMAL = new Float64Array(MAX_MANIFOLD_POINTS);
+const OLD_TANGENT = new Float64Array(2 * MAX_MANIFOLD_POINTS);

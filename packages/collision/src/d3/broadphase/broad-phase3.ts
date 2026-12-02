@@ -1,0 +1,119 @@
+import { DenseArray } from "@ningy/physics-core";
+import { DynamicAabbTree } from "./dynamic-aabb-tree.js";
+
+/**
+ * Broad-phase strategy: maintains proxies for collider bounds and reports
+ * candidate pairs whose fat bounds start to overlap. Implementations differ
+ * in their spatial structure; the world only depends on this contract.
+ */
+export interface BroadPhase3 {
+  readonly proxyCount: number;
+  /** Margin added around tight bounds to form fat bounds. */
+  margin: number;
+  createProxy(aabb: Float64Array, offset: number, userData: number): number;
+  destroyProxy(proxy: number): void;
+  /** Updates a proxy from its tight AABB; returns true when it was re-inserted. */
+  moveProxy(proxy: number, aabb: Float64Array, offset: number): boolean;
+  /** True while the fat bounds of two proxies overlap; contacts end when this fails. */
+  testOverlap(proxyA: number, proxyB: number): boolean;
+  /**
+   * Reports each pair involving at least one proxy created or re-inserted
+   * since the last call, as the user data of both proxies, exactly once.
+   */
+  updatePairs(report: (userDataA: number, userDataB: number) => void): void;
+  query(aabb: ArrayLike<number>, offset: number, visit: (userData: number) => boolean): void;
+  raycast(
+    origin: { readonly x: number; readonly y: number; readonly z: number },
+    direction: { readonly x: number; readonly y: number; readonly z: number },
+    maxT: number,
+    visit: (userData: number, maxT: number) => number,
+  ): void;
+}
+
+/** {@link BroadPhase3} over one {@link DynamicAabbTree} with a move buffer (Box2D scheme). */
+export class TreeBroadPhase3 implements BroadPhase3 {
+  readonly tree = new DynamicAabbTree();
+  private readonly moveBuffer = new DenseArray(Int32Array, 64);
+  private queryProxy = -1;
+
+  constructor(public margin = 0.1) {}
+
+  get proxyCount(): number {
+    return this.tree.proxyCount;
+  }
+
+  createProxy(aabb: Float64Array, offset: number, userData: number): number {
+    const proxy = this.tree.createProxy(aabb, offset, this.margin, userData);
+    this.moveBuffer.push(proxy);
+    return proxy;
+  }
+
+  destroyProxy(proxy: number): void {
+    const buffer = this.moveBuffer;
+    for (let i = 0; i < buffer.length; i++) if (buffer.get(i) === proxy) buffer.set(i, -1);
+    this.tree.destroyProxy(proxy);
+  }
+
+  moveProxy(proxy: number, aabb: Float64Array, offset: number): boolean {
+    // A proxy already awaiting pair updates stays in the buffer once.
+    const isBuffered = this.tree.wasMoved(proxy);
+    const moved = this.tree.moveProxy(proxy, aabb, offset, this.margin);
+    if (moved && !isBuffered) this.moveBuffer.push(proxy);
+    return moved;
+  }
+
+  testOverlap(proxyA: number, proxyB: number): boolean {
+    return this.tree.fatAabbsOverlap(proxyA, proxyB);
+  }
+
+  updatePairs(report: (userDataA: number, userDataB: number) => void): void {
+    const tree = this.tree;
+    const fat = SCRATCH_AABB;
+    const visit = (proxy: number): boolean => {
+      const query = this.queryProxy;
+      if (proxy === query) return true;
+      // Both moved: report the pair only from the lower proxy id.
+      if (tree.wasMoved(proxy) && proxy < query) return true;
+      report(tree.userData(query), tree.userData(proxy));
+      return true;
+    };
+    const buffer = this.moveBuffer;
+    for (let i = 0; i < buffer.length; i++) {
+      const proxy = buffer.get(i);
+      if (proxy < 0 || !tree.wasMoved(proxy)) continue;
+      this.queryProxy = proxy;
+      tree.getFatAabb(proxy, fat, 0);
+      tree.query(fat, 0, visit);
+    }
+    for (let i = 0; i < buffer.length; i++) {
+      const proxy = buffer.get(i);
+      if (proxy >= 0) tree.clearMoved(proxy);
+    }
+    buffer.clear();
+    this.queryProxy = -1;
+  }
+
+  query(aabb: ArrayLike<number>, offset: number, visit: (userData: number) => boolean): void {
+    this.tree.query(aabb, offset, (proxy) => visit(this.tree.userData(proxy)));
+  }
+
+  raycast(
+    origin: { readonly x: number; readonly y: number; readonly z: number },
+    direction: { readonly x: number; readonly y: number; readonly z: number },
+    maxT: number,
+    visit: (userData: number, maxT: number) => number,
+  ): void {
+    this.tree.raycast(
+      origin.x,
+      origin.y,
+      origin.z,
+      direction.x,
+      direction.y,
+      direction.z,
+      maxT,
+      (proxy, bound) => visit(this.tree.userData(proxy), bound),
+    );
+  }
+}
+
+const SCRATCH_AABB = new Float64Array(6);
