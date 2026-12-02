@@ -20,7 +20,7 @@ interface Plane {
   normal: Vector3;
   offset: number;
   velocity: Vector3;
-  friction: number;
+  friction?: number;
   restitution: number;
 }
 export class FluidBoundaries {
@@ -39,7 +39,7 @@ export class FluidBoundaries {
         normal: n,
         offset: finite(o.offset, "wall offset"),
         velocity: [...speed] as Vector3,
-        friction: nonnegative(o.friction ?? 0.2, "wall friction"),
+        ...(o.friction === undefined ? {} : { friction: nonnegative(o.friction, "wall friction") }),
         restitution,
       };
     });
@@ -70,7 +70,7 @@ export class FluidBoundaries {
     out[2] = gy;
     out[3] = gz;
   }
-  project(system: ParticleSystem3D): void {
+  project(system: ParticleSystem3D, defaultFriction = 0.2): void {
     const f = system.data.fields;
     for (const wall of this.planes) {
       const [x, y, z] = wall.normal;
@@ -92,7 +92,7 @@ export class FluidBoundaries {
           ty = ry - vn * y,
           tz = rz - vn * z,
           len = Math.hypot(tx, ty, tz),
-          friction = len ? Math.min(1, (wall.friction * kick) / len) : 0;
+          friction = len ? Math.min(1, ((wall.friction ?? defaultFriction) * kick) / len) : 0;
         f.vx[i] = f.vx[i]! + kick * x - friction * tx;
         f.vy[i] = f.vy[i]! + kick * y - friction * ty;
         f.vz[i] = f.vz[i]! + kick * z - friction * tz;
@@ -107,7 +107,7 @@ export class FluidBoundaries {
       const p = stateRecord(item);
       if (
         typeof p.offset !== "number" ||
-        typeof p.friction !== "number" ||
+        (p.friction !== undefined && typeof p.friction !== "number") ||
         typeof p.restitution !== "number"
       )
         throw new TypeError("Invalid fluid plane state");
@@ -120,7 +120,7 @@ export class FluidBoundaries {
         normal: n,
         velocity: v,
         offset: p.offset,
-        friction: p.friction,
+        ...(p.friction === undefined ? {} : { friction: p.friction }),
         restitution: p.restitution,
       };
     });

@@ -14,6 +14,9 @@ export const fluidParameters = {
     { description: "Symmetric neighbor cap per particle (zero is unlimited)" },
     "integer",
   ),
+  boundaryFriction: numberParameter(0.2, 0, Number.MAX_VALUE, {
+    description: "Default wall Coulomb friction coefficient",
+  }),
   surfaceTension: numberParameter(0, 0, 1e7, {
     description: "Pair cohesion surface energy",
     unit: "N/m",

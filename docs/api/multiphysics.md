@@ -14,4 +14,4 @@ ParticleEmitter 按固定时间累计每秒发射率。burst 可立即发射指�
 
 ## 二维粒子、流体与弹性体
 
-ParticleSystem2D 以独立的 x、y 列保存点质量，PlanarEmitter 以确定性圆盘采样生成带寿命的粒子。SoftMesh2D 可创建绳索及受拉伸和有向面积约束的三角膜。Fluid2D 的 SPH/PBF 使用单位积分的二维三次样条和质量面积密度。connectParticles2D 接入刚体子步；connectPlanarBoundary 使用线段重心权重传递粒子与整条弹性边之间的冲量。主入口的 openWorld 与 ReplayTimeline 可直接恢复带发射器、弹性体、液体及耦合边界的二维世界。若使用自定义阶段，可传入 extensions2D。
+ParticleSystem2D 以独立的 x、y 列保存点质量，PlanarEmitter 以确定性圆盘采样生成带寿命的粒子。SoftMesh2D 可创建绳索及受拉伸和有向面积约束的三角膜。Fluid2D 的 SPH/PBF 使用面积密度，可选择二维三次样条、Poly6 或 Wendland C2 核。活跃配置控制邻域半径、对称邻居上限、线张力、涡量和边界摩擦。用 fluid.boundaries.replace 设置运动直线壁，通过 fluid.vorticity() 读取有符号的平面涡量。connectParticles2D 接入刚体子步；connectPlanarBoundary 使用线段重心权重传递粒子与整条弹性边之间的冲量。主入口的 openWorld 与 ReplayTimeline 可直接恢复带发射器、弹性体、液体及耦合边界的二维世界。若使用自定义阶段，可传入 extensions2D。

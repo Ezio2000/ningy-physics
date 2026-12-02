@@ -1,3 +1,4 @@
+import { CappedPairs } from "./capped-pairs.js";
 import { Float64Columns } from "@ningy/physics-memory";
 import { SpatialHash3D, type ParticleSystem3D, type PairVisitor } from "@ningy/physics-particles";
 import type { Values } from "@ningy/physics-config";
@@ -37,7 +38,8 @@ export class FluidNeighborhood {
   readonly grid = new SpatialHash3D();
   readonly walls = new FluidBoundaries();
   kernel = new SmoothingKernel3D("poly6", 0.2);
-  private pairs: number[] | undefined;
+  private readonly pairs = new CappedPairs();
+  private capped = false;
   private points: ParticleSystem3D | undefined;
   private readonly cap = new Float64Array(4);
   prepare(particles: ParticleSystem3D, s: FluidSettings): void {
@@ -53,35 +55,25 @@ export class FluidNeighborhood {
         ? Math.min(s.neighborSearchRadius, s.smoothingRadius)
         : s.smoothingRadius,
     );
-    if (s.maximumNeighbors) {
-      const candidates: { a: number; b: number; r: number }[] = [],
-        degree = new Uint32Array(n),
-        chosen: number[] = [];
-      this.grid.forEachPair((a, b, _x, _y, _z, r) => candidates.push({ a, b, r }));
-      candidates.sort((a, b) => a.r - b.r || a.a - b.a || a.b - b.b);
-      for (const { a, b } of candidates) {
-        if (degree[a]! >= s.maximumNeighbors || degree[b]! >= s.maximumNeighbors) continue;
-        degree[a] = degree[a]! + 1;
-        degree[b] = degree[b]! + 1;
-        chosen.push(a, b);
-      }
-      this.pairs = chosen;
-    } else this.pairs = undefined;
+    this.capped = s.maximumNeighbors > 0;
+    if (this.capped) {
+      this.pairs.begin(n);
+      this.grid.forEachPair((a, b, _x, _y, _z, r2) => this.pairs.add(a, b, r2));
+      this.pairs.select(s.maximumNeighbors);
+    }
   }
   forEachPair(visit: PairVisitor): void {
-    if (!this.pairs) {
+    if (!this.capped) {
       this.grid.forEachPair(visit);
       return;
     }
     const p = this.points!.data.fields;
-    for (let i = 0; i < this.pairs.length; i += 2) {
-      const a = this.pairs[i]!,
-        b = this.pairs[i + 1]!,
-        x = p.x[b]! - p.x[a]!,
+    this.pairs.visit((a, b) => {
+      const x = p.x[b]! - p.x[a]!,
         y = p.y[b]! - p.y[a]!,
         z = p.z[b]! - p.z[a]!;
       visit(a, b, x, y, z, x * x + y * y + z * z);
-    }
+    });
   }
   evaluate(particles: ParticleSystem3D, settings: FluidSettings, gradients: boolean): void {
     this.prepare(particles, settings);

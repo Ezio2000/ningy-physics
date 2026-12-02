@@ -46,7 +46,7 @@ export class Fluid3D {
       project: (_, h) => {
         if (this.boundaries.size) this.boundaries.advance(h);
         if (settings.method === "pbf") projectDensity(particles, this.neighbors, settings, h);
-        if (this.boundaries.size) this.boundaries.project(particles);
+        if (this.boundaries.size) this.boundaries.project(particles, settings.boundaryFriction);
       },
     });
   }
