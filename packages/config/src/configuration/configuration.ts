@@ -9,7 +9,9 @@ export interface ConfigurationSnapshot<S extends Schema> {
 const scopes: readonly Scope[] = ["engine", "preset", "world", "system", "group", "object"];
 
 function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  if (typeof value !== "object" || value === null) return false;
+  const prototype = Object.getPrototypeOf(value) as object | null;
+  return prototype === null || Object.getPrototypeOf(prototype) === null;
 }
 
 /** A versioned configuration layer. Effective values keep their identity until an ancestor or this layer changes. */

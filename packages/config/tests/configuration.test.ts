@@ -1,4 +1,13 @@
 import { expect, it } from "vitest";
+
+it("rejects non-record snapshot overrides without clearing existing values", () => {
+  const config = new Configuration(schema, "world");
+  config.update({ iterations: 19 });
+  for (const overrides of [new Map(), new Date(), [], null]) {
+    expect(() => config.restore({ version: 1, scope: "world", overrides })).toThrow();
+    expect(config.get("iterations")).toBe(19);
+  }
+});
 import {
   Configuration,
   PresetRegistry,
