@@ -1,3 +1,4 @@
+import { hasOwnKey } from "@ningy/physics-core";
 import {
   Configuration,
   PresetRegistry,
@@ -89,7 +90,7 @@ export class WorldConfiguration<V extends readonly number[]> {
   update(options: WorldOptions<V>): void {
     const { solver, ...world } = options;
     for (const key of Object.keys(world))
-      if (key !== "gravity" && !Object.hasOwn(stepParameters, key))
+      if (key !== "gravity" && !hasOwnKey(stepParameters, key))
         throw new Error("Unknown world parameter " + key);
     if (solver !== undefined) this.checkSolver(solver);
     this.layers.world.update({ ...world, ...solver } as Patch<WorldSchema<V>>);
@@ -155,6 +156,6 @@ export class WorldConfiguration<V extends readonly number[]> {
     if (typeof patch !== "object" || patch === null || Array.isArray(patch))
       throw new TypeError("Expected solver parameters");
     for (const key of Object.keys(patch))
-      if (!Object.hasOwn(solverParameters, key)) throw new Error("Unknown solver parameter " + key);
+      if (!hasOwnKey(solverParameters, key)) throw new Error("Unknown solver parameter " + key);
   }
 }

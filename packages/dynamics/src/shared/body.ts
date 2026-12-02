@@ -1,4 +1,4 @@
-import { SparseIndex, positive } from "@ningy/physics-core";
+import { hasOwnKey, SparseIndex, positive } from "@ningy/physics-core";
 import { numberParameter } from "@ningy/physics-config";
 import { Float64Columns } from "@ningy/physics-memory";
 
@@ -58,7 +58,7 @@ export abstract class BodyStore<Field extends string> {
   }
   configure(row: number, patch: BodyParameters): void {
     const updates = Object.entries(patch).map(([key, value]) => {
-      if (!Object.hasOwn(bodyParameters, key)) throw new Error("Unknown body parameter " + key);
+      if (!hasOwnKey(bodyParameters, key)) throw new Error("Unknown body parameter " + key);
       const name = key as keyof typeof bodyParameters;
       return [name, bodyParameters[name].parse(value)] as const;
     });

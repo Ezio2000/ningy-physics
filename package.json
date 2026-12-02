@@ -24,7 +24,9 @@
     "test:browser": "pnpm build && node tools/build/verify-browser.mjs",
     "lab": "pnpm build && vite apps/parameter-lab --host 127.0.0.1",
     "build:lab": "pnpm build && vite build apps/parameter-lab",
-    "test:lab": "pnpm build:lab && node tools/build/verify-lab.mjs"
+    "test:lab": "pnpm build:lab && node tools/build/verify-lab.mjs",
+    "build:minigames": "pnpm build && node tools/build/mini-games.mjs",
+    "test:minigames": "pnpm build && node tools/build/mini-games.mjs --verify"
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",

@@ -1,0 +1,6 @@
+{
+  "description": "Ningy Physics rigid-body example",
+  "compileType": "game",
+  "projectname": "ningy-physics",
+  "setting": { "es6": true }
+}

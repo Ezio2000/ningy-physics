@@ -1,3 +1,4 @@
+import { hasOwnKey } from "@ningy/physics-core";
 import type { Patch, Schema, Scope, Values } from "../schema/parameter.js";
 
 export interface ConfigurationSnapshot<S extends Schema> {
@@ -75,7 +76,7 @@ export class Configuration<S extends Schema> {
     }
     const draft = { ...this.local };
     for (const key of keys) {
-      if (!Object.hasOwn(this.schema, key)) throw new Error("Unknown parameter " + key);
+      if (!hasOwnKey(this.schema, key)) throw new Error("Unknown parameter " + key);
       delete draft[key];
     }
     this.commit(draft);
@@ -99,7 +100,7 @@ export class Configuration<S extends Schema> {
     if (!record(input)) throw new TypeError("Expected a parameter object");
     const validated: Record<string, unknown> = Object.create(null);
     for (const [key, value] of Object.entries(input)) {
-      if (!Object.hasOwn(this.schema, key)) throw new Error("Unknown parameter " + key);
+      if (!hasOwnKey(this.schema, key)) throw new Error("Unknown parameter " + key);
       const parameter = this.schema[key]!;
       if (parameter.scopes && !parameter.scopes.includes(this.scope))
         throw new Error(key + " cannot be set on " + this.scope);

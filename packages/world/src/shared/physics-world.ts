@@ -1,4 +1,4 @@
-import { nonnegative, type Handle, type SparseIndex } from "@ningy/physics-core";
+import { hasOwnKey, nonnegative, type Handle, type SparseIndex } from "@ningy/physics-core";
 import { World, type EntityId, type ComponentStorage } from "@ningy/physics-ecs";
 import {
   LinearSweep,
@@ -233,7 +233,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.entities.defer(command);
   }
   on(stage: Stage, listener: (dt: number) => void): () => void {
-    if (!Object.hasOwn(this.stages, stage)) throw new RangeError("Unknown simulation stage");
+    if (!hasOwnKey(this.stages, stage)) throw new RangeError("Unknown simulation stage");
     const registration = (dt: number) => listener(dt);
     this.stages[stage] = [...this.stages[stage], registration];
     return () => {
