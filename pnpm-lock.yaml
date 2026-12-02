@@ -29,6 +29,9 @@ importers:
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:packages/core
+      '@ningy/physics-diagnostics':
+        specifier: workspace:*
+        version: link:packages/diagnostics
       '@ningy/physics-dynamics':
         specifier: workspace:*
         version: link:packages/dynamics
@@ -119,6 +122,15 @@ importers:
 
   packages/core: {}
 
+  packages/diagnostics:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
+
   packages/dynamics:
     dependencies:
       '@ningy/physics-config':
@@ -189,6 +201,9 @@ importers:
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config
+      '@ningy/physics-diagnostics':
+        specifier: workspace:*
+        version: link:../diagnostics
       '@ningy/physics-dynamics':
         specifier: workspace:*
         version: link:../dynamics

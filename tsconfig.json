@@ -45,6 +45,9 @@
     },
     {
       "path": "./packages/fluid/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/diagnostics/tsconfig.build.json"
     }
   ]
 }

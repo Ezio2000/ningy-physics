@@ -30,7 +30,7 @@ export class PhysicsWorld3D extends PhysicsWorld<Vector3, BodyDefinition3D, Body
       this.bodies,
       this.colliders,
       surface,
-      this.configuration.resolve().restitutionThreshold,
+      this.effectiveSettings.restitutionThreshold,
     );
   }
   protected insert(key: number, o: BodyDefinition3D): void {

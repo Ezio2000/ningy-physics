@@ -34,6 +34,10 @@
     "./fluid": {
       "types": "./dist/fluid/index.d.ts",
       "import": "./dist/fluid/index.js"
+    },
+    "./diagnostics": {
+      "types": "./dist/diagnostics/index.d.ts",
+      "import": "./dist/diagnostics/index.js"
     }
   },
   "scripts": {
@@ -50,6 +54,7 @@
     "@ningy/physics-config": "workspace:*",
     "@ningy/physics-particles": "workspace:*",
     "@ningy/physics-softbody": "workspace:*",
-    "@ningy/physics-fluid": "workspace:*"
+    "@ningy/physics-fluid": "workspace:*",
+    "@ningy/physics-diagnostics": "workspace:*"
   }
 }

@@ -43,6 +43,7 @@ export interface WorldContact<V> {
   readonly b: BodyId;
   readonly normal: V;
   readonly penetrationBeforeProjection: number;
+  readonly penetration: number;
   readonly normalImpulse: number;
   readonly sensor: boolean;
 }
@@ -53,6 +54,8 @@ interface RigidStore<V, State> extends ComponentStorage {
       readonly x: Float64Array;
       readonly y: Float64Array;
       readonly z?: Float64Array;
+      readonly invInertia: Float64Array;
+      readonly gravityFactor: Float64Array;
     };
   };
   readonly index: SparseIndex;
@@ -88,6 +91,10 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   private elapsed = 0;
   private ticks = 0;
   private previousDt = 0;
+  private tickSettings: WorldSettings<V> | undefined;
+  protected get effectiveSettings(): WorldSettings<V> {
+    return this.tickSettings ?? this.configuration.resolve();
+  }
   private sweep: { broadPhase: LinearSweep; impact: ContactBatch } | undefined;
   private impactCount = 0;
   private clampedTime = 0;
@@ -171,6 +178,38 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   getBody(body: BodyId): State {
     return this.bodies.state(this.row(body));
   }
+  getBodyIds(): BodyId[] {
+    const index = this.bodies.index;
+    return Array.from(
+      { length: index.size },
+      (_, row) => this.entities.entityAt(index.keyAt(row)) as BodyId,
+    );
+  }
+  getMassProperties(body: BodyId) {
+    const row = this.row(body),
+      f = this.bodies.data.fields;
+    return {
+      inverseMass: f.invMass[row]!,
+      inverseInertia: f.invInertia[row]!,
+      gravityFactor: f.gravityFactor[row]!,
+    };
+  }
+  maxJointError(): number {
+    const j = this.joints.data.fields,
+      f = this.bodies.data.fields;
+    let max = 0;
+    for (let i = 0; i < this.joints.size; i++) {
+      const a = this.bodies.row(j.keyA[i]!),
+        b = this.bodies.row(j.keyB[i]!);
+      const distance = Math.hypot(
+        f.x[b]! - f.x[a]!,
+        f.y[b]! - f.y[a]!,
+        f.z ? f.z[b]! - f.z[a]! : 0,
+      );
+      max = Math.max(max, Math.abs(distance - j.length[i]!));
+    }
+    return max;
+  }
   applyForce(body: BodyId, force: V, offset?: V): void {
     this.bodies.applyForce(this.row(body), force, offset);
   }
@@ -217,15 +256,25 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   getContacts(): WorldContact<V>[] {
     const f = this.contacts.data.fields,
       result: WorldContact<V>[] = [];
-    for (let i = 0; i < this.contacts.size; i++)
+    const motion = this.bodies.data.fields;
+    for (let i = 0; i < this.contacts.size; i++) {
+      const a = this.bodies.row(f.keyA[i]!),
+        b = this.bodies.row(f.keyB[i]!);
+      const dx = motion.x[b]! - motion.x[a]!,
+        dy = motion.y[b]! - motion.y[a]!,
+        dz = motion.z ? motion.z[b]! - motion.z[a]! : 0;
+      const separation =
+        f.armB[i] === 0 ? dx * f.nx[i]! + dy * f.ny[i]! + dz * f.nz[i]! : Math.hypot(dx, dy, dz);
       result.push({
         a: this.entities.entityAt(f.keyA[i]!) as BodyId,
         b: this.entities.entityAt(f.keyB[i]!) as BodyId,
         normal: this.normal(f.nx[i]!, f.ny[i]!, f.nz[i]!),
         penetrationBeforeProjection: f.depth[i]!,
+        penetration: Math.max(0, f.armA[i]! + f.armB[i]! - separation),
         normalImpulse: f.normalImpulse[i]!,
         sensor: !!f.sensor[i],
       });
+    }
     return result;
   }
   /** Execute one configured tick, independent of wall time. */
@@ -234,6 +283,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     const settings = this.configuration.resolve(),
       dt = settings.timeStep / settings.substeps;
     try {
+      this.tickSettings = settings;
       this.phase = "commands";
       this.entities.flush();
       this.phase = "stepping";
@@ -269,6 +319,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     } catch (error) {
       this.phase = "faulted";
       throw error;
+    } finally {
+      this.tickSettings = undefined;
     }
   }
   /** Advance by wall-clock seconds. Dropped time is expressed in simulated seconds. */
