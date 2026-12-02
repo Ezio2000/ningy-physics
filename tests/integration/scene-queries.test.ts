@@ -91,3 +91,16 @@ it("does not exclude a recycled entity with an old query handle", () => {
   const next: BodyId = w.createBody({ shape: sphere(1) });
   expect(w.queries.pointQuery([0, 0, 0], { exclude: old })[0]?.body).toEqual(next);
 });
+
+it("keeps exclusions local to the owning world and invalidates supports on teleport", () => {
+  const w = createWorld3D(),
+    other = createWorld3D(),
+    id = w.createBody({ shape: sphere(1) }),
+    foreign = other.createBody({ shape: sphere(1) });
+  expect(w.queries.pointQuery([0, 0, 0], { exclude: foreign })[0]?.body).toBe(id);
+  w.setPosition(id, [4, 0, 0]);
+  w.setLinearVelocity(id, [1, 0, 0]);
+  expect(w.queries.pointQuery([0, 0, 0])).toHaveLength(0);
+  expect(w.resolveBody(id.index, id.generation)).toBe(id);
+  expect(w.getBody(id).velocity).toEqual([1, 0, 0]);
+});

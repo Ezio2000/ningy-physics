@@ -89,8 +89,7 @@ export class WorldQueries<V extends readonly number[], Shape, Pose> {
       )
         continue;
       const id = this.context.body(store.index.keyAt(i));
-      if (filter.exclude?.index === id.index && filter.exclude.generation === id.generation)
-        continue;
+      if (filter.exclude === id) continue;
       if (
         (filter.bodyTypes && !filter.bodyTypes.includes(this.context.bodyType(id))) ||
         (filter.accept && !filter.accept(id))

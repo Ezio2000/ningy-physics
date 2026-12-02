@@ -172,7 +172,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.bodies.data.fields,
     );
   }
-  private wakeAffected(key: number): void {
+  protected wakeAffected(key: number): void {
     this.wakeKey(key);
     const contacts = this.contacts.data.fields,
       joints = this.joints.data.fields;
@@ -289,6 +289,39 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   }
   getBody(body: BodyId): State {
     return this.bodies.state(this.row(body));
+  }
+  /** Resolve a portable body reference within this world. Expired generations are rejected. */
+  resolveBody(index: number, generation: number): BodyId {
+    if (!Number.isSafeInteger(index) || index < 0) throw new RangeError("Invalid body index");
+    const id = this.entities.entityAt(index) as BodyId;
+    if (id.generation !== generation) throw new RangeError("Expired body reference");
+    return id;
+  }
+  /** Set center-of-mass velocity. Kinematic motion is consumed by the next integration stage. */
+  setLinearVelocity(body: BodyId, velocity: V): void {
+    this.requireWritable();
+    const i = this.row(body),
+      f = this.bodies.data.fields;
+    checkVector(velocity, this.dimension, "velocity");
+    if (f.motion[i] === STATIC && velocity.some((x) => x !== 0))
+      throw new RangeError("Static bodies must remain at rest");
+    f.vx[i] = velocity[0]!;
+    f.vy[i] = velocity[1]!;
+    if (f.vz) f.vz[i] = velocity[2]!;
+    this.wakeAffected(body.index);
+  }
+  /** Teleport a body center and discard contact impulses computed at its old location. */
+  setPosition(body: BodyId, position: V): void {
+    this.requireWritable();
+    const i = this.row(body),
+      f = this.bodies.data.fields;
+    checkVector(position, this.dimension, "position");
+    this.wakeAffected(body.index);
+    f.x[i] = position[0]!;
+    f.y[i] = position[1]!;
+    if (f.z) f.z[i] = position[2]!;
+    this.contacts.forget(body.index);
+    this.topologyDirty = true;
   }
   getBodyType(body: BodyId): BodyType {
     const motion = this.bodies.data.fields.motion[this.row(body)];
@@ -736,7 +769,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.impactCount++;
     }
   }
-  private row(body: BodyId): number {
+  protected row(body: BodyId): number {
     return this.bodies.row(this.entities.require(body));
   }
   private dispatch(stage: Stage, dt: number): void {
