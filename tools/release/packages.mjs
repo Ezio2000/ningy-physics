@@ -242,9 +242,11 @@ export async function verifyArchives(directory, packages) {
       `
 import {createWorld3D,halfSpace3D,sphere,createParameterCatalog,saveWorld,openWorld,stateHash} from "@ningy/physics";
 import {createWorld2D,circle,ParticleSystem2D,Fluid2D,connectParticles2D} from "@ningy/physics/d2";
+import {ParticleSystem3D,SoftMesh,Fluid3D,connectParticles,createRagdoll,connectArticulation} from "@ningy/physics/d3";
 const rigid=createWorld3D({frequency:120});rigid.createBody({type:"static",shape:halfSpace3D([0,1,0])});const b=rigid.createBody({shape:sphere(.5),position:[0,2,0]});for(let i=0;i<240;i++)rigid.step();
 if(Math.abs(rigid.getBody(b).position[1]-.5)>.003||stateHash(openWorld(saveWorld(rigid)).snapshot())!==stateHash(rigid.snapshot()))throw new Error("Rigid archive simulation failed");
 const flat=createWorld2D({gravity:[0,0]}),p=new ParticleSystem2D({gravity:[0,0]});p.create({position:[0,0]});new Fluid2D(p);connectParticles2D(flat,p);flat.createBody({shape:circle(.2),position:[2,0]});flat.step();
+const spatial=new ParticleSystem3D({gravity:[0,0,0]});SoftMesh.rope(spatial,{segments:2,start:[0,4,0],end:[1,4,0]});new Fluid3D(spatial);connectParticles(rigid,spatial,{name:"material"});connectArticulation(rigid,"tree",createRagdoll());rigid.step();if(rigid.restart().getExtension("material")?.kind!=="particle-group")throw new Error("Installed spatial material restart failed");
 if(flat.stepCount!==1||createParameterCatalog(3).get("fluid.restDensity").parameter.unit!=="kg/m³")throw new Error("Installed planar or configuration API failed");
 `;
     writeFileSync(join(dir, "consumer.ts"), program + "\n" + sideEffects.join("\n"));
