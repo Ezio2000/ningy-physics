@@ -1,14 +1,15 @@
 /**
  * @ningy/physics — unified entry point.
  *
- * Re-exports the 3D world API with factories, the configuration API and the
- * common math value types. Sub-packages (`@ningy/physics-ecs`,
- * `@ningy/physics-math`, …) remain individually installable for finer
- * control. The 2D world is not implemented yet.
+ * Re-exports the 3D and 2D world APIs with factories, the configuration API
+ * and the common math value types. The `./d3` and `./d2` subpaths expose one
+ * dimension each. Sub-packages (`@ningy/physics-ecs`, `@ningy/physics-math`,
+ * …) remain individually installable for finer control.
  */
 export * from "./d3/index.js";
+export * from "./d2/index.js";
 export * from "./configuration/index.js";
-export { Vector3, Quaternion, Matrix3, Transform3 } from "@ningy/physics-math";
+export { Vector2, Vector3, Quaternion, Matrix3, Transform3 } from "@ningy/physics-math";
 export {
   World as EcsWorld,
   defineObjectComponent,

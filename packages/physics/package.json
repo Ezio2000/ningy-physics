@@ -19,6 +19,10 @@
       "types": "./dist/d3/index.d.ts",
       "import": "./dist/d3/index.js"
     },
+    "./d2": {
+      "types": "./dist/d2/index.d.ts",
+      "import": "./dist/d2/index.js"
+    },
     "./configuration": {
       "types": "./dist/configuration/index.d.ts",
       "import": "./dist/configuration/index.js"

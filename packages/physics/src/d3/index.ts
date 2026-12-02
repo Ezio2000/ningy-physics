@@ -1,4 +1,5 @@
-export { createWorld3D, Shapes3D, material, type Material3 } from "./factories3.js";
+export { createWorld3D, Shapes3D } from "./factories3.js";
+export { material, type Material } from "../shared/material.js";
 export {
   PhysicsWorld3D,
   STAGE,

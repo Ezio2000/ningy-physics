@@ -15,6 +15,7 @@
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "changeset": "changeset",
     "example": "pnpm build && node examples/getting-started/falling-boxes.ts",
+    "example:2d": "pnpm build && node examples/getting-started/pyramid-2d.ts",
     "benchmark": "pnpm build && node tools/benchmark/run.ts"
   },
   "devDependencies": {

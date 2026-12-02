@@ -32,14 +32,3 @@ export const Shapes3D = Object.freeze({
     return new CapsuleShape(halfHeight, radius);
   },
 });
-
-/** Surface material values, spread into collider descriptors (material factory). */
-export interface Material3 {
-  readonly density?: number;
-  readonly friction?: number;
-  readonly restitution?: number;
-}
-
-export function material(values: Material3): Readonly<Material3> {
-  return Object.freeze({ ...values });
-}
