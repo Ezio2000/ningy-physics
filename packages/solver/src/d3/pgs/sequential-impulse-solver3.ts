@@ -55,35 +55,98 @@ export interface ContactSolver3 {
  * re-evaluated from the moved bodies, and a Baumgarte fraction of the
  * penetration beyond the slop is removed by direct position impulses, so
  * stabilization adds no kinetic energy.
+ *
+ * Performance: the velocity phases keep the row's twelve body velocities and
+ * both scaled world inverse inertias in local variables and write the
+ * velocities back once per row, with impulse application written inline.
+ * Caching them in shared typed scratch instead costs a memory round trip on
+ * every access (measured in the commit introducing this layout).
  */
 export class SequentialImpulseSolver3 implements ContactSolver3 {
   warmStart(constraints: ContactConstraintStore3, bodies: SolverBodyColumns3): void {
     const k = constraints.columns;
-    const { linearVelocity: v, angularVelocity: w } = bodies;
+    const {
+      rA,
+      rB,
+      centerA,
+      centerB,
+      tangent1,
+      tangent2,
+      normalImpulse,
+      tangentImpulse,
+      twistImpulse,
+    } = k;
+    const { linearVelocity: v, angularVelocity: w, inverseMass, inverseInertiaWorld: s } = bodies;
     for (let row = 0; row < constraints.size; row++) {
-      const body = loadBodies(k, row, bodies);
+      const a = k.bodyA[row]!;
+      const b = k.bodyB[row]!;
+      const sA = k.massScaleA[row]!;
+      const sB = k.massScaleB[row]!;
       const nx = k.normal[row * 3]!;
       const ny = k.normal[row * 3 + 1]!;
       const nz = k.normal[row * 3 + 2]!;
+      // Sum the linear impulse P and the angular impulses Σ r×Pᵢ of every
+      // stored impulse, then apply each body's inverse inertia once.
+      let px = 0;
+      let py = 0;
+      let pz = 0;
+      const twist = twistImpulse[row]!;
+      let lax = twist * nx;
+      let lay = twist * ny;
+      let laz = twist * nz;
+      let lbx = lax;
+      let lby = lay;
+      let lbz = laz;
       for (let p = 0; p < k.pointCount[row]!; p++) {
         const pi = row * P + p;
-        const ln = k.normalImpulse[pi]!;
-        applyImpulse(body, k.rA, k.rB, pi * 3, ln * nx, ln * ny, ln * nz);
+        const ln = normalImpulse[pi]!;
+        const qx = ln * nx;
+        const qy = ln * ny;
+        const qz = ln * nz;
+        px += qx;
+        py += qy;
+        pz += qz;
+        const o = pi * 3;
+        lax += rA[o + 1]! * qz - rA[o + 2]! * qy;
+        lay += rA[o + 2]! * qx - rA[o]! * qz;
+        laz += rA[o]! * qy - rA[o + 1]! * qx;
+        lbx += rB[o + 1]! * qz - rB[o + 2]! * qy;
+        lby += rB[o + 2]! * qx - rB[o]! * qz;
+        lbz += rB[o]! * qy - rB[o + 1]! * qx;
       }
-      const l1 = k.tangentImpulse[row * 2]!;
-      const l2 = k.tangentImpulse[row * 2 + 1]!;
-      applyImpulse(
-        body,
-        k.centerA,
-        k.centerB,
-        row * 3,
-        l1 * k.tangent1[row * 3]! + l2 * k.tangent2[row * 3]!,
-        l1 * k.tangent1[row * 3 + 1]! + l2 * k.tangent2[row * 3 + 1]!,
-        l1 * k.tangent1[row * 3 + 2]! + l2 * k.tangent2[row * 3 + 2]!,
-      );
-      const twist = k.twistImpulse[row]!;
-      applyAngularImpulse(body, twist * nx, twist * ny, twist * nz);
-      storeBodies(body, v, w);
+      const l1 = tangentImpulse[row * 2]!;
+      const l2 = tangentImpulse[row * 2 + 1]!;
+      const o = row * 3;
+      const qx = l1 * tangent1[o]! + l2 * tangent2[o]!;
+      const qy = l1 * tangent1[o + 1]! + l2 * tangent2[o + 1]!;
+      const qz = l1 * tangent1[o + 2]! + l2 * tangent2[o + 2]!;
+      px += qx;
+      py += qy;
+      pz += qz;
+      lax += centerA[o + 1]! * qz - centerA[o + 2]! * qy;
+      lay += centerA[o + 2]! * qx - centerA[o]! * qz;
+      laz += centerA[o]! * qy - centerA[o + 1]! * qx;
+      lbx += centerB[o + 1]! * qz - centerB[o + 2]! * qy;
+      lby += centerB[o + 2]! * qx - centerB[o]! * qz;
+      lbz += centerB[o]! * qy - centerB[o + 1]! * qx;
+      const mA = inverseMass[a]! * sA;
+      const mB = inverseMass[b]! * sB;
+      v[a * 3] = v[a * 3]! - mA * px;
+      v[a * 3 + 1] = v[a * 3 + 1]! - mA * py;
+      v[a * 3 + 2] = v[a * 3 + 2]! - mA * pz;
+      v[b * 3] = v[b * 3]! + mB * px;
+      v[b * 3 + 1] = v[b * 3 + 1]! + mB * py;
+      v[b * 3 + 2] = v[b * 3 + 2]! + mB * pz;
+      // Symmetric inverse inertia rows: (xx, xy, xz), (xy, yy, yz), (xz, yz, zz)
+      // stored as [xx, yy, zz, xy, xz, yz].
+      const ia = a * 6;
+      const ib = b * 6;
+      w[a * 3] = w[a * 3]! - sA * (s[ia]! * lax + s[ia + 3]! * lay + s[ia + 4]! * laz);
+      w[a * 3 + 1] = w[a * 3 + 1]! - sA * (s[ia + 3]! * lax + s[ia + 1]! * lay + s[ia + 5]! * laz);
+      w[a * 3 + 2] = w[a * 3 + 2]! - sA * (s[ia + 4]! * lax + s[ia + 5]! * lay + s[ia + 2]! * laz);
+      w[b * 3] = w[b * 3]! + sB * (s[ib]! * lbx + s[ib + 3]! * lby + s[ib + 4]! * lbz);
+      w[b * 3 + 1] = w[b * 3 + 1]! + sB * (s[ib + 3]! * lbx + s[ib + 1]! * lby + s[ib + 5]! * lbz);
+      w[b * 3 + 2] = w[b * 3 + 2]! + sB * (s[ib + 4]! * lbx + s[ib + 5]! * lby + s[ib + 2]! * lbz);
     }
   }
 
@@ -94,93 +157,210 @@ export class SequentialImpulseSolver3 implements ContactSolver3 {
     settings: ContactSolverSettings,
   ): void {
     const k = constraints.columns;
-    const { linearVelocity: v, angularVelocity: w } = bodies;
+    const {
+      rA,
+      rB,
+      centerA,
+      centerB,
+      tangent1,
+      tangent2,
+      separation,
+      normalMass,
+      tangentMass,
+      twistMass,
+      twistRadius,
+      normalImpulse,
+      tangentImpulse,
+      twistImpulse,
+      maxNormalImpulse,
+    } = k;
+    const { linearVelocity: v, angularVelocity: w, inverseMass, inverseInertiaWorld: s } = bodies;
     const isCone = settings.frictionModel === "cone";
+    const rows = constraints.size;
     for (let iteration = 0; iteration < settings.velocityIterations; iteration++) {
       // Alternate the point order (symmetric Gauss–Seidel) so no point of a
       // manifold is systematically solved first, which biases the impulse
       // split and tilts resting bodies.
       const isReverse = (iteration & 1) === 1;
-      const rows = constraints.size;
       for (let r = 0; r < rows; r++) {
         const row = isReverse ? rows - 1 - r : r;
-        const body = loadBodies(k, row, bodies);
+        const a = k.bodyA[row]!;
+        const b = k.bodyB[row]!;
+        const sA = k.massScaleA[row]!;
+        const sB = k.massScaleB[row]!;
+        const mA = inverseMass[a]! * sA;
+        const mB = inverseMass[b]! * sB;
+        // Scaled world inverse inertias [xx, yy, zz, xy, xz, yz].
+        const a0 = s[a * 6]! * sA;
+        const a1 = s[a * 6 + 1]! * sA;
+        const a2 = s[a * 6 + 2]! * sA;
+        const a3 = s[a * 6 + 3]! * sA;
+        const a4 = s[a * 6 + 4]! * sA;
+        const a5 = s[a * 6 + 5]! * sA;
+        const b0 = s[b * 6]! * sB;
+        const b1 = s[b * 6 + 1]! * sB;
+        const b2 = s[b * 6 + 2]! * sB;
+        const b3 = s[b * 6 + 3]! * sB;
+        const b4 = s[b * 6 + 4]! * sB;
+        const b5 = s[b * 6 + 5]! * sB;
+        let vax = v[a * 3]!;
+        let vay = v[a * 3 + 1]!;
+        let vaz = v[a * 3 + 2]!;
+        let wax = w[a * 3]!;
+        let way = w[a * 3 + 1]!;
+        let waz = w[a * 3 + 2]!;
+        let vbx = v[b * 3]!;
+        let vby = v[b * 3 + 1]!;
+        let vbz = v[b * 3 + 2]!;
+        let wbx = w[b * 3]!;
+        let wby = w[b * 3 + 1]!;
+        let wbz = w[b * 3 + 2]!;
         const count = k.pointCount[row]!;
         const nx = k.normal[row * 3]!;
         const ny = k.normal[row * 3 + 1]!;
         const nz = k.normal[row * 3 + 2]!;
         let totalNormal = 0;
-        for (let p = 0; p < count; p++) totalNormal += k.normalImpulse[row * P + p]!;
+        for (let p = 0; p < count; p++) totalNormal += normalImpulse[row * P + p]!;
         const limit = k.friction[row]! * totalNormal;
 
         // Patch friction at the centroid, bounded by μ·Σλn.
-        const t1x = k.tangent1[row * 3]!;
-        const t1y = k.tangent1[row * 3 + 1]!;
-        const t1z = k.tangent1[row * 3 + 2]!;
-        const t2x = k.tangent2[row * 3]!;
-        const t2y = k.tangent2[row * 3 + 1]!;
-        const t2z = k.tangent2[row * 3 + 2]!;
-        relativeVelocity(body, k.centerA, k.centerB, row * 3);
-        const old1 = k.tangentImpulse[row * 2]!;
-        const old2 = k.tangentImpulse[row * 2 + 1]!;
-        let new1 = old1 - k.tangentMass[row * 2]! * (DV[0]! * t1x + DV[1]! * t1y + DV[2]! * t1z);
-        let new2 =
-          old2 - k.tangentMass[row * 2 + 1]! * (DV[0]! * t2x + DV[1]! * t2y + DV[2]! * t2z);
-        if (isCone) {
-          const magnitudeSquared = new1 * new1 + new2 * new2;
-          if (magnitudeSquared > limit * limit) {
-            const scale = limit / Math.sqrt(magnitudeSquared);
-            new1 *= scale;
-            new2 *= scale;
+        {
+          const o = row * 3;
+          const t1x = tangent1[o]!;
+          const t1y = tangent1[o + 1]!;
+          const t1z = tangent1[o + 2]!;
+          const t2x = tangent2[o]!;
+          const t2y = tangent2[o + 1]!;
+          const t2z = tangent2[o + 2]!;
+          const cax = centerA[o]!;
+          const cay = centerA[o + 1]!;
+          const caz = centerA[o + 2]!;
+          const cbx = centerB[o]!;
+          const cby = centerB[o + 1]!;
+          const cbz = centerB[o + 2]!;
+          // dv = (vB + ωB×cB) − (vA + ωA×cA)
+          const dvx = vbx + wby * cbz - wbz * cby - (vax + way * caz - waz * cay);
+          const dvy = vby + wbz * cbx - wbx * cbz - (vay + waz * cax - wax * caz);
+          const dvz = vbz + wbx * cby - wby * cbx - (vaz + wax * cay - way * cax);
+          const old1 = tangentImpulse[row * 2]!;
+          const old2 = tangentImpulse[row * 2 + 1]!;
+          let new1 = old1 - tangentMass[row * 2]! * (dvx * t1x + dvy * t1y + dvz * t1z);
+          let new2 = old2 - tangentMass[row * 2 + 1]! * (dvx * t2x + dvy * t2y + dvz * t2z);
+          if (isCone) {
+            const magnitudeSquared = new1 * new1 + new2 * new2;
+            if (magnitudeSquared > limit * limit) {
+              const scale = limit / Math.sqrt(magnitudeSquared);
+              new1 *= scale;
+              new2 *= scale;
+            }
+          } else {
+            new1 = Math.max(-limit, Math.min(limit, new1));
+            new2 = Math.max(-limit, Math.min(limit, new2));
           }
-        } else {
-          new1 = Math.max(-limit, Math.min(limit, new1));
-          new2 = Math.max(-limit, Math.min(limit, new2));
+          tangentImpulse[row * 2] = new1;
+          tangentImpulse[row * 2 + 1] = new2;
+          const d1 = new1 - old1;
+          const d2 = new2 - old2;
+          const qx = d1 * t1x + d2 * t2x;
+          const qy = d1 * t1y + d2 * t2y;
+          const qz = d1 * t1z + d2 * t2z;
+          vax -= mA * qx;
+          vay -= mA * qy;
+          vaz -= mA * qz;
+          vbx += mB * qx;
+          vby += mB * qy;
+          vbz += mB * qz;
+          const ux = cay * qz - caz * qy;
+          const uy = caz * qx - cax * qz;
+          const uz = cax * qy - cay * qx;
+          wax -= a0 * ux + a3 * uy + a4 * uz;
+          way -= a3 * ux + a1 * uy + a5 * uz;
+          waz -= a4 * ux + a5 * uy + a2 * uz;
+          const ex = cby * qz - cbz * qy;
+          const ey = cbz * qx - cbx * qz;
+          const ez = cbx * qy - cby * qx;
+          wbx += b0 * ex + b3 * ey + b4 * ez;
+          wby += b3 * ex + b1 * ey + b5 * ez;
+          wbz += b4 * ex + b5 * ey + b2 * ez;
         }
-        k.tangentImpulse[row * 2] = new1;
-        k.tangentImpulse[row * 2 + 1] = new2;
-        const d1 = new1 - old1;
-        const d2 = new2 - old2;
-        applyImpulse(
-          body,
-          k.centerA,
-          k.centerB,
-          row * 3,
-          d1 * t1x + d2 * t2x,
-          d1 * t1y + d2 * t2y,
-          d1 * t1z + d2 * t2z,
-        );
 
         // Twist friction about the normal, bounded by μ·Σλn·r̄.
-        const pv = body.v;
-        const twistVelocity =
-          (pv[9]! - pv[3]!) * nx + (pv[10]! - pv[4]!) * ny + (pv[11]! - pv[5]!) * nz;
-        const twistLimit = limit * k.twistRadius[row]!;
-        const oldTwist = k.twistImpulse[row]!;
-        const newTwist = Math.max(
-          -twistLimit,
-          Math.min(twistLimit, oldTwist - k.twistMass[row]! * twistVelocity),
-        );
-        k.twistImpulse[row] = newTwist;
-        const dTwist = newTwist - oldTwist;
-        applyAngularImpulse(body, dTwist * nx, dTwist * ny, dTwist * nz);
+        {
+          const twistVelocity = (wbx - wax) * nx + (wby - way) * ny + (wbz - waz) * nz;
+          const twistLimit = limit * twistRadius[row]!;
+          const oldTwist = twistImpulse[row]!;
+          const newTwist = Math.max(
+            -twistLimit,
+            Math.min(twistLimit, oldTwist - twistMass[row]! * twistVelocity),
+          );
+          twistImpulse[row] = newTwist;
+          const d = newTwist - oldTwist;
+          const ux = d * nx;
+          const uy = d * ny;
+          const uz = d * nz;
+          wax -= a0 * ux + a3 * uy + a4 * uz;
+          way -= a3 * ux + a1 * uy + a5 * uz;
+          waz -= a4 * ux + a5 * uy + a2 * uz;
+          wbx += b0 * ux + b3 * uy + b4 * uz;
+          wby += b3 * ux + b1 * uy + b5 * uz;
+          wbz += b4 * ux + b5 * uy + b2 * uz;
+        }
 
         // Non-penetration per point; speculative points only stop approach faster than s/dt.
         for (let q = 0; q < count; q++) {
-          const p = isReverse ? count - 1 - q : q;
-          const pi = row * P + p;
-          relativeVelocity(body, k.rA, k.rB, pi * 3);
-          const vn = DV[0]! * nx + DV[1]! * ny + DV[2]! * nz;
-          const separation = k.separation[pi]!;
-          const bias = separation > 0 ? separation * inverseDt : 0;
-          const old = k.normalImpulse[pi]!;
-          const next = Math.max(old - k.normalMass[pi]! * (vn + bias), 0);
-          k.normalImpulse[pi] = next;
-          if (next > k.maxNormalImpulse[pi]!) k.maxNormalImpulse[pi] = next;
-          const delta = next - old;
-          applyImpulse(body, k.rA, k.rB, pi * 3, delta * nx, delta * ny, delta * nz);
+          const pi = row * P + (isReverse ? count - 1 - q : q);
+          const o = pi * 3;
+          const rax = rA[o]!;
+          const ray = rA[o + 1]!;
+          const raz = rA[o + 2]!;
+          const rbx = rB[o]!;
+          const rby = rB[o + 1]!;
+          const rbz = rB[o + 2]!;
+          const vn =
+            (vbx + wby * rbz - wbz * rby - (vax + way * raz - waz * ray)) * nx +
+            (vby + wbz * rbx - wbx * rbz - (vay + waz * rax - wax * raz)) * ny +
+            (vbz + wbx * rby - wby * rbx - (vaz + wax * ray - way * rax)) * nz;
+          const sep = separation[pi]!;
+          const bias = sep > 0 ? sep * inverseDt : 0;
+          const old = normalImpulse[pi]!;
+          const next = Math.max(old - normalMass[pi]! * (vn + bias), 0);
+          normalImpulse[pi] = next;
+          if (next > maxNormalImpulse[pi]!) maxNormalImpulse[pi] = next;
+          const d = next - old;
+          const qx = d * nx;
+          const qy = d * ny;
+          const qz = d * nz;
+          vax -= mA * qx;
+          vay -= mA * qy;
+          vaz -= mA * qz;
+          vbx += mB * qx;
+          vby += mB * qy;
+          vbz += mB * qz;
+          const ux = ray * qz - raz * qy;
+          const uy = raz * qx - rax * qz;
+          const uz = rax * qy - ray * qx;
+          wax -= a0 * ux + a3 * uy + a4 * uz;
+          way -= a3 * ux + a1 * uy + a5 * uz;
+          waz -= a4 * ux + a5 * uy + a2 * uz;
+          const ex = rby * qz - rbz * qy;
+          const ey = rbz * qx - rbx * qz;
+          const ez = rbx * qy - rby * qx;
+          wbx += b0 * ex + b3 * ey + b4 * ez;
+          wby += b3 * ex + b1 * ey + b5 * ez;
+          wbz += b4 * ex + b5 * ey + b2 * ez;
         }
-        storeBodies(body, v, w);
+        v[a * 3] = vax;
+        v[a * 3 + 1] = vay;
+        v[a * 3 + 2] = vaz;
+        w[a * 3] = wax;
+        w[a * 3 + 1] = way;
+        w[a * 3 + 2] = waz;
+        v[b * 3] = vbx;
+        v[b * 3 + 1] = vby;
+        v[b * 3 + 2] = vbz;
+        w[b * 3] = wbx;
+        w[b * 3 + 1] = wby;
+        w[b * 3 + 2] = wbz;
       }
     }
   }
@@ -191,28 +371,72 @@ export class SequentialImpulseSolver3 implements ContactSolver3 {
     settings: ContactSolverSettings,
   ): void {
     const k = constraints.columns;
-    const { linearVelocity: v, angularVelocity: w } = bodies;
+    const { rA, rB, normalMass, normalImpulse, maxNormalImpulse, relativeVelocity } = k;
+    const { linearVelocity: v, angularVelocity: w, inverseMass, inverseInertiaWorld: s } = bodies;
     const threshold = -settings.restitutionThreshold;
     for (let row = 0; row < constraints.size; row++) {
       const restitution = k.restitution[row]!;
       if (restitution === 0) continue;
-      const body = loadBodies(k, row, bodies);
+      const a = k.bodyA[row]!;
+      const b = k.bodyB[row]!;
+      const sA = k.massScaleA[row]!;
+      const sB = k.massScaleB[row]!;
+      const mA = inverseMass[a]! * sA;
+      const mB = inverseMass[b]! * sB;
+      const ia = a * 6;
+      const ib = b * 6;
       const nx = k.normal[row * 3]!;
       const ny = k.normal[row * 3 + 1]!;
       const nz = k.normal[row * 3 + 2]!;
       for (let p = 0; p < k.pointCount[row]!; p++) {
         const pi = row * P + p;
-        const approach = k.relativeVelocity[pi]!;
-        if (approach > threshold || k.maxNormalImpulse[pi] === 0) continue;
-        relativeVelocity(body, k.rA, k.rB, pi * 3);
-        const vn = DV[0]! * nx + DV[1]! * ny + DV[2]! * nz;
-        const old = k.normalImpulse[pi]!;
-        const next = Math.max(old - k.normalMass[pi]! * (vn + restitution * approach), 0);
-        k.normalImpulse[pi] = next;
-        const delta = next - old;
-        applyImpulse(body, k.rA, k.rB, pi * 3, delta * nx, delta * ny, delta * nz);
+        const approach = relativeVelocity[pi]!;
+        if (approach > threshold || maxNormalImpulse[pi] === 0) continue;
+        // Rarely taken (bouncing contacts only), so velocities are read and
+        // written per point instead of being cached per row.
+        const o = pi * 3;
+        const rax = rA[o]!;
+        const ray = rA[o + 1]!;
+        const raz = rA[o + 2]!;
+        const rbx = rB[o]!;
+        const rby = rB[o + 1]!;
+        const rbz = rB[o + 2]!;
+        const wax = w[a * 3]!;
+        const way = w[a * 3 + 1]!;
+        const waz = w[a * 3 + 2]!;
+        const wbx = w[b * 3]!;
+        const wby = w[b * 3 + 1]!;
+        const wbz = w[b * 3 + 2]!;
+        const vn =
+          (v[b * 3]! + wby * rbz - wbz * rby - (v[a * 3]! + way * raz - waz * ray)) * nx +
+          (v[b * 3 + 1]! + wbz * rbx - wbx * rbz - (v[a * 3 + 1]! + waz * rax - wax * raz)) * ny +
+          (v[b * 3 + 2]! + wbx * rby - wby * rbx - (v[a * 3 + 2]! + wax * ray - way * rax)) * nz;
+        const old = normalImpulse[pi]!;
+        const next = Math.max(old - normalMass[pi]! * (vn + restitution * approach), 0);
+        normalImpulse[pi] = next;
+        const d = next - old;
+        const qx = d * nx;
+        const qy = d * ny;
+        const qz = d * nz;
+        v[a * 3] = v[a * 3]! - mA * qx;
+        v[a * 3 + 1] = v[a * 3 + 1]! - mA * qy;
+        v[a * 3 + 2] = v[a * 3 + 2]! - mA * qz;
+        v[b * 3] = v[b * 3]! + mB * qx;
+        v[b * 3 + 1] = v[b * 3 + 1]! + mB * qy;
+        v[b * 3 + 2] = v[b * 3 + 2]! + mB * qz;
+        const ux = ray * qz - raz * qy;
+        const uy = raz * qx - rax * qz;
+        const uz = rax * qy - ray * qx;
+        w[a * 3] = wax - sA * (s[ia]! * ux + s[ia + 3]! * uy + s[ia + 4]! * uz);
+        w[a * 3 + 1] = way - sA * (s[ia + 3]! * ux + s[ia + 1]! * uy + s[ia + 5]! * uz);
+        w[a * 3 + 2] = waz - sA * (s[ia + 4]! * ux + s[ia + 5]! * uy + s[ia + 2]! * uz);
+        const ex = rby * qz - rbz * qy;
+        const ey = rbz * qx - rbx * qz;
+        const ez = rbx * qy - rby * qx;
+        w[b * 3] = wbx + sB * (s[ib]! * ex + s[ib + 3]! * ey + s[ib + 4]! * ez);
+        w[b * 3 + 1] = wby + sB * (s[ib + 3]! * ex + s[ib + 1]! * ey + s[ib + 5]! * ez);
+        w[b * 3 + 2] = wbz + sB * (s[ib + 4]! * ex + s[ib + 5]! * ey + s[ib + 2]! * ez);
       }
-      storeBodies(body, v, w);
     }
   }
 
@@ -275,147 +499,10 @@ export class SequentialImpulseSolver3 implements ContactSolver3 {
   }
 }
 
-/**
- * Velocities and scaled inverse masses of one constraint row's bodies,
- * cached in a module-level record so the inner loops avoid repeated column
- * reads. Not re-entrant.
- */
-interface BodyPair {
-  a: number;
-  b: number;
-  mA: number;
-  mB: number;
-  iA: Float64Array;
-  iB: Float64Array;
-  v: Float64Array;
-}
-
-const PAIR: BodyPair = {
-  a: 0,
-  b: 0,
-  mA: 0,
-  mB: 0,
-  iA: new Float64Array(6),
-  iB: new Float64Array(6),
-  // vA, wA, vB, wB
-  v: new Float64Array(12),
-};
-const DV = new Float64Array(3);
+// Rotated anchors of the position phase (runs a few sweeps per step, so
+// the scratch round trip is not worth inlining). Not re-entrant.
 const RA = new Float64Array(3);
 const RB = new Float64Array(3);
-
-function loadBodies(
-  k: ContactConstraintStore3["columns"],
-  row: number,
-  bodies: SolverBodyColumns3,
-): BodyPair {
-  const pair = PAIR;
-  const a = k.bodyA[row]!;
-  const b = k.bodyB[row]!;
-  const sA = k.massScaleA[row]!;
-  const sB = k.massScaleB[row]!;
-  pair.a = a;
-  pair.b = b;
-  pair.mA = bodies.inverseMass[a]! * sA;
-  pair.mB = bodies.inverseMass[b]! * sB;
-  const s = bodies.inverseInertiaWorld;
-  for (let i = 0; i < 6; i++) {
-    pair.iA[i] = s[a * 6 + i]! * sA;
-    pair.iB[i] = s[b * 6 + i]! * sB;
-  }
-  const v = pair.v;
-  for (let i = 0; i < 3; i++) {
-    v[i] = bodies.linearVelocity[a * 3 + i]!;
-    v[3 + i] = bodies.angularVelocity[a * 3 + i]!;
-    v[6 + i] = bodies.linearVelocity[b * 3 + i]!;
-    v[9 + i] = bodies.angularVelocity[b * 3 + i]!;
-  }
-  return pair;
-}
-
-function storeBodies(pair: BodyPair, linear: Float64Array, angular: Float64Array): void {
-  const v = pair.v;
-  for (let i = 0; i < 3; i++) {
-    linear[pair.a * 3 + i] = v[i]!;
-    angular[pair.a * 3 + i] = v[3 + i]!;
-    linear[pair.b * 3 + i] = v[6 + i]!;
-    angular[pair.b * 3 + i] = v[9 + i]!;
-  }
-}
-
-/** DV = (vB + ωB×rB) − (vA + ωA×rA). */
-function relativeVelocity(
-  pair: BodyPair,
-  rA: Float64Array,
-  rB: Float64Array,
-  offset: number,
-): void {
-  const v = pair.v;
-  const rax = rA[offset]!;
-  const ray = rA[offset + 1]!;
-  const raz = rA[offset + 2]!;
-  const rbx = rB[offset]!;
-  const rby = rB[offset + 1]!;
-  const rbz = rB[offset + 2]!;
-  DV[0] = v[6]! + v[10]! * rbz - v[11]! * rby - (v[0]! + v[4]! * raz - v[5]! * ray);
-  DV[1] = v[7]! + v[11]! * rbx - v[9]! * rbz - (v[1]! + v[5]! * rax - v[3]! * raz);
-  DV[2] = v[8]! + v[9]! * rby - v[10]! * rbx - (v[2]! + v[3]! * ray - v[4]! * rax);
-}
-
-/** Applies impulse (px, py, pz) to B and its negation to A at offsets rA, rB. */
-function applyImpulse(
-  pair: BodyPair,
-  rA: Float64Array,
-  rB: Float64Array,
-  offset: number,
-  px: number,
-  py: number,
-  pz: number,
-): void {
-  const v = pair.v;
-  const mA = pair.mA;
-  const mB = pair.mB;
-  v[0] = v[0]! - mA * px;
-  v[1] = v[1]! - mA * py;
-  v[2] = v[2]! - mA * pz;
-  v[6] = v[6]! + mB * px;
-  v[7] = v[7]! + mB * py;
-  v[8] = v[8]! + mB * pz;
-  const rax = rA[offset]!;
-  const ray = rA[offset + 1]!;
-  const raz = rA[offset + 2]!;
-  const rbx = rB[offset]!;
-  const rby = rB[offset + 1]!;
-  const rbz = rB[offset + 2]!;
-  // Angular impulses rA×P and rB×P through the world inverse inertia.
-  const ax = ray * pz - raz * py;
-  const ay = raz * px - rax * pz;
-  const az = rax * py - ray * px;
-  const bx = rby * pz - rbz * py;
-  const by = rbz * px - rbx * pz;
-  const bz = rbx * py - rby * px;
-  const iA = pair.iA;
-  const iB = pair.iB;
-  v[3] = v[3]! - (iA[0]! * ax + iA[3]! * ay + iA[4]! * az);
-  v[4] = v[4]! - (iA[3]! * ax + iA[1]! * ay + iA[5]! * az);
-  v[5] = v[5]! - (iA[4]! * ax + iA[5]! * ay + iA[2]! * az);
-  v[9] = v[9]! + (iB[0]! * bx + iB[3]! * by + iB[4]! * bz);
-  v[10] = v[10]! + (iB[3]! * bx + iB[1]! * by + iB[5]! * bz);
-  v[11] = v[11]! + (iB[4]! * bx + iB[5]! * by + iB[2]! * bz);
-}
-
-/** Applies angular impulse (x, y, z) to B and its negation to A. */
-function applyAngularImpulse(pair: BodyPair, x: number, y: number, z: number): void {
-  const v = pair.v;
-  const iA = pair.iA;
-  const iB = pair.iB;
-  v[3] = v[3]! - (iA[0]! * x + iA[3]! * y + iA[4]! * z);
-  v[4] = v[4]! - (iA[3]! * x + iA[1]! * y + iA[5]! * z);
-  v[5] = v[5]! - (iA[4]! * x + iA[5]! * y + iA[2]! * z);
-  v[9] = v[9]! + (iB[0]! * x + iB[3]! * y + iB[4]! * z);
-  v[10] = v[10]! + (iB[3]! * x + iB[1]! * y + iB[5]! * z);
-  v[11] = v[11]! + (iB[4]! * x + iB[5]! * y + iB[2]! * z);
-}
 
 /** out = R(q_body)·local[offset..]. */
 function rotate(
