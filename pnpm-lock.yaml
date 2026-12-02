@@ -229,6 +229,9 @@ importers:
 
   packages/geometry:
     dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
       '@ningy/physics-math':
         specifier: workspace:*
         version: link:../math
