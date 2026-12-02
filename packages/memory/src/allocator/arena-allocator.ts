@@ -1,24 +1,39 @@
-import { integer } from "@ningy/physics-core";
-
-/** Fixed scratch arena. Reset only after all consumers of outstanding views have finished. */
+import { LinearAllocator } from "./linear-allocator.js";
+/** Owner of one scratch buffer. Views expire at rewind/reset or at the end of a scoped call. */
 export class ArenaAllocator {
   readonly buffer: ArrayBuffer;
-  private offset = 0;
+  private readonly linear: LinearAllocator;
   constructor(bytes: number) {
-    this.buffer = new ArrayBuffer(integer(bytes, 1, Number.MAX_SAFE_INTEGER, "bytes"));
+    this.linear = new LinearAllocator(bytes);
+    this.buffer = new ArrayBuffer(bytes);
   }
   get usedBytes(): number {
-    return this.offset;
+    return this.linear.usedBytes;
+  }
+  get peakBytes(): number {
+    return this.linear.peakBytes;
   }
   allocate(bytes: number, alignment = 8): DataView {
-    integer(bytes, 0, this.buffer.byteLength, "bytes");
-    integer(alignment, 1, Number.MAX_SAFE_INTEGER, "alignment");
-    const offset = Math.ceil(this.offset / alignment) * alignment;
-    if (offset + bytes > this.buffer.byteLength) throw new RangeError("Arena capacity exceeded");
-    this.offset = offset + bytes;
-    return new DataView(this.buffer, offset, bytes);
+    return new DataView(this.buffer, this.linear.allocate(bytes, alignment), bytes);
+  }
+  floats(count: number, precision: 32 | 64 = 64): Float32Array | Float64Array {
+    if (!Number.isSafeInteger(count) || count < 0 || (precision !== 32 && precision !== 64))
+      throw new RangeError("Invalid float allocation");
+    const width = precision / 8,
+      offset = this.linear.allocate(count * width, width);
+    return precision === 32
+      ? new Float32Array(this.buffer, offset, count)
+      : new Float64Array(this.buffer, offset, count);
+  }
+  withScratch<T>(work: (arena: this) => T): T {
+    const mark = this.linear.mark();
+    try {
+      return work(this);
+    } finally {
+      this.linear.rewind(mark);
+    }
   }
   reset(): void {
-    this.offset = 0;
+    this.linear.reset();
   }
 }
