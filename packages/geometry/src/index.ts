@@ -35,6 +35,23 @@ export {
   accumulateMassProperties,
   shiftInertia,
 } from "./d3/primitive/mass-properties.js";
+export { ConvexHull3 } from "./d3/hull/convex-hull3.js";
+export {
+  type ConvexProxy3,
+  type Sweep3,
+  DistanceOutput3,
+  PenetrationOutput3,
+  TimeOfImpactOutput3,
+  TOI_SEPARATED,
+  TOI_HIT,
+  TOI_OVERLAPPED,
+  TOI_FAILED,
+  supportProxy3,
+  gjkDistance3,
+  epaPenetration3,
+  sweepTransform3,
+  timeOfImpact3,
+} from "./d3/distance/gjk3.js";
 export { Aabb2 } from "./d2/bounds/aabb2.js";
 export { convexHull2 } from "./d2/hull/convex-hull2.js";
 export {
