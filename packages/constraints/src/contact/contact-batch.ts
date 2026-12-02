@@ -151,6 +151,11 @@ export class ContactBatch {
       else c.depth[i] = Math.max(0, -gap);
     }
   }
+  invalidate(): void {
+    this.data.clear();
+    this.pairs.clear();
+    this.memberships.length = 0;
+  }
   begin(): void {
     this.frame++;
   }
@@ -212,7 +217,7 @@ export class ContactBatch {
     f.restitution[i] = c.restitution;
     f.sensor[i] = Number(c.sensor);
     saveLocalAnchors(f, i, p, a, b);
-    f.targetSeparation[i] = witnessSeparation(f, i, p, a, b) + c.depth;
+    f.targetSeparation[i] = c.restGap ?? witnessSeparation(f, i, p, a, b) + c.depth;
   }
   end(): void {
     const stamps = this.data.fields.stamp;

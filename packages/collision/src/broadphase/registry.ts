@@ -26,7 +26,10 @@ export function describeBroadPhase(phase: BroadPhase): BroadPhaseDescription | u
   }
   if (phase.constructor === BvhBroadPhase) {
     const p = phase as BvhBroadPhase;
-    return { kind: "bvh", options: { leafCapacity: p.leafCapacity } };
+    return {
+      kind: "bvh",
+      options: { leafCapacity: p.leafCapacity, rebuildThreshold: p.rebuildThreshold },
+    };
   }
   if (phase.constructor === SpatialHash) {
     const p = phase as SpatialHash;
@@ -69,7 +72,7 @@ export function createBroadPhase(kind: BroadPhaseKind, options: unknown = null):
     case "dynamic-aabb-tree":
       return new DynamicAabbTree(numeric(o, "margin", 0.05));
     case "bvh":
-      return new BvhBroadPhase(numeric(o, "leafCapacity", 4));
+      return new BvhBroadPhase(numeric(o, "leafCapacity", 4), numeric(o, "rebuildThreshold", 2));
     case "spatial-hash":
       return new SpatialHash(numeric(o, "cellSize", 1), numeric(o, "maxCellsPerProxy", 512));
     case "uniform-grid":

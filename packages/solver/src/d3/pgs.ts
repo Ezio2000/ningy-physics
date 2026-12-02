@@ -196,7 +196,15 @@ export function solveContacts3D(
       c.tangentCross[i] = -uv / det;
       c.bitangentMass[i] = uu / det;
     } else c.normalMass[i] = 0;
-    prepareImpulses(c, i, speed(f, c, i, a, b, nx, ny, nz), s, ratio, dt);
+    prepareImpulses(
+      c,
+      i,
+      speed(f, c, i, a, b, nx, ny, nz),
+      s,
+      ratio,
+      dt,
+      witnessSeparation(c, i, f, a, b) - c.targetSeparation[i]!,
+    );
   }
   const normalSpeed = (i: number) => speed(f, c, i, c.a[i]!, c.b[i]!, c.nx[i]!, c.ny[i]!, c.nz[i]!);
   const applyNormal = (i: number, j: number) =>

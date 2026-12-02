@@ -1,8 +1,15 @@
+import {
+  createContactGeometry,
+  type ContactGeometry,
+  type ContactVisitor,
+} from "../contact/geometry.js";
+import { CollisionPolicy } from "./policy.js";
+import { ContactReduction } from "../contact/reduction.js";
 import { compositeContacts } from "../midphase/aggregate-contact.js";
 import { aggregateRay } from "../midphase/aggregate-query.js";
 import { CompoundCollider, saveAggregates, loadAggregates } from "../midphase/compound-collider.js";
 import { convexContacts } from "../narrowphase/contact-patch.js";
-import { ConvexQuery } from "../narrowphase/gjk.js";
+
 import {
   PointSupport,
   convexPlaneContacts,
@@ -39,49 +46,11 @@ export interface ColliderOptions {
   readonly mask?: number;
   readonly sensor?: boolean;
 }
-export interface ContactGeometry {
-  a: number;
-  b: number;
-  nx: number;
-  ny: number;
-  nz: number;
-  depth: number;
-  feature: number;
-  subshapeA: number;
-  subshapeB: number;
-  rax: number;
-  ray: number;
-  raz: number;
-  rbx: number;
-  rby: number;
-  rbz: number;
-  friction: number;
-  restitution: number;
-  sensor: boolean;
-}
-export function createContactGeometry(): ContactGeometry {
-  return {
-    a: 0,
-    b: 0,
-    nx: 0,
-    ny: 0,
-    nz: 0,
-    depth: 0,
-    feature: 0,
-    subshapeA: 0,
-    subshapeB: 0,
-    rax: 0,
-    ray: 0,
-    raz: 0,
-    rbx: 0,
-    rby: 0,
-    rbz: 0,
-    friction: 0,
-    restitution: 0,
-    sensor: false,
-  };
-}
-export type ContactVisitor = (contact: Readonly<ContactGeometry>) => void;
+export {
+  createContactGeometry,
+  type ContactGeometry,
+  type ContactVisitor,
+} from "../contact/geometry.js";
 const columns = [
   "x",
   "y",
@@ -127,7 +96,11 @@ export abstract class ColliderStore {
   private advanced: (ConvexProxy | undefined)[] = [];
   private readonly basic = new Map<number, ConvexProxy>();
   private motions = new Float64Array(0);
-  readonly convexQuery = new ConvexQuery();
+  readonly policy: CollisionPolicy;
+  get convexQuery() {
+    return this.policy.query;
+  }
+  private readonly reduction = new ContactReduction();
   private readonly supportWork = supportPoint();
   advancedAt(row: number): ConvexProxy | undefined {
     return this.advanced[row];
@@ -293,7 +266,9 @@ export abstract class ColliderStore {
     }
   }
   candidateCount = 0;
-  constructor(private readonly broadPhase: BroadPhase = new SweepAndPrune()) {}
+  constructor(broadPhase: BroadPhase = new SweepAndPrune()) {
+    this.policy = new CollisionPolicy(broadPhase);
+  }
 
   protected insert(
     key: number,
@@ -431,10 +406,14 @@ export abstract class ColliderStore {
       this.isDirty = false;
     }
     this.candidateCount = 0;
-    this.broadPhase.pairs({ ...f, motion: this.motions }, this.finite, (a, b) => {
-      if (this.index.keyAt(a) < this.index.keyAt(b)) this.test(a, b, false, visit);
-      else this.test(b, a, false, visit);
-    });
+    this.policy.active.pairs(
+      this.policy.bounds({ ...f, motion: this.motions }, this.index.size),
+      this.finite,
+      (a, b) => {
+        if (this.index.keyAt(a) < this.index.keyAt(b)) this.test(a, b, false, visit);
+        else this.test(b, a, false, visit);
+      },
+    );
     for (const a of this.finite) for (const b of this.planes) this.test(a, b, true, visit);
   }
   protected abstract roundPair(f: ProxyFields, a: number, b: number, out: ContactGeometry): boolean;
@@ -450,19 +429,65 @@ export abstract class ColliderStore {
     c.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
     c.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
     c.sensor = !!(f.sensor[a] || f.sensor[b]);
-    if (this.aggregates[a] || this.aggregates[b]) {
-      compositeContacts(this, a, b, plane, c, visit);
+    const max = this.policy.settings.maximumManifoldPoints,
+      generation = this.policy.generationDistance,
+      rest = this.policy.settings.restOffset;
+    const sink: ContactVisitor =
+      generation || rest
+        ? (p) => {
+            const gap =
+              (f.x[b]! - f.x[a]! + p.rbx - p.rax) * p.nx +
+              (f.y[b]! - f.y[a]! + p.rby - p.ray) * p.ny +
+              (f.z[b]! - f.z[a]! + p.rbz - p.raz) * p.nz;
+            visit({ ...p, restGap: rest, depth: Math.max(0, rest - gap) });
+          }
+        : visit;
+    if (max < 4)
+      this.reduction.run(max, sink, (emit) => this.geometry(a, b, plane, emit, generation));
+    else this.geometry(a, b, plane, sink, generation);
+  }
+  private geometry(
+    a: number,
+    b: number,
+    plane: boolean,
+    visit: ContactVisitor,
+    generation: number,
+  ): void {
+    const f = this.data.fields,
+      c = this.scratch;
+    if (plane && this.boxes[a]) {
+      this.manifolds.plane(
+        this.boxes[a]!,
+        f.x[b]! - f.x[a]!,
+        f.y[b]! - f.y[a]!,
+        f.z[b]! - f.z[a]!,
+        f.nx[b]!,
+        f.ny[b]!,
+        f.nz[b]!,
+        c,
+        visit,
+        generation,
+      );
       return;
     }
-    if (this.advanced[a] || this.advanced[b]) {
+    if (this.aggregates[a] || this.aggregates[b]) {
+      compositeContacts(this, a, b, plane, c, visit, generation);
+      return;
+    }
+    if (
+      this.advanced[a] ||
+      this.advanced[b] ||
+      generation > 0 ||
+      this.policy.settings.restOffset !== 0
+    ) {
       const first = this.convexAt(a);
       if (plane) {
-        convexPlaneContacts(first, this.planeAt(b), c, visit);
+        convexPlaneContacts(first, this.planeAt(b), c, visit, generation);
         return;
       }
       const other = this.convexAt(b),
         hit = this.convexQuery.distance(first, other);
-      if (hit.distance <= 0) {
+      if (hit.distance <= generation) {
         convexContacts(first, other, hit, c, visit);
       }
       return;

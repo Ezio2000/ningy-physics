@@ -1,4 +1,4 @@
-import { integer } from "@ningy/physics-core";
+import { positive, integer } from "@ningy/physics-core";
 import { StaticBvh } from "@ningy/physics-geometry";
 import { boundsAt } from "./proxy-bounds.js";
 import { SweepAndPrune, type BroadPhase, type BroadPhaseBounds } from "./strategies.js";
@@ -6,18 +6,30 @@ export class BvhBroadPhase implements BroadPhase {
   private tree: StaticBvh | undefined;
   readonly leafCapacity: number;
   private readonly hits: number[] = [];
-  constructor(leafCapacity = 4) {
+  private buildCost = 0;
+  readonly rebuildThreshold: number;
+  constructor(leafCapacity = 4, rebuildThreshold = 2) {
+    this.rebuildThreshold = positive(rebuildThreshold, "BVH rebuild threshold");
+    if (this.rebuildThreshold < 1) throw new RangeError("BVH threshold below one");
     this.leafCapacity = integer(leafCapacity, 1, 4096, "BVH leaf capacity");
   }
   pairs(f: BroadPhaseBounds, rows: number[], visit: (a: number, b: number) => void): void {
     rows.sort((a, b) => a - b);
     const boxes = rows.map((i) => boundsAt(f, i));
-    if (this.tree?.size === rows.length) this.tree.refit(boxes);
-    else this.tree = new StaticBvh(boxes, this.leafCapacity);
+    let rebuilt = this.tree?.size !== rows.length;
+    if (!rebuilt) {
+      this.tree!.refit(boxes);
+      rebuilt = this.tree!.areaCost() > this.buildCost * this.rebuildThreshold;
+    }
+    if (rebuilt) {
+      this.tree = new StaticBvh(boxes, this.leafCapacity);
+      this.buildCost = this.tree.areaCost();
+    }
+    const tree = this.tree!;
     for (let i = 0; i < rows.length; i++) {
       const a = rows[i]!;
       this.hits.length = 0;
-      this.tree.query(boxes[i]!, (j) => {
+      tree.query(boxes[i]!, (j) => {
         if (j > i) this.hits.push(rows[j]!);
       });
       this.hits.sort((a, b) => a - b);

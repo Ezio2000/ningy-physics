@@ -1,8 +1,19 @@
+import { standardScopes } from "./configuration-layers.js";
 import { computeParameters } from "@ningy/physics-compute";
 import { sleepParameters } from "./islands.js";
-import { hasOwnKey } from "@ningy/physics-core";
+import {
+  hasOwnKey,
+  stateRecord,
+  stateArray,
+  copyStateValue,
+  type StateValue,
+} from "@ningy/physics-core";
 import {
   Configuration,
+  ConfigurationStore,
+  ParameterRegistry,
+  sameParameterValue,
+  type Scope,
   PresetRegistry,
   numberParameter,
   vectorParameter,
@@ -11,7 +22,7 @@ import {
   type Values,
 } from "@ningy/physics-config";
 import { solverParameters, type SolverSettings } from "@ningy/physics-solver";
-import { ccdParameters } from "@ningy/physics-collision";
+import { collisionParameters, ccdParameters } from "@ningy/physics-collision";
 
 const stepParameters = {
   ...ccdParameters,
@@ -43,26 +54,47 @@ const stepParameters = {
   }),
   timeScale: numberParameter(1, 0, 1024, { description: "Simulated seconds per real second" }),
 };
+
+const collisionSchema = { ...collisionParameters, ...ccdParameters };
+export type SystemParameters = {
+  solver: SolverSettings;
+  collision: Values<typeof collisionSchema>;
+};
 type WorldSchema<V extends readonly number[]> = typeof stepParameters &
+  typeof collisionParameters &
   typeof solverParameters & { gravity: Parameter<V> };
 export type WorldOptions<V extends readonly number[]> = Partial<Values<typeof stepParameters>> & {
   readonly gravity?: V;
   readonly solver?: Partial<SolverSettings>;
+  readonly collision?: Partial<SystemParameters["collision"]>;
 };
 export type WorldSettings<V extends readonly number[]> = Values<WorldSchema<V>>;
-export type WorldPreset = "default" | "balanced" | "high-precision" | "mobile";
-function makeLayers<S extends WorldSchema<readonly number[]>>(schema: S) {
-  const preset = new Configuration(schema, "preset"),
-    world = preset.child("world"),
-    solver = world.child("system");
-  return { preset, world, solver };
-}
-
-/** Owns preset, world and solver layers. A fixed tick borrows one immutable resolved value. */
+export type WorldPreset =
+  | "default"
+  | "balanced"
+  | "high-precision"
+  | "mobile"
+  | "performance"
+  | "desktop"
+  | "low-memory"
+  | "stable-stacking"
+  | "high-speed"
+  | "large-world"
+  | "soft-body"
+  | "fluid"
+  | "deterministic"
+  | "debug"
+  | "custom";
 export class WorldConfiguration<V extends readonly number[]> {
   readonly schema: WorldSchema<V>;
-  private readonly presets: PresetRegistry<WorldSchema<V>>;
-  private layers: ReturnType<typeof makeLayers<WorldSchema<V>>>;
+  readonly parameters: ConfigurationStore<WorldSchema<V>>;
+  readonly registry = new ParameterRegistry();
+  private presets: PresetRegistry<WorldSchema<V>>;
+  private chosen: string = "default";
+  private requestedCache:
+    { solver: WorldSettings<V>; collision: WorldSettings<V>; value: WorldSettings<V> } | undefined;
+  private appliedCache:
+    { solver: WorldSettings<V>; collision: WorldSettings<V>; value: WorldSettings<V> } | undefined;
   constructor(
     private readonly defaultGravity: V,
     options: WorldOptions<V> = {},
@@ -70,107 +102,283 @@ export class WorldConfiguration<V extends readonly number[]> {
     this.schema = {
       ...stepParameters,
       ...solverParameters,
+      ...collisionParameters,
       gravity: vectorParameter(defaultGravity, { description: "World gravity", unit: "m/s²" }),
     };
-    this.layers = makeLayers(this.schema);
+    this.registry.register("world", { ...stepParameters, gravity: this.schema.gravity }, ["world"]);
+    this.registry.register("solver", solverParameters, ["world", "system", "island"]);
+    this.registry.register("collision", collisionParameters, ["world", "system", "collider"]);
+    this.parameters = new ConfigurationStore(this.schema);
+    for (const node of standardScopes) this.parameters.define(node);
     this.presets = new PresetRegistry(this.schema);
-    this.presets.register("default", {});
-    this.presets.register("balanced", {
-      substeps: 1,
-      velocityIterations: 8,
-      positionIterations: 4,
+    const preset = (name: string, patch: Partial<WorldSettings<V>>, parent?: string) =>
+      this.presets.register(name, patch as Patch<WorldSchema<V>>, ...(parent ? [parent] : []));
+    preset("default", {});
+    preset("balanced", { substeps: 1, velocityIterations: 8, positionIterations: 4 });
+    preset("high-precision", { substeps: 2, velocityIterations: 16, positionIterations: 8 });
+    preset("mobile", { substeps: 1, velocityIterations: 4, positionIterations: 2 });
+    preset(
+      "performance",
+      { broadPhaseStrategy: "static-dynamic", maximumManifoldPoints: 2 },
+      "mobile",
+    );
+    preset("desktop", { broadPhaseStrategy: "dynamic-aabb-tree" }, "balanced");
+    preset(
+      "low-memory",
+      { broadPhaseStrategy: "sweep-and-prune", maximumManifoldPoints: 1, warmStarting: false },
+      "mobile",
+    );
+    preset("stable-stacking", {
+      solverStrategy: "tgs",
+      temporalSubsteps: 4,
+      temporalIterations: 4,
+      blockSolving: true,
     });
-    this.presets.register("high-precision", {
-      substeps: 2,
-      velocityIterations: 16,
-      positionIterations: 8,
+    preset("high-speed", { ccdMode: "sweep", substeps: 2, toiIterations: 192 });
+    preset("large-world", {
+      broadPhaseStrategy: "dynamic-aabb-tree",
+      fatAabbMargin: 0.2,
+      gjkTolerance: 1e-7,
     });
-    this.presets.register("mobile", { substeps: 1, velocityIterations: 4, positionIterations: 2 });
+    preset("soft-body", { substeps: 4, jointIterations: 12 });
+    preset("fluid", { timeStep: 1 / 120, substeps: 2 });
+    preset("deterministic", {
+      computeBackend: "javascript",
+      solverStrategy: "pgs",
+      broadPhaseStrategy: "sweep-and-prune",
+    });
+    preset("debug", { sleepingEnabled: false, convergenceThreshold: 1e-7 });
     this.update(options);
+    this.parameters.boundary("restart");
   }
   decodeSettings(input: unknown): WorldSettings<V> {
-    if (
-      typeof input !== "object" ||
-      input === null ||
-      Object.keys(input).length !== Object.keys(this.schema).length
-    )
+    const s = stateRecord(input);
+    if (Object.keys(s).length !== Object.keys(this.schema).length)
       throw new TypeError("Incomplete resolved settings");
     const layer = new Configuration(this.schema, "world");
-    layer.restore({ version: 1, scope: "world", overrides: input });
+    layer.replace(s as Patch<WorldSchema<V>>);
     return layer.resolve();
   }
+  private settings(applied: boolean): WorldSettings<V> {
+    const solver = applied
+        ? this.parameters.applied("solver")
+        : this.parameters.requested("solver"),
+      collision = applied
+        ? this.parameters.applied("collision")
+        : this.parameters.requested("collision"),
+      cache = applied ? this.appliedCache : this.requestedCache;
+    if (cache?.solver === solver && cache.collision === collision) return cache.value;
+    const value = Object.freeze({
+      ...solver,
+      ...Object.fromEntries(
+        Object.keys(collisionSchema).map((k) => [k, collision[k as keyof WorldSettings<V>]]),
+      ),
+    }) as WorldSettings<V>;
+    const entry = { solver, collision, value };
+    if (applied) this.appliedCache = entry;
+    else this.requestedCache = entry;
+    return value;
+  }
   resolve(): WorldSettings<V> {
-    return this.layers.solver.resolve();
+    return this.settings(false);
+  }
+  current(): WorldSettings<V> {
+    return this.settings(true);
+  }
+  beginStep(): WorldSettings<V> {
+    this.parameters.beginStep();
+    return this.settings(true);
+  }
+  endStep(): void {
+    this.parameters.endStep();
   }
   update(options: WorldOptions<V>): void {
-    const { solver, ...world } = options;
+    const { solver, collision, ...world } = options;
     for (const key of Object.keys(world))
       if (key !== "gravity" && !hasOwnKey(stepParameters, key))
         throw new Error("Unknown world parameter " + key);
-    if (solver !== undefined) this.checkSolver(solver);
-    this.layers.world.update({ ...world, ...solver } as Patch<WorldSchema<V>>);
+    if (solver !== undefined) this.checkSystem("solver", solver);
+    if (collision !== undefined) this.checkSystem("collision", collision);
+    if (Object.keys(world).length || solver || collision)
+      this.parameters.update("world", { ...world, ...solver, ...collision } as Patch<
+        WorldSchema<V>
+      >);
   }
-  configureSystem(system: "solver", patch: Partial<SolverSettings>): void {
-    if (system !== "solver") throw new Error("Unknown configurable system " + system);
-    this.checkSolver(patch);
-    this.layers.solver.update(patch);
+  configureSystem<K extends keyof SystemParameters>(
+    system: K,
+    patch: Partial<SystemParameters[K]>,
+  ): void {
+    this.checkSystem(system, patch);
+    this.parameters.update(system, patch as Patch<WorldSchema<V>>);
   }
-  applyPreset(name: WorldPreset): void {
-    this.layers.preset.replace(this.presets.compose(name));
+  private checkSystem(system: keyof SystemParameters, patch: unknown): void {
+    const s = stateRecord(patch),
+      schema =
+        system === "solver"
+          ? solverParameters
+          : system === "collision"
+            ? collisionSchema
+            : undefined;
+    if (!schema) throw new RangeError("Unknown configurable system");
+    for (const k of Object.keys(s))
+      if (!hasOwnKey(schema, k)) throw new RangeError("Unknown " + system + " parameter " + k);
   }
-  get presetName(): WorldPreset | "custom" {
-    const selected = this.layers.preset.snapshot().overrides;
-    for (const name of ["default", "balanced", "high-precision", "mobile"] as const) {
-      const builtin = this.presets.compose(name),
-        keys = Object.keys(builtin) as (keyof WorldSchema<V>)[];
-      if (
-        keys.length === Object.keys(selected).length &&
-        keys.every((key) => selected[key] === builtin[key])
-      )
-        return name;
-    }
-    return "custom";
+  registerPreset(name: string, patch: Patch<WorldSchema<V>>, ...parents: string[]): void {
+    this.presets.register(name, patch, ...parents);
+  }
+  savePreset(name: string): void {
+    const settings = this.resolve(),
+      overrides: Record<string, unknown> = {};
+    for (const [k, p] of Object.entries(this.schema))
+      if (!sameParameterValue(settings[k as keyof WorldSettings<V>], p.defaultValue))
+        overrides[k] = settings[k as keyof WorldSettings<V>];
+    this.registerPreset(name, overrides as Patch<WorldSchema<V>>);
+  }
+  presetNames(): readonly string[] {
+    return this.presets.names();
+  }
+  applyPreset(...names: string[]): void {
+    if (!names.length) throw new RangeError("A preset name is required");
+    const values = this.presets.compose(...names);
+    this.parameters.transaction([
+      {
+        scope: "preset",
+        reset: Object.keys(this.parameters.overrides("preset")) as (keyof WorldSchema<V> &
+          string)[],
+        set: values,
+      },
+    ]);
+    this.chosen = names.length === 1 ? names[0]! : "custom";
+  }
+  get presetName(): string {
+    return this.chosen;
   }
   resetWorld(...keys: (keyof WorldSchema<V> & string)[]): void {
-    this.layers.world.reset(...keys);
+    this.parameters.reset("world", ...keys);
   }
   resetSolver(...keys: (keyof SolverSettings)[]): void {
-    this.layers.solver.reset(...keys);
+    this.parameters.reset("solver", ...keys);
+  }
+  resetCollision(...keys: (keyof SystemParameters["collision"])[]): void {
+    this.parameters.reset("collision", ...keys);
   }
   snapshot() {
-    const { preset, world, solver } = this.layers;
+    const layer = (id: string, scope: Scope) => ({
+      version: 1 as const,
+      scope,
+      overrides: this.parameters.overrides(id),
+    });
     return {
-      version: 1,
+      version: 2,
       dimension: this.defaultGravity.length,
-      preset: preset.snapshot(),
-      world: world.snapshot(),
-      solver: solver.snapshot(),
+      preset: layer("preset", "preset"),
+      world: layer("world", "world"),
+      solver: layer("solver", "system"),
+      collision: layer("collision", "system"),
+      presetName: this.chosen,
+      presets: this.presets.snapshot(),
+      scopes: stateArray(stateRecord(this.parameters.snapshot()).scopes)
+        .map((v) => stateRecord(v))
+        .filter((n) => !standardScopes.some((d) => d.id === n.id))
+        .map((n) => ({ ...n, applied: n.requested })),
     };
   }
   restore(input: unknown): void {
-    if (
-      typeof input !== "object" ||
-      input === null ||
-      !("version" in input) ||
-      input.version !== 1 ||
-      !("dimension" in input) ||
-      input.dimension !== this.defaultGravity.length ||
-      !("preset" in input) ||
-      !("world" in input) ||
-      !("solver" in input)
-    )
+    const s = stateRecord(input);
+    if ((s.version !== 1 && s.version !== 2) || s.dimension !== this.defaultGravity.length)
       throw new TypeError("Incompatible world configuration");
-    const candidate = makeLayers(this.schema);
-    candidate.preset.restore(input.preset);
-    candidate.world.restore(input.world);
-    candidate.solver.restore(input.solver);
-    this.checkSolver(candidate.solver.snapshot().overrides);
-    this.layers = candidate;
+    const layer = (id: string, scope: Scope) => {
+      const l = stateRecord(s[id]);
+      if (l.version !== 1 || l.scope !== scope)
+        throw new RangeError("Invalid configuration layer " + id);
+      const raw = stateRecord(l.overrides);
+      if (id === "solver" || id === "collision") this.checkSystem(id, raw);
+      return raw;
+    };
+    const edits: Record<string, Record<string, unknown>> = {
+      engine: {},
+      preset: layer("preset", "preset"),
+      world: layer("world", "world"),
+      solver: layer("solver", "system"),
+      collision: s.version === 2 ? layer("collision", "system") : {},
+    };
+    const library = this.library(s.presets),
+      chosen = this.label(library, s.presetName, edits.preset!);
+    // Importing a descriptive preset installs its requested values at one idle boundary.
+    const current = stateRecord(this.parameters.snapshot()),
+      extra = s.scopes === undefined ? [] : stateArray(s.scopes);
+    const scopes = [
+      ...standardScopes.map((d) => ({ ...d, requested: edits[d.id]!, applied: edits[d.id]! })),
+      ...extra.map((v) => {
+        const n = stateRecord(v);
+        return { ...n, applied: n.requested };
+      }),
+    ];
+    this.parameters.restore({ ...current, scopes, pending: [] });
+    this.presets = library;
+    this.chosen = chosen;
   }
-  private checkSolver(patch: object): void {
-    if (typeof patch !== "object" || patch === null || Array.isArray(patch))
-      throw new TypeError("Expected solver parameters");
-    for (const key of Object.keys(patch))
-      if (!hasOwnKey(solverParameters, key)) throw new Error("Unknown solver parameter " + key);
+  saveRuntime(): StateValue {
+    return copyStateValue({
+      version: 2,
+      dimension: this.defaultGravity.length,
+      store: this.parameters.snapshot(),
+      presets: this.presets.snapshot(),
+      presetName: this.chosen,
+    });
+  }
+  loadRuntime(input: unknown): void {
+    const s = stateRecord(input);
+    if (!("store" in s)) {
+      this.restore(input);
+      return;
+    }
+    if (s.version !== 2 || s.dimension !== this.defaultGravity.length)
+      throw new TypeError("Incompatible parameter runtime");
+    const saved = stateRecord(s.store),
+      scopes = stateArray(saved.scopes).map((x) => stateRecord(x));
+    for (const d of standardScopes) {
+      const n = scopes.find((n) => n.id === d.id);
+      if (
+        !n ||
+        n.level !== d.level ||
+        n.domain !== d.domain ||
+        n.parent !== ("parent" in d ? d.parent : undefined)
+      )
+        throw new RangeError("Invalid built-in parameter scope " + d.id);
+      if (d.id === "solver" || d.id === "collision") {
+        this.checkSystem(d.id, n.requested);
+        this.checkSystem(d.id, n.applied);
+      }
+    }
+    const library = this.library(s.presets),
+      chosen = this.label(
+        library,
+        s.presetName,
+        stateRecord(scopes.find((n) => n.id === "preset")!.requested),
+      );
+    this.parameters.restore(saved);
+    this.presets = library;
+    this.chosen = chosen;
+  }
+  private library(input: unknown) {
+    if (input === undefined) return this.presets;
+    const p = new PresetRegistry(this.schema);
+    p.restore(input);
+    return p;
+  }
+  private label(
+    p: PresetRegistry<WorldSchema<V>>,
+    saved: unknown,
+    values: Record<string, unknown>,
+  ): string {
+    if (saved === "custom" && !p.names().includes("custom")) return "custom";
+    if (
+      typeof saved === "string" &&
+      p.names().includes(saved) &&
+      sameParameterValue(p.compose(saved), values)
+    )
+      return saved;
+    return p.names().find((name) => sameParameterValue(p.compose(name), values)) ?? "custom";
   }
 }

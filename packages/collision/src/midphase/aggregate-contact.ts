@@ -1,4 +1,4 @@
-import type { Aabb } from "@ningy/physics-geometry";
+import { expandedAabb, type Aabb } from "@ningy/physics-geometry";
 import type { ColliderStore, ContactGeometry, ContactVisitor } from "../shared/colliders.js";
 import { boundsAt } from "../broadphase/proxy-bounds.js";
 import { convexContacts } from "../narrowphase/contact-patch.js";
@@ -40,30 +40,37 @@ export function compositeContacts(
   plane: boolean,
   c: ContactGeometry,
   visit: ContactVisitor,
+  margin = 0,
 ): void {
   const f = store.data.fields,
-    area = plane ? undefined : boundsAt(f, b);
+    area = plane ? undefined : expandedAabb(boundsAt(f, b), margin);
   visitCollider(store, a, area, b, (pa, idA) => {
     const ax = pa.x - f.x[a]!,
       ay = pa.y - f.y[a]!,
       az = pa.z - f.z[a]!;
     if (plane) {
-      convexPlaneContacts(pa, store.planeAt(b), c, (p) => {
-        visit({
-          ...p,
-          subshapeA: idA,
-          subshapeB: 0,
-          rax: p.rax + ax,
-          ray: p.ray + ay,
-          raz: p.raz + az,
-        });
-      });
+      convexPlaneContacts(
+        pa,
+        store.planeAt(b),
+        c,
+        (p) => {
+          visit({
+            ...p,
+            subshapeA: idA,
+            subshapeB: 0,
+            rax: p.rax + ax,
+            ray: p.ray + ay,
+            raz: p.raz + az,
+          });
+        },
+        margin,
+      );
       return;
     }
-    visitCollider(store, b, convexBounds(pa), a, (pb, idB) => {
+    visitCollider(store, b, convexBounds(pa, margin), a, (pb, idB) => {
       if (!subshapePairAllowed(store, a, idA, b, idB)) return;
       const w = store.convexQuery.distance(pa, pb);
-      if (w.distance > 0) return;
+      if (w.distance > margin) return;
       const bx = pb.x - f.x[b]!,
         by = pb.y - f.y[b]!,
         bz = pb.z - f.z[b]!;

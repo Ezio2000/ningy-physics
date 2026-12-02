@@ -1,3 +1,4 @@
+import { collisionParameters } from "@ningy/physics-collision";
 import {
   sampleWorld,
   solverParameters,
@@ -52,6 +53,25 @@ const groups: Record<string, readonly Key[]> = {
     "maxFrameDelta",
     "maxStepsPerFrame",
   ],
+  碰撞检测: [
+    "broadPhaseStrategy",
+    "fatAabbMargin",
+    "aabbExtension",
+    "spatialHashCellSize",
+    "gridCellSize",
+    "bvhLeafCapacity",
+    "bvhRebuildThreshold",
+    "collisionMargin",
+    "contactOffset",
+    "restOffset",
+    "contactBreakingThreshold",
+    "contactPersistence",
+    "maximumManifoldPoints",
+    "gjkIterations",
+    "gjkTolerance",
+    "epaIterations",
+    "epaTolerance",
+  ],
   约束求解: [
     "solverStrategy",
     "temporalSubsteps",
@@ -87,6 +107,23 @@ const groups: Record<string, readonly Key[]> = {
   连续碰撞: ["ccdMode", "toiTolerance", "toiIterations", "maxToiEvents"],
 };
 const names: Record<Key, string> = {
+  broadPhaseStrategy: "宽相策略",
+  fatAabbMargin: "动态树外扩",
+  aabbExtension: "代理外扩",
+  spatialHashCellSize: "哈希单元边长",
+  gridCellSize: "均匀网格边长",
+  bvhLeafCapacity: "BVH 叶容量",
+  bvhRebuildThreshold: "BVH 重建倍率",
+  collisionMargin: "碰撞裕量",
+  contactOffset: "接触生成距离",
+  restOffset: "静止表面间距",
+  contactBreakingThreshold: "流形失效距离",
+  contactPersistence: "保留接触缓存",
+  maximumManifoldPoints: "流形点数上限",
+  gjkIterations: "GJK 迭代上限",
+  gjkTolerance: "GJK 距离容差",
+  epaIterations: "EPA 迭代上限",
+  epaTolerance: "EPA 穿透容差",
   solverStrategy: "求解算法",
   temporalSubsteps: "时间切片数",
   temporalIterations: "每切片迭代",
@@ -163,6 +200,7 @@ function action(run: () => void) {
 function update(key: Key, value: unknown) {
   const w = selected().world;
   if (Object.hasOwn(solverParameters, key)) w.configure({ solver: { [key]: value } });
+  else if (Object.hasOwn(collisionParameters, key)) w.configure({ collision: { [key]: value } });
   else w.configure({ [key]: value });
   log(names[key] + " → " + pretty(w.configuration.resolve()[key]));
   showMetrics();
@@ -173,6 +211,25 @@ function renderControls() {
     settings = w.configuration.resolve(),
     filter = search.value.trim().toLowerCase();
   controls.replaceChildren();
+  const presetLabels: Record<string, string> = {
+    default: "默认",
+    performance: "性能",
+    balanced: "均衡",
+    "high-precision": "高精度",
+    mobile: "移动端",
+    desktop: "桌面端",
+    "low-memory": "低内存",
+    "stable-stacking": "稳定堆叠",
+    "high-speed": "高速运动",
+    "large-world": "大尺度",
+    "soft-body": "软体",
+    fluid: "流体",
+    deterministic: "确定性",
+    debug: "调试",
+  };
+  preset.replaceChildren(
+    ...w.configuration.presetNames().map((name) => new Option(presetLabels[name] ?? name, name)),
+  );
   preset.value = w.configuration.presetName;
   for (const [group, keys] of Object.entries(groups)) {
     const matches = keys.filter((k) => (names[k] + k).toLowerCase().includes(filter));
@@ -200,6 +257,8 @@ function renderControls() {
           w.configuration.resetWorld(key);
           if (Object.hasOwn(solverParameters, key))
             w.configuration.resetSolver(key as keyof typeof solverParameters);
+          if (Object.hasOwn(collisionParameters, key))
+            w.configuration.resetCollision(key as keyof typeof collisionParameters);
           log(names[key] + "恢复继承");
           renderControls();
         });

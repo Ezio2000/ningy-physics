@@ -15,3 +15,4 @@ export * from "./broadphase/pair-cache.js";
 export * from "./broadphase/registry.js";
 export { aggregateDistance, aggregateCast, aggregateRay } from "./midphase/aggregate-query.js";
 export { convexBounds, type SubshapeFilter } from "./midphase/compound-collider.js";
+export * from "./shared/configuration.js";

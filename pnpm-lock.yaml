@@ -357,6 +357,9 @@ importers:
 
   packages/serialization:
     dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:../config

@@ -49,7 +49,7 @@ import {
 import {
   WorldConfiguration,
   type WorldOptions,
-  type WorldPreset,
+  type SystemParameters,
   type WorldSettings,
 } from "./world-config.js";
 
@@ -218,7 +218,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   }
   private tickSettings: WorldSettings<V> | undefined;
   get effectiveSettings(): WorldSettings<V> {
-    return this.tickSettings ?? this.configuration.resolve();
+    return this.tickSettings ?? this.configuration.current();
   }
   private sweep: { broadPhase: LinearSweep; impact: ContactBatch } | undefined;
   private impactCount = 0;
@@ -502,11 +502,14 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   configure(options: WorldOptions<V>): void {
     this.configuration.update(options);
   }
-  configureSystem(system: "solver", patch: Partial<SolverSettings>): void {
+  configureSystem<K extends keyof SystemParameters>(
+    system: K,
+    patch: Partial<SystemParameters[K]>,
+  ): void {
     this.configuration.configureSystem(system, patch);
   }
-  applyPreset(name: WorldPreset): void {
-    this.configuration.applyPreset(name);
+  applyPreset(...names: string[]): void {
+    this.configuration.applyPreset(...names);
   }
   /** Queue a structural edit for the start of the next fixed tick. */
   defer(command: () => void): void {
@@ -631,10 +634,10 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     this.sync();
     return {
       format: "ningy-physics",
-      version: 5,
+      version: 6,
       dimension: this.dimension,
       ecs: this.entities.snapshot(),
-      configuration: copyStateValue(this.configuration.snapshot()),
+      configuration: this.configuration.saveRuntime(),
       previousSettings: copyStateValue(this.previousSettings ?? null),
       elapsed: this.elapsed,
       ticks: this.ticks,
@@ -665,7 +668,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     install: (entries: readonly SavedExtension[]) => void,
   ): void {
     const s = decodeRuntime(saved);
-    this.configuration.restore(saved.configuration);
+    this.configuration.loadRuntime(saved.configuration);
     this.previousSettings =
       saved.previousSettings === null
         ? undefined
@@ -710,8 +713,14 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   /** Execute one configured tick, independent of wall time. */
   step(): void {
     this.requireIdle();
-    const settings = this.configuration.resolve(),
+    const settings = this.configuration.beginStep();
+    let backend: PositionBackend;
+    try {
       backend = this.compute.resolve(settings.computeBackend);
+    } catch (error) {
+      this.configuration.endStep();
+      throw error;
+    }
     try {
       for (const job of this.tick(settings)) {
         if (job.kind === "motion") this.bodies.integratePositions(job.dt, backend);
@@ -727,12 +736,14 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     } catch (e) {
       this.phase = "faulted";
       throw e;
+    } finally {
+      this.configuration.endStep();
     }
   }
   /** The fixed-step pipeline is shared with step(). Only independent motion and distance rows cross worker barriers. */
   async stepAsync(pool: WorkerPool, schedule: ConstraintSchedule = "islands"): Promise<void> {
     this.requireIdle();
-    const settings = this.configuration.resolve();
+    const settings = this.configuration.beginStep();
     try {
       for (const job of this.tick(settings)) {
         this.phase = "worker";
@@ -757,6 +768,8 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     } catch (e) {
       this.phase = "faulted";
       throw e;
+    } finally {
+      this.configuration.endStep();
     }
   }
   private *tick(settings: WorldSettings<V>): Generator<TickWork, void> {
@@ -809,15 +822,13 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         else yield { kind: "motion", dt };
         this.sync();
         if (i % temporal === 0 || (i + 1) % temporal === 0) {
+          if (!settings.contactPersistence) this.contacts.invalidate();
           this.contacts.begin();
           this.colliders.detect(this.collect);
           this.contacts.end();
           this.measurements.manifoldBuilds++;
         } else {
-          this.contacts.refresh(
-            this.bodies.data.fields,
-            Math.max(2 * settings.penetrationSlop, 1e-7),
-          );
+          this.contacts.refresh(this.bodies.data.fields, settings.contactBreakingThreshold);
           this.measurements.anchorUpdates++;
         }
         this.rebuildIslands();
@@ -886,7 +897,12 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     }
     return { steps, alpha: this.accumulator / dt, droppedTime };
   }
+  get broadPhaseDescription() {
+    this.colliders.policy.configure(this.effectiveSettings);
+    return this.colliders.policy.description;
+  }
   protected sync(): void {
+    this.colliders.policy.configure(this.effectiveSettings);
     const f = this.bodies.data.fields;
     this.colliders.sync(this.bodies.index, f);
   }

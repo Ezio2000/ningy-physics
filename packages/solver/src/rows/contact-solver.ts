@@ -115,6 +115,9 @@ export class ContactRowSolver {
                   s.maximumBiasVelocity,
                   (s.baumgarteFactor * Math.max(0, c.depth[i]! - s.penetrationSlop)) / dt,
                 );
+      const gap = witnessSeparation(c, i, b.data.fields, a, j) - c.targetSeparation[i]!,
+        normalTarget =
+          gap > 1e-10 ? -gap / dt : Math.max(bounce, s.contactCompliance > 0 ? speed + bias : bias);
       const add = (
         dir: Vector3,
         channel: number,
@@ -140,13 +143,13 @@ export class ContactRowSolver {
       const normal = add(
         n,
         0,
-        Math.max(bounce, s.contactCompliance > 0 ? speed + bias : bias),
+        normalTarget,
         c.normalImpulse[i]!,
         0,
         s.contactCompliance / (dt * dt),
       );
       this.slots[i] = normal;
-      c.targetVelocity[i] = Math.max(bounce, s.contactCompliance > 0 ? speed + bias : bias);
+      c.targetVelocity[i] = normalTarget;
       if (s.frictionModel !== "none") {
         const [u, v] = planar
             ? [[-n[1], n[0], 0] as Vector3, [0, 0, 0] as Vector3]

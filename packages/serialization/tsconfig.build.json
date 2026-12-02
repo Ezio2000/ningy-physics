@@ -18,6 +18,9 @@
     },
     {
       "path": "../solver/tsconfig.build.json"
+    },
+    {
+      "path": "../collision/tsconfig.build.json"
     }
   ]
 }

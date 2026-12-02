@@ -28,3 +28,9 @@
 ## 宽相候选生成
 
 10,000 个 AABB，90% 静态，同一布局重复检测，每种策略产生 11200 对重叠候选。SweepAndPrune 的 P50 为 11.937 ms，DynamicAabbTree 的 P50 为 46.841 ms，SpatialHash 的 P50 为 10.259 ms，UniformGrid 的 P50 为 6.894 ms，BvhBroadPhase 的 P50 为 16.349 ms，StaticDynamicPartition 的 P50 为 1.644 ms。原始数据包含每次测量和设备信息。[宽相采样](benchmarks/collision/broad-phase-baseline.json)
+
+## 世界预设与求解器
+
+14 个内置预设在同一四层堆叠上分别运行。原始记录包含时间步、子步、穿透、剩余速度误差与每次耗时。不同预设的模拟频率也影响每秒工作量。[预设测量](benchmarks/world/preset-baseline.json)
+
+36 个盒子的另一组对照中，PGS、Jacobi、TGS 单步 P50 分别为 0.879、1.628、0.868 ms。相同测量末帧的最大穿透分别为 0.00366、0.03982、0.00168 m。[求解器测量](benchmarks/solver/strategy-baseline.json)

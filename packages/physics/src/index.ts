@@ -51,3 +51,4 @@ export type {
   DegreeOfFreedom,
   FrameJointTuning,
 } from "@ningy/physics-constraints";
+export { collisionParameters, type CollisionSettings } from "@ningy/physics-collision";

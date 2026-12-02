@@ -76,7 +76,15 @@ export function solveContacts2D(
     c.normalMass[i] =
       f.invMass[a]! + f.invMass[b]! > 0 && !c.sensor[i] ? effective(f, c, i, a, b, nx, ny) : 0;
     if (c.normalMass[i]) c.tangentMass[i] = effective(f, c, i, a, b, -ny, nx);
-    prepareImpulses(c, i, speed(f, c, i, a, b, nx, ny), s, dtRatio, dt);
+    prepareImpulses(
+      c,
+      i,
+      speed(f, c, i, a, b, nx, ny),
+      s,
+      dtRatio,
+      dt,
+      witnessSeparation(c, i, f, a, b) - c.targetSeparation[i]!,
+    );
   }
   const normalSpeed = (i: number) => speed(f, c, i, c.a[i]!, c.b[i]!, c.nx[i]!, c.ny[i]!);
   const applyNormal = (i: number, j: number) =>

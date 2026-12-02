@@ -9,6 +9,7 @@ export function prepareImpulses(
   settings: SolverSettings,
   ratio: number,
   dt: number,
+  gap = 0,
 ): void {
   const nx = c.nx[i]!,
     ny = c.ny[i]!,
@@ -26,6 +27,7 @@ export function prepareImpulses(
         (settings.baumgarteFactor * Math.max(0, c.depth[i]! - settings.penetrationSlop)) / dt,
       ),
     );
+  if (gap > 1e-10) c.targetVelocity[i] = -gap / dt;
   const leak = c.tx[i]! * nx + c.ty[i]! * ny + c.tz[i]! * nz;
   c.normalImpulse[i] = factor * c.normalImpulse[i]!;
   c.tx[i] = factor * (c.tx[i]! - leak * nx);

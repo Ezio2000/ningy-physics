@@ -98,6 +98,16 @@ export class StaticBvh {
     this.right[index] = this.build(middle, end);
     return index;
   }
+  areaCost(): number {
+    let sum = 0;
+    for (const b of this.boxes) {
+      const x = b.maxX - b.minX,
+        y = b.maxY - b.minY,
+        z = b.maxZ - b.minZ;
+      sum += x * y + y * z + z * x;
+    }
+    return sum;
+  }
   get nodeCount(): number {
     return this.boxes.length;
   }
