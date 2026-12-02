@@ -15,7 +15,6 @@ export {
   defineObjectComponent,
 } from "./storage/sparse-set/object-component-storage.js";
 export { TagStorage, defineTag } from "./storage/sparse-set/tag-storage.js";
-export { EntityRows } from "./storage/sparse-set/entity-rows.js";
 export { Query, type QueryDescriptor, type QueryStorages } from "./query/query.js";
 export { CommandBuffer, type CommandTarget } from "./command/command-buffer.js";
 export { Resources, defineResource, type ResourceKey } from "./resource/resources.js";

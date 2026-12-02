@@ -1,7 +1,7 @@
 import type { Entity } from "@ningy/physics-core";
 import { type SoaColumns, type SoaSchema, SoaStore, describeFields } from "@ningy/physics-memory";
 import type { ComponentStorage, ComponentType } from "../../component/component-type.js";
-import { EntityRows } from "./entity-rows.js";
+import { EntityRows } from "@ningy/physics-memory";
 
 type FieldValue = number | readonly number[];
 

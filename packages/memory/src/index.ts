@@ -16,6 +16,7 @@ export {
 export { SoaBuffer, type SoaBufferOptions } from "./buffer/soa-buffer.js";
 export { MemoryStatistics } from "./buffer/memory-statistics.js";
 export { SoaStore } from "./storage/soa-store.js";
+export { EntityRows } from "./storage/entity-rows.js";
 export { BlockAllocator } from "./allocator/block-allocator.js";
 export { LinearAllocator, ALLOCATION_ALIGNMENT } from "./allocator/linear-allocator.js";
 export { ArenaAllocator, type ArenaMark } from "./allocator/arena-allocator.js";

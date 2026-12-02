@@ -1,6 +1,6 @@
 import type { Entity } from "@ningy/physics-core";
 import type { ComponentStorage, ComponentType } from "../../component/component-type.js";
-import { EntityRows } from "./entity-rows.js";
+import { EntityRows } from "@ningy/physics-memory";
 
 /**
  * Component holding arbitrary JavaScript values in a dense array. Suitable

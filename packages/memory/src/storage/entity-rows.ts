@@ -1,9 +1,10 @@
 import { DenseArray, type Entity, SparseSet } from "@ningy/physics-core";
 
 /**
- * Entity → row index with per-row change ticks, shared by the sparse-set
- * storages through composition. `remove` reports the swap so the owner can
- * mirror it in its data arrays.
+ * Entity → dense row index with per-row change ticks and a membership
+ * version. ECS component storages and domain stores (bodies, colliders)
+ * compose it to satisfy the same storage contract without depending on each
+ * other. `remove` reports the swap so the owner mirrors it in its data.
  */
 export class EntityRows {
   private readonly set: SparseSet;
