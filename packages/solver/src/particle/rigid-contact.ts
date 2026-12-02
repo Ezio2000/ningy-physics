@@ -34,6 +34,7 @@ export function coupleParticleContacts(
   colliders: Colliders3D,
   surface: ParticleSurface,
   threshold: number,
+  wake?: (key: number) => void,
 ): number {
   const p = particles.fields,
     b = bodies.data.fields,
@@ -132,6 +133,7 @@ export function coupleParticleContacts(
             (mu * normal) / slip,
           )
         : 0;
+      if (wr && normal > 0) wake?.(colliders.index.keyAt(j));
       const jx = normal * nx - tangent * tx,
         jy = normal * ny - tangent * ty,
         jz = normal * nz - tangent * tz;

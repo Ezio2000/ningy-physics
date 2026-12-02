@@ -7,6 +7,7 @@ export interface PointMotion {
   readonly vy: Float64Array;
   readonly vz?: Float64Array;
   readonly invMass: Float64Array;
+  readonly sleeping?: Float64Array;
 }
 export interface PointIndex {
   rowOf(key: number): number;
@@ -34,7 +35,7 @@ export function solveDistances<K extends string>(
         b = c.b[i]!,
         wa = p.invMass[a]!,
         wb = p.invMass[b]!;
-      if (wa + wb === 0) continue;
+      if ((!wa || p.sleeping?.[a]) && (!wb || p.sleeping?.[b])) continue;
       const x = p.x[b]! - p.x[a]!,
         y = p.y[b]! - p.y[a]!,
         z = p.z ? p.z[b]! - p.z[a]! : 0,
@@ -69,6 +70,11 @@ export function solveDistances<K extends string>(
     }
   }
   for (let i = batch.size - 1; i >= 0; i--) {
+    if (
+      (!p.invMass[c.a[i]!] || p.sleeping?.[c.a[i]!]) &&
+      (!p.invMass[c.b[i]!] || p.sleeping?.[c.b[i]!])
+    )
+      continue;
     c.force[i] = Math.abs(c.lambda[i]!) * invH2;
     if (c.force[i]! > c.breakForce[i]!) {
       batch.eraseRow(i);

@@ -68,6 +68,10 @@ export function solveContacts2D(
       b = c.b[i]!,
       nx = c.nx[i]!,
       ny = c.ny[i]!;
+    if ((!f.invMass[a] || f.sleeping[a]) && (!f.invMass[b] || f.sleeping[b])) {
+      c.normalMass[i] = 0;
+      continue;
+    }
     c.normalMass[i] =
       f.invMass[a]! + f.invMass[b]! > 0 && !c.sensor[i] ? effective(f, c, i, a, b, nx, ny) : 0;
     if (c.normalMass[i]) c.tangentMass[i] = effective(f, c, i, a, b, -ny, nx);

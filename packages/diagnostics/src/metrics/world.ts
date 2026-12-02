@@ -46,6 +46,9 @@ export function sampleWorld(world: PhysicsWorld2D | PhysicsWorld3D) {
   return {
     bodies: world.bodyCount,
     dynamicBodies,
+    activeBodies: dynamicBodies - world.sleepingBodyCount,
+    sleepingBodies: world.sleepingBodyCount,
+    islands: world.islandCount,
     contacts: world.contactCount,
     candidates: world.candidateCount,
     joints: world.jointCount,

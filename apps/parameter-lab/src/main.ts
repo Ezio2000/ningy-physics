@@ -56,6 +56,13 @@ const groups: Record<string, readonly Key[]> = {
     "maxCorrection",
     "restitutionThreshold",
   ],
+  休眠: [
+    "sleepingEnabled",
+    "linearSleepThreshold",
+    "angularSleepThreshold",
+    "deformationSleepThreshold",
+    "sleepDelay",
+  ],
   连续碰撞: ["ccdMode", "toiTolerance", "toiIterations", "maxToiEvents"],
 };
 const names: Record<Key, string> = {
@@ -75,6 +82,11 @@ const names: Record<Key, string> = {
   positionCorrection: "位置校正比例",
   maxCorrection: "单次校正上限",
   restitutionThreshold: "反弹速度阈值",
+  sleepingEnabled: "物理岛休眠",
+  linearSleepThreshold: "休眠线速度阈值",
+  angularSleepThreshold: "休眠角速度阈值",
+  deformationSleepThreshold: "柔性关节休眠阈值",
+  sleepDelay: "休眠等待时间",
   ccdMode: "连续碰撞模式",
   toiTolerance: "撞击距离容差",
   toiIterations: "撞击迭代上限",

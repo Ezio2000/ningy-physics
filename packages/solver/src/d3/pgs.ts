@@ -161,6 +161,10 @@ export function solveContacts3D(
       nx = c.nx[i]!,
       ny = c.ny[i]!,
       nz = c.nz[i]!;
+    if ((!f.invMass[a] || f.sleeping[a]) && (!f.invMass[b] || f.sleeping[b])) {
+      c.normalMass[i] = 0;
+      continue;
+    }
     if (f.invMass[a]! + f.invMass[b]! !== 0 && !c.sensor[i]) {
       let ux = 0,
         uy: number,

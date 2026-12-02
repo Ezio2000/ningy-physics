@@ -33,6 +33,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
     this.colliders = this.entities.register(Colliders3D, algorithms.broadPhase);
     this.contactSolver = algorithms.solveContacts ?? solveContacts3D;
   }
+  private readonly wakeContactBody = (key: number) => this.wakeKey(key);
   /** Exchange impulses with a dense batch of point-mass particles carrying collision radii. */
   resolveParticleContacts(batch: ParticleContactBatch, surface: ParticleSurface): number {
     return coupleParticleContacts(
@@ -41,6 +42,7 @@ export class PhysicsWorld3D extends PhysicsWorld<
       this.colliders,
       surface,
       this.effectiveSettings.restitutionThreshold,
+      this.wakeContactBody,
     );
   }
   protected insert(key: number, o: BodyDefinition3D): void {

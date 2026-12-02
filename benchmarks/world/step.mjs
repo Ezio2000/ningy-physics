@@ -3,7 +3,7 @@ import { measure } from "../../tools/benchmark/sample.mjs";
 
 /** Spatially separated spheres resting on the same half-space give a repeatable n-contact workload. */
 export function benchmarkWorld(count, hz = 60, preset = "default") {
-  const world = createWorld3D({ timeStep: 1 / hz });
+  const world = createWorld3D({ timeStep: 1 / hz, sleepingEnabled: false });
   world.applyPreset(preset);
   world.createBody({ type: "static", shape: halfSpace3D([0, 1, 0]) });
   const shape = sphere(0.5);

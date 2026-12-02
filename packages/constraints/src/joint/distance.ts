@@ -53,6 +53,11 @@ export class DistanceConstraints<Kind extends string = "distance-constraint"> {
   has(id: Handle<Kind>): boolean {
     return this.handles.has(id);
   }
+  endpoints(id: Handle<Kind>): readonly [number, number] {
+    const i = this.rows.rowOf(this.handles.require(id)),
+      f = this.data.fields;
+    return [f.keyA[i]!, f.keyB[i]!];
+  }
   reactionForce(id: Handle<Kind>): number {
     return this.data.fields.force[this.rows.rowOf(this.handles.require(id))]!;
   }

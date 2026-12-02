@@ -1,3 +1,4 @@
+import { sleepParameters } from "./islands.js";
 import { hasOwnKey } from "@ningy/physics-core";
 import {
   Configuration,
@@ -13,6 +14,7 @@ import { ccdParameters } from "@ningy/physics-collision";
 
 const stepParameters = {
   ...ccdParameters,
+  ...sleepParameters,
   jointIterations: numberParameter(
     8,
     1,

@@ -227,7 +227,7 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
   integrateVelocities(dt: number, gravity: Vector3): void {
     const f = this.data.fields;
     for (let i = 0; i < this.size; i++) {
-      if (f.motion[i] !== DYNAMIC) continue;
+      if (f.motion[i] !== DYNAMIC || f.sleeping[i]) continue;
       const linear = Math.exp(-f.linearDamping[i]! * dt),
         angular = Math.exp(-f.angularDamping[i]! * dt),
         g = f.gravityFactor[i]!,
@@ -244,7 +244,7 @@ export class Bodies3D extends BodyStore<(typeof columns)[number]> {
   integratePositions(dt: number): void {
     const f = this.data.fields;
     for (let i = 0; i < this.size; i++) {
-      if (f.motion[i] === STATIC) continue;
+      if (f.motion[i] === STATIC || f.sleeping[i]) continue;
       f.x[i] = f.x[i]! + dt * f.vx[i]!;
       f.y[i] = f.y[i]! + dt * f.vy[i]!;
       f.z[i] = f.z[i]! + dt * f.vz[i]!;

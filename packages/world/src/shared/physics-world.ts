@@ -1,3 +1,4 @@
+import { IslandGraph, type IslandMotion } from "./islands.js";
 import {
   refreshContactArms,
   witnessSeparation,
@@ -58,7 +59,8 @@ export interface WorldContact<V> {
 
 interface RigidStore<V, State, Inertia, Spin> extends ComponentStorage {
   readonly data: {
-    readonly fields: SweepMotion &
+    readonly fields: IslandMotion &
+      SweepMotion &
       ContactPose & {
         readonly x: Float64Array;
         readonly y: Float64Array;
@@ -105,6 +107,61 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   private elapsed = 0;
   private ticks = 0;
   private previousDt = 0;
+  private readonly islands = new IslandGraph();
+  private topologyDirty = true;
+  private previousSettings: WorldSettings<V> | undefined;
+  private rebuildIslands(): void {
+    this.islands.rebuild(this.bodies.index, this.bodies.data.fields, this.contacts, this.joints);
+    this.topologyDirty = false;
+  }
+  private ensureIslands(): void {
+    if (this.topologyDirty) this.rebuildIslands();
+  }
+  protected wakeKey(key: number): void {
+    const i = this.bodies.index.rowOf(key),
+      f = this.bodies.data.fields;
+    if (i < 0 || !f.invMass[i] || (!f.sleeping[i] && !f.quietTime[i])) return;
+    this.ensureIslands();
+    this.islands.wake(key, this.bodies.index, f);
+  }
+  wakeBody(id: BodyId): void {
+    this.wakeKey(this.entities.require(id));
+  }
+  isBodySleeping(id: BodyId): boolean {
+    return !!this.bodies.data.fields.sleeping[this.row(id)];
+  }
+  get sleepingBodyCount(): number {
+    const f = this.bodies.data.fields;
+    let count = 0;
+    for (let i = 0; i < this.bodies.index.size; i++) count += f.sleeping[i]!;
+    return count;
+  }
+  get islandCount(): number {
+    this.ensureIslands();
+    return this.islands.size;
+  }
+  getIslands() {
+    this.ensureIslands();
+    return this.islands.groups(
+      (key) => this.entities.entityAt(key) as BodyId,
+      this.bodies.index,
+      this.bodies.data.fields,
+    );
+  }
+  private wakeAffected(key: number): void {
+    this.wakeKey(key);
+    const contacts = this.contacts.data.fields,
+      joints = this.joints.data.fields;
+    for (let i = 0; i < this.contacts.size; i++)
+      if (!contacts.sensor[i]) {
+        if (contacts.keyA[i] === key) this.wakeKey(contacts.keyB[i]!);
+        else if (contacts.keyB[i] === key) this.wakeKey(contacts.keyA[i]!);
+      }
+    for (let i = 0; i < this.joints.size; i++) {
+      if (joints.keyA[i] === key) this.wakeKey(joints.keyB[i]!);
+      else if (joints.keyB[i] === key) this.wakeKey(joints.keyA[i]!);
+    }
+  }
   private tickSettings: WorldSettings<V> | undefined;
   protected get effectiveSettings(): WorldSettings<V> {
     return this.tickSettings ?? this.configuration.resolve();
@@ -153,14 +210,17 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.entities.destroy(entity);
       throw error;
     }
+    this.topologyDirty = true;
     return entity as BodyId;
   }
   destroyBody(body: BodyId): void {
     this.requireStructural();
     const key = this.entities.require(body);
+    this.wakeAffected(key);
     this.contacts.forget(key);
     this.joints.forget(key);
     this.entities.destroy(body);
+    this.topologyDirty = true;
   }
   hasBody(body: BodyId): boolean {
     return this.entities.has(body);
@@ -174,20 +234,27 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       b = this.row(options.bodyB),
       f = this.bodies.data.fields;
     const rest = Math.hypot(f.x[b]! - f.x[a]!, f.y[b]! - f.y[a]!, f.z ? f.z[b]! - f.z[a]! : 0);
-    return this.joints.create(options.bodyA.index, options.bodyB.index, rest, options);
+    const joint = this.joints.create(options.bodyA.index, options.bodyB.index, rest, options);
+    this.topologyDirty = true;
+    this.wakeKey(options.bodyA.index);
+    this.wakeKey(options.bodyB.index);
+    return joint;
   }
   hasJoint(id: JointId): boolean {
     return this.joints.has(id);
   }
   configureJoint(id: JointId, patch: DistanceParameters): void {
     this.joints.configure(id, patch);
+    for (const key of this.joints.endpoints(id)) this.wakeKey(key);
   }
   jointForce(id: JointId): number {
     return this.joints.reactionForce(id);
   }
   destroyJoint(id: JointId): void {
     this.requireStructural();
+    for (const key of this.joints.endpoints(id)) this.wakeKey(key);
     this.joints.destroy(id);
+    this.topologyDirty = true;
   }
   getBody(body: BodyId): State {
     return this.bodies.state(this.row(body));
@@ -213,9 +280,11 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   }
   applyTorque(body: BodyId, torque: Spin): void {
     this.bodies.applyTorque(this.row(body), torque);
+    this.wakeKey(body.index);
   }
   applyAngularImpulse(body: BodyId, impulse: Spin): void {
     this.bodies.applyAngularImpulse(this.row(body), impulse);
+    this.wakeKey(body.index);
   }
   maxJointError(): number {
     const j = this.joints.data.fields,
@@ -235,12 +304,15 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   }
   applyForce(body: BodyId, force: V, offset?: V): void {
     this.bodies.applyForce(this.row(body), force, offset);
+    this.wakeKey(body.index);
   }
   applyImpulse(body: BodyId, impulse: V, offset?: V): void {
     this.bodies.applyImpulse(this.row(body), impulse, offset);
+    this.wakeKey(body.index);
   }
   configureBody(body: BodyId, patch: BodyParameters): void {
     this.bodies.configure(this.row(body), patch);
+    this.wakeKey(body.index);
   }
   configure(options: WorldOptions<V>): void {
     this.configuration.update(options);
@@ -320,6 +392,21 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       this.phase = "stepping";
       this.impactCount = 0;
       this.clampedTime = 0;
+      if (this.previousSettings && this.previousSettings !== settings) {
+        const last = this.previousSettings;
+        const changed = Object.entries(settings).some(([k, value]) => {
+          const old = last[k as keyof typeof last];
+          return Array.isArray(value) && Array.isArray(old)
+            ? value.some((v, i) => v !== old[i])
+            : value !== old;
+        });
+        if (changed) {
+          const f = this.bodies.data.fields;
+          f.sleeping.fill(0, 0, this.bodies.index.size);
+          f.quietTime.fill(0, 0, this.bodies.index.size);
+        }
+      }
+      this.previousSettings = settings;
       this.dispatch("before-step", settings.timeStep);
       for (let i = 0; i < settings.substeps; i++) {
         this.dispatch("before-substep", dt);
@@ -330,7 +417,9 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
         this.contacts.begin();
         this.colliders.detect(this.collect);
         this.contacts.end();
-        this.solve(this.contacts, settings, this.previousDt ? dt / this.previousDt : 1);
+        this.rebuildIslands();
+        this.islands.synchronizeWake(this.bodies.index, this.bodies.data.fields);
+        const jointCount = this.joints.size;
         if (this.joints.size)
           solveDistances(
             this.joints,
@@ -339,8 +428,18 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
             dt,
             settings.jointIterations,
           );
+        this.solve(this.contacts, settings, this.previousDt ? dt / this.previousDt : 1);
         this.previousDt = dt;
+        if (this.joints.size !== jointCount) this.rebuildIslands();
         this.dispatch("after-substep", dt);
+        this.islands.evaluate(
+          this.joints,
+          this.bodies.index,
+          this.bodies.data.fields,
+          settings,
+          settings.gravity.some((v) => v !== 0),
+          dt,
+        );
       }
       this.bodies.clearForces();
       this.elapsed += settings.timeStep;
@@ -404,6 +503,10 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
       if (hit.clamped || events === settings.maxToiEvents) {
         this.clampedTime += remaining;
         return;
+      }
+      for (const point of hit.contacts) {
+        this.wakeKey(point.a);
+        this.wakeKey(point.b);
       }
       sweep.impact.begin();
       for (const point of hit.contacts)

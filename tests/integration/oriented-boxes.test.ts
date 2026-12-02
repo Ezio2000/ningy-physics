@@ -13,8 +13,8 @@ import {
   sampleWorld,
 } from "@ningy/physics";
 it("keeps five boxes supported by persistent multi-point manifolds in both dimensions", () => {
-  const flat = createWorld2D({ timeStep: 1 / 120, substeps: 2 }),
-    space = createWorld3D({ timeStep: 1 / 120, substeps: 2 });
+  const flat = createWorld2D({ timeStep: 1 / 120, substeps: 2, sleepingEnabled: false }),
+    space = createWorld3D({ timeStep: 1 / 120, substeps: 2, sleepingEnabled: false });
   flat.createBody({ type: "static", shape: halfSpace2D([0, 1]) });
   space.createBody({ type: "static", shape: halfSpace3D([0, 1, 0]) });
   const a = Array.from({ length: 5 }, (_, i) =>

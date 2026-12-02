@@ -25,7 +25,15 @@ export interface BodyOptions extends BodyParameters {
 export const STATIC = 0,
   KINEMATIC = 1,
   DYNAMIC = 2;
-const shared = ["motion", "invMass", "gravityFactor", "linearDamping", "angularDamping"] as const;
+const shared = [
+  "sleeping",
+  "quietTime",
+  "motion",
+  "invMass",
+  "gravityFactor",
+  "linearDamping",
+  "angularDamping",
+] as const;
 type Common = (typeof shared)[number];
 
 /** Sole owner of rigid-body state. The sparse index follows the same swap as the SoA columns. */
