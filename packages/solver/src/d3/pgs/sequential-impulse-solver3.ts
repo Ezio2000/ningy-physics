@@ -38,11 +38,14 @@ export interface ContactSolver3 {
  * Sequential impulses (projected Gauss–Seidel on accumulated impulses,
  * Catto 2005) with Box2D-style stabilization.
  *
- * Velocity phase, per constraint row: friction first, then the normal, so
- * the non-penetration constraint has the final say. Accumulated impulses are
- * clamped (λn ≥ 0, ‖λt‖ ≤ μλn) instead of per-iteration deltas, which is what
- * makes warm starting converge. Speculative points (separation s > 0) only
- * stop approach faster than s/dt, so bodies close the gap within the step.
+ * Velocity phase, per constraint row: patch friction (tangents at the point
+ * centroid and twist about the normal) first, then non-penetration per
+ * point, so the normal constraints have the final say. Points are swept in
+ * alternating order on successive iterations (symmetric Gauss–Seidel).
+ * Accumulated impulses are clamped (λn ≥ 0, ‖λt‖ ≤ μΣλn, |λtwist| ≤ μΣλn·r̄)
+ * instead of per-iteration deltas, which is what makes warm starting
+ * converge. Speculative points (separation s > 0) only stop approach faster
+ * than s/dt, so bodies close the gap within the step.
  *
  * Restitution (after Box2D v3): points that were approaching faster than the
  * threshold and received impulse get a separating velocity −e·v_n⁰, applied
@@ -62,27 +65,24 @@ export class SequentialImpulseSolver3 implements ContactSolver3 {
       const nx = k.normal[row * 3]!;
       const ny = k.normal[row * 3 + 1]!;
       const nz = k.normal[row * 3 + 2]!;
-      const t1x = k.tangent1[row * 3]!;
-      const t1y = k.tangent1[row * 3 + 1]!;
-      const t1z = k.tangent1[row * 3 + 2]!;
-      const t2x = k.tangent2[row * 3]!;
-      const t2y = k.tangent2[row * 3 + 1]!;
-      const t2z = k.tangent2[row * 3 + 2]!;
       for (let p = 0; p < k.pointCount[row]!; p++) {
         const pi = row * P + p;
         const ln = k.normalImpulse[pi]!;
-        const l1 = k.tangentImpulse[2 * pi]!;
-        const l2 = k.tangentImpulse[2 * pi + 1]!;
-        applyImpulse(
-          body,
-          k.rA,
-          k.rB,
-          pi * 3,
-          ln * nx + l1 * t1x + l2 * t2x,
-          ln * ny + l1 * t1y + l2 * t2y,
-          ln * nz + l1 * t1z + l2 * t2z,
-        );
+        applyImpulse(body, k.rA, k.rB, pi * 3, ln * nx, ln * ny, ln * nz);
       }
+      const l1 = k.tangentImpulse[row * 2]!;
+      const l2 = k.tangentImpulse[row * 2 + 1]!;
+      applyImpulse(
+        body,
+        k.centerA,
+        k.centerB,
+        row * 3,
+        l1 * k.tangent1[row * 3]! + l2 * k.tangent2[row * 3]!,
+        l1 * k.tangent1[row * 3 + 1]! + l2 * k.tangent2[row * 3 + 1]!,
+        l1 * k.tangent1[row * 3 + 2]! + l2 * k.tangent2[row * 3 + 2]!,
+      );
+      const twist = k.twistImpulse[row]!;
+      applyAngularImpulse(body, twist * nx, twist * ny, twist * nz);
       storeBodies(body, v, w);
     }
   }
@@ -97,54 +97,77 @@ export class SequentialImpulseSolver3 implements ContactSolver3 {
     const { linearVelocity: v, angularVelocity: w } = bodies;
     const isCone = settings.frictionModel === "cone";
     for (let iteration = 0; iteration < settings.velocityIterations; iteration++) {
-      for (let row = 0; row < constraints.size; row++) {
+      // Alternate the point order (symmetric Gauss–Seidel) so no point of a
+      // manifold is systematically solved first, which biases the impulse
+      // split and tilts resting bodies.
+      const isReverse = (iteration & 1) === 1;
+      const rows = constraints.size;
+      for (let r = 0; r < rows; r++) {
+        const row = isReverse ? rows - 1 - r : r;
         const body = loadBodies(k, row, bodies);
         const count = k.pointCount[row]!;
-        const friction = k.friction[row]!;
         const nx = k.normal[row * 3]!;
         const ny = k.normal[row * 3 + 1]!;
         const nz = k.normal[row * 3 + 2]!;
+        let totalNormal = 0;
+        for (let p = 0; p < count; p++) totalNormal += k.normalImpulse[row * P + p]!;
+        const limit = k.friction[row]! * totalNormal;
+
+        // Patch friction at the centroid, bounded by μ·Σλn.
         const t1x = k.tangent1[row * 3]!;
         const t1y = k.tangent1[row * 3 + 1]!;
         const t1z = k.tangent1[row * 3 + 2]!;
         const t2x = k.tangent2[row * 3]!;
         const t2y = k.tangent2[row * 3 + 1]!;
         const t2z = k.tangent2[row * 3 + 2]!;
-        for (let p = 0; p < count; p++) {
-          const pi = row * P + p;
-          relativeVelocity(body, k.rA, k.rB, pi * 3);
-          const old1 = k.tangentImpulse[2 * pi]!;
-          const old2 = k.tangentImpulse[2 * pi + 1]!;
-          let new1 = old1 - k.tangentMass[2 * pi]! * (DV[0]! * t1x + DV[1]! * t1y + DV[2]! * t1z);
-          let new2 =
-            old2 - k.tangentMass[2 * pi + 1]! * (DV[0]! * t2x + DV[1]! * t2y + DV[2]! * t2z);
-          const limit = friction * k.normalImpulse[pi]!;
-          if (isCone) {
-            const magnitudeSquared = new1 * new1 + new2 * new2;
-            if (magnitudeSquared > limit * limit) {
-              const scale = limit / Math.sqrt(magnitudeSquared);
-              new1 *= scale;
-              new2 *= scale;
-            }
-          } else {
-            new1 = Math.max(-limit, Math.min(limit, new1));
-            new2 = Math.max(-limit, Math.min(limit, new2));
+        relativeVelocity(body, k.centerA, k.centerB, row * 3);
+        const old1 = k.tangentImpulse[row * 2]!;
+        const old2 = k.tangentImpulse[row * 2 + 1]!;
+        let new1 = old1 - k.tangentMass[row * 2]! * (DV[0]! * t1x + DV[1]! * t1y + DV[2]! * t1z);
+        let new2 =
+          old2 - k.tangentMass[row * 2 + 1]! * (DV[0]! * t2x + DV[1]! * t2y + DV[2]! * t2z);
+        if (isCone) {
+          const magnitudeSquared = new1 * new1 + new2 * new2;
+          if (magnitudeSquared > limit * limit) {
+            const scale = limit / Math.sqrt(magnitudeSquared);
+            new1 *= scale;
+            new2 *= scale;
           }
-          k.tangentImpulse[2 * pi] = new1;
-          k.tangentImpulse[2 * pi + 1] = new2;
-          const d1 = new1 - old1;
-          const d2 = new2 - old2;
-          applyImpulse(
-            body,
-            k.rA,
-            k.rB,
-            pi * 3,
-            d1 * t1x + d2 * t2x,
-            d1 * t1y + d2 * t2y,
-            d1 * t1z + d2 * t2z,
-          );
+        } else {
+          new1 = Math.max(-limit, Math.min(limit, new1));
+          new2 = Math.max(-limit, Math.min(limit, new2));
         }
-        for (let p = 0; p < count; p++) {
+        k.tangentImpulse[row * 2] = new1;
+        k.tangentImpulse[row * 2 + 1] = new2;
+        const d1 = new1 - old1;
+        const d2 = new2 - old2;
+        applyImpulse(
+          body,
+          k.centerA,
+          k.centerB,
+          row * 3,
+          d1 * t1x + d2 * t2x,
+          d1 * t1y + d2 * t2y,
+          d1 * t1z + d2 * t2z,
+        );
+
+        // Twist friction about the normal, bounded by μ·Σλn·r̄.
+        const pv = body.v;
+        const twistVelocity =
+          (pv[9]! - pv[3]!) * nx + (pv[10]! - pv[4]!) * ny + (pv[11]! - pv[5]!) * nz;
+        const twistLimit = limit * k.twistRadius[row]!;
+        const oldTwist = k.twistImpulse[row]!;
+        const newTwist = Math.max(
+          -twistLimit,
+          Math.min(twistLimit, oldTwist - k.twistMass[row]! * twistVelocity),
+        );
+        k.twistImpulse[row] = newTwist;
+        const dTwist = newTwist - oldTwist;
+        applyAngularImpulse(body, dTwist * nx, dTwist * ny, dTwist * nz);
+
+        // Non-penetration per point; speculative points only stop approach faster than s/dt.
+        for (let q = 0; q < count; q++) {
+          const p = isReverse ? count - 1 - q : q;
           const pi = row * P + p;
           relativeVelocity(body, k.rA, k.rB, pi * 3);
           const vn = DV[0]! * nx + DV[1]! * ny + DV[2]! * nz;
@@ -379,6 +402,19 @@ function applyImpulse(
   v[9] = v[9]! + (iB[0]! * bx + iB[3]! * by + iB[4]! * bz);
   v[10] = v[10]! + (iB[3]! * bx + iB[1]! * by + iB[5]! * bz);
   v[11] = v[11]! + (iB[4]! * bx + iB[5]! * by + iB[2]! * bz);
+}
+
+/** Applies angular impulse (x, y, z) to B and its negation to A. */
+function applyAngularImpulse(pair: BodyPair, x: number, y: number, z: number): void {
+  const v = pair.v;
+  const iA = pair.iA;
+  const iB = pair.iB;
+  v[3] = v[3]! - (iA[0]! * x + iA[3]! * y + iA[4]! * z);
+  v[4] = v[4]! - (iA[3]! * x + iA[1]! * y + iA[5]! * z);
+  v[5] = v[5]! - (iA[4]! * x + iA[5]! * y + iA[2]! * z);
+  v[9] = v[9]! + (iB[0]! * x + iB[3]! * y + iB[4]! * z);
+  v[10] = v[10]! + (iB[3]! * x + iB[1]! * y + iB[5]! * z);
+  v[11] = v[11]! + (iB[4]! * x + iB[5]! * y + iB[2]! * z);
 }
 
 /** out = R(q_body)·local[offset..]. */

@@ -24,6 +24,14 @@ export const collisionSchema = defineSchema("collision", {
     description:
       "Contact offset: points closer than this are kept as speculative contacts, which stops fast approach without CCD.",
   }),
+  contactMatchDistance: float({
+    default: 0.05,
+    min: 0,
+    recommended: [0.01, 0.1],
+    unit: "m",
+    description:
+      "Contact persistence: a new manifold point within this distance of an old one inherits its impulses when feature ids differ.",
+  }),
   edgeAxisTolerance: float({
     default: 0.005,
     min: 0,

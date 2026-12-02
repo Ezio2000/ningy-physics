@@ -16,12 +16,19 @@ const P = MAX_MANIFOLD_POINTS;
  * {@link prepareContactConstraints3}, consumed by a contact solver and
  * written back with {@link storeContactImpulses3}.
  *
- * For contact point p (midpoint of the witnesses) with offsets rA = p − cA,
- * rB = p − cB and direction d (normal or tangent), the velocity Jacobian is
- * J = [−d, −(rA×d), d, rB×d] and the effective mass is
+ * Non-penetration acts per point. For contact point p (midpoint of the
+ * witnesses) with offsets rA = p − cA, rB = p − cB and direction d, the
+ * velocity Jacobian is J = [−d, −(rA×d), d, rB×d] and the effective mass is
  * m_eff = 1 / (mA⁻¹ + mB⁻¹ + (I_A⁻¹(rA×d))·(rA×d) + (I_B⁻¹(rB×d))·(rB×d)).
- * Using one point for both bodies keeps the impulse pair collinear, so
+ * Using one point for both bodies keeps each impulse pair collinear, so
  * contacts conserve angular momentum.
+ *
+ * Friction acts on the patch (as in PhysX and Bepu): two tangent rows at the
+ * centroid of the points, bounded by μ·Σλn, and a twist row about the
+ * normal, J = [0, −n, 0, n], bounded by μ·Σλn·r̄ with r̄ the mean distance
+ * of the points from the centroid. Per-point friction rows exert torques on
+ * every Gauss–Seidel update and make tall stacks lean; patch friction
+ * does not, and it costs three rows instead of eight.
  */
 export const CONTACT_CONSTRAINT_SCHEMA3 = {
   contactRow: "i32",
@@ -36,6 +43,14 @@ export const CONTACT_CONSTRAINT_SCHEMA3 = {
   tangent2: { type: "f64", components: 3 },
   friction: "f64",
   restitution: "f64",
+  /** Patch centroid offsets and friction rows. */
+  centerA: { type: "f64", components: 3 },
+  centerB: { type: "f64", components: 3 },
+  tangentMass: { type: "f64", components: 2 },
+  twistMass: "f64",
+  twistRadius: "f64",
+  tangentImpulse: { type: "f64", components: 2 },
+  twistImpulse: "f64",
   rA: { type: "f64", components: 3 * P },
   rB: { type: "f64", components: 3 * P },
   /** Offsets in the body frames, to track the anchors while positions are corrected. */
@@ -43,11 +58,9 @@ export const CONTACT_CONSTRAINT_SCHEMA3 = {
   localB: { type: "f64", components: 3 * P },
   separation: { type: "f64", components: P },
   normalMass: { type: "f64", components: P },
-  tangentMass: { type: "f64", components: 2 * P },
   /** Normal relative velocity at preparation; negative when approaching. */
   relativeVelocity: { type: "f64", components: P },
   normalImpulse: { type: "f64", components: P },
-  tangentImpulse: { type: "f64", components: 2 * P },
   maxNormalImpulse: { type: "f64", components: P },
 } as const;
 
@@ -124,8 +137,9 @@ export function prepareContactConstraints3(
     const nx = cc.normal[contact * 3]!;
     const ny = cc.normal[contact * 3 + 1]!;
     const nz = cc.normal[contact * 3 + 2]!;
-    // Tangent basis (Duff et al. 2017): continuous in n, so stored tangent
-    // impulses remain meaningful while the normal drifts slowly.
+    // Tangent basis (Duff et al. 2017). It is discontinuous across n.z = 0,
+    // so friction warm starting goes through a world-space impulse vector
+    // and never relies on the basis staying the same between steps.
     const sign = nz >= 0 ? 1 : -1;
     const ta = -1 / (sign + nz);
     const tb = nx * ny * ta;
@@ -181,44 +195,6 @@ export function prepareContactConstraints3(
         ny,
         nz,
       );
-      k.tangentMass[2 * pi] = effectiveMass(
-        s,
-        a,
-        scaleA,
-        mA,
-        rax,
-        ray,
-        raz,
-        s,
-        b,
-        scaleB,
-        mB,
-        rbx,
-        rby,
-        rbz,
-        t1x,
-        t1y,
-        t1z,
-      );
-      k.tangentMass[2 * pi + 1] = effectiveMass(
-        s,
-        a,
-        scaleA,
-        mA,
-        rax,
-        ray,
-        raz,
-        s,
-        b,
-        scaleB,
-        mB,
-        rbx,
-        rby,
-        rbz,
-        t2x,
-        t2y,
-        t2z,
-      );
       // Relative velocity of B with respect to A at the contact point.
       const dvx =
         v[b * 3]! +
@@ -237,11 +213,126 @@ export function prepareContactConstraints3(
         (v[a * 3 + 2]! + w[a * 3]! * ray - w[a * 3 + 1]! * rax);
       k.relativeVelocity[pi] = dvx * nx + dvy * ny + dvz * nz;
       k.normalImpulse[pi] = warmStartFactor * cc.normalImpulse[ci]!;
-      k.tangentImpulse[2 * pi] = warmStartFactor * cc.tangentImpulse[2 * ci]!;
-      k.tangentImpulse[2 * pi + 1] = warmStartFactor * cc.tangentImpulse[2 * ci + 1]!;
       k.maxNormalImpulse[pi] = 0;
     }
+    preparePatchFriction(
+      k,
+      row,
+      cc,
+      contact,
+      bodies,
+      a,
+      b,
+      scaleA,
+      scaleB,
+      mA,
+      mB,
+      warmStartFactor,
+    );
   }
+}
+
+/**
+ * Centroid friction rows of constraint `row`: offsets of the point centroid,
+ * tangent and twist effective masses, the twist radius r̄, and warm-start
+ * impulses projected from the stored world-space friction impulse.
+ */
+function preparePatchFriction(
+  k: ContactConstraintColumns3,
+  row: number,
+  cc: ContactStore3["columns"],
+  contact: number,
+  bodies: SolverBodyColumns3,
+  a: number,
+  b: number,
+  scaleA: number,
+  scaleB: number,
+  mA: number,
+  mB: number,
+  warmStartFactor: number,
+): void {
+  const count = k.pointCount[row]!;
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  for (let p = 0; p < count; p++) {
+    const ri = (row * P + p) * 3;
+    cx += k.rA[ri]!;
+    cy += k.rA[ri + 1]!;
+    cz += k.rA[ri + 2]!;
+  }
+  cx /= count;
+  cy /= count;
+  cz /= count;
+  let radius = 0;
+  for (let p = 0; p < count; p++) {
+    const ri = (row * P + p) * 3;
+    radius += Math.hypot(k.rA[ri]! - cx, k.rA[ri + 1]! - cy, k.rA[ri + 2]! - cz);
+  }
+  k.twistRadius[row] = radius / count;
+  // Centroid relative to A is (cx, cy, cz); relative to B it shifts by cA − cB.
+  const { position, inverseInertiaWorld: s } = bodies;
+  const bx = cx + position[a * 3]! - position[b * 3]!;
+  const by = cy + position[a * 3 + 1]! - position[b * 3 + 1]!;
+  const bz = cz + position[a * 3 + 2]! - position[b * 3 + 2]!;
+  setVec(k.centerA, row, cx, cy, cz);
+  setVec(k.centerB, row, bx, by, bz);
+  const t1x = k.tangent1[row * 3]!;
+  const t1y = k.tangent1[row * 3 + 1]!;
+  const t1z = k.tangent1[row * 3 + 2]!;
+  const t2x = k.tangent2[row * 3]!;
+  const t2y = k.tangent2[row * 3 + 1]!;
+  const t2z = k.tangent2[row * 3 + 2]!;
+  k.tangentMass[row * 2] = effectiveMass(
+    s,
+    a,
+    scaleA,
+    mA,
+    cx,
+    cy,
+    cz,
+    s,
+    b,
+    scaleB,
+    mB,
+    bx,
+    by,
+    bz,
+    t1x,
+    t1y,
+    t1z,
+  );
+  k.tangentMass[row * 2 + 1] = effectiveMass(
+    s,
+    a,
+    scaleA,
+    mA,
+    cx,
+    cy,
+    cz,
+    s,
+    b,
+    scaleB,
+    mB,
+    bx,
+    by,
+    bz,
+    t2x,
+    t2y,
+    t2z,
+  );
+  const nx = k.normal[row * 3]!;
+  const ny = k.normal[row * 3 + 1]!;
+  const nz = k.normal[row * 3 + 2]!;
+  const twist = scaleA * quadratic(s, a, nx, ny, nz) + scaleB * quadratic(s, b, nx, ny, nz);
+  k.twistMass[row] = twist > 0 ? 1 / twist : 0;
+  // Project the stored world-space friction impulse onto this step's tangents.
+  const fx = cc.frictionImpulse[contact * 3]!;
+  const fy = cc.frictionImpulse[contact * 3 + 1]!;
+  const fz = cc.frictionImpulse[contact * 3 + 2]!;
+  k.tangentImpulse[row * 2] = warmStartFactor * (fx * t1x + fy * t1y + fz * t1z);
+  k.tangentImpulse[row * 2 + 1] = warmStartFactor * (fx * t2x + fy * t2y + fz * t2z);
+  k.twistImpulse[row] = warmStartFactor * cc.twistImpulse[contact]!;
 }
 
 /** Writes accumulated impulses back to the persistent contacts for the next step's warm start. */
@@ -254,12 +345,15 @@ export function storeContactImpulses3(
   for (let row = 0; row < constraints.size; row++) {
     const contact = k.contactRow[row]!;
     for (let p = 0; p < k.pointCount[row]!; p++) {
-      const pi = row * P + p;
-      const ci = contact * P + p;
-      cc.normalImpulse[ci] = k.normalImpulse[pi]!;
-      cc.tangentImpulse[2 * ci] = k.tangentImpulse[2 * pi]!;
-      cc.tangentImpulse[2 * ci + 1] = k.tangentImpulse[2 * pi + 1]!;
+      cc.normalImpulse[contact * P + p] = k.normalImpulse[row * P + p]!;
     }
+    const l1 = k.tangentImpulse[row * 2]!;
+    const l2 = k.tangentImpulse[row * 2 + 1]!;
+    for (let a = 0; a < 3; a++) {
+      cc.frictionImpulse[contact * 3 + a] =
+        l1 * k.tangent1[row * 3 + a]! + l2 * k.tangent2[row * 3 + a]!;
+    }
+    cc.twistImpulse[contact] = k.twistImpulse[row]!;
   }
 }
 

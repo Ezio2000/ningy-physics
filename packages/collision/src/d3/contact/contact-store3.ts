@@ -11,7 +11,10 @@ export const CONTACT_SENSOR = 2;
  * Persistent contact of one collider pair. Per-point arrays hold
  * {@link MAX_MANIFOLD_POINTS} slots; `pointCount` of them are valid. Witness
  * points are in world space at the time of the last narrow phase; impulses
- * are accumulated by the solver and reused for warm starting.
+ * are accumulated by the solver and reused for warm starting. Friction acts
+ * on the whole patch (see the constraints package) and is kept as one
+ * world-space impulse vector plus a twist impulse about the normal, so warm
+ * starting does not depend on the tangent basis or on point matching.
  */
 export const CONTACT_SCHEMA3 = {
   colliderA: "f64",
@@ -26,7 +29,8 @@ export const CONTACT_SCHEMA3 = {
   pointB: { type: "f64", components: 3 * MAX_MANIFOLD_POINTS },
   separation: { type: "f64", components: MAX_MANIFOLD_POINTS },
   normalImpulse: { type: "f64", components: MAX_MANIFOLD_POINTS },
-  tangentImpulse: { type: "f64", components: 2 * MAX_MANIFOLD_POINTS },
+  frictionImpulse: { type: "f64", components: 3 },
+  twistImpulse: "f64",
   featureId: { type: "u32", components: MAX_MANIFOLD_POINTS },
 } as const;
 
@@ -77,19 +81,22 @@ export class ContactStore3 {
   }
 
   /**
-   * Replaces the manifold of `row` with `builder`'s points. Accumulated
-   * impulses carry over to new points with the same feature id (warm start
-   * data); unmatched points start from zero.
+   * Replaces the manifold of `row` with `builder`'s points and carries
+   * accumulated impulses over for warm starting. A new point first matches
+   * an old point with the same feature id; failing that, the nearest unused
+   * old point within `matchDistance` (feature ids of clipped points can
+   * change while the contact geometry barely moves, e.g. for aligned boxes).
+   * Unmatched points start from zero.
    */
-  updateManifold(row: number, builder: ManifoldBuilder3): void {
+  updateManifold(row: number, builder: ManifoldBuilder3, matchDistance: number): void {
     const c = this.store.columns;
     const oldCount = c.pointCount[row]!;
     const base = row * MAX_MANIFOLD_POINTS;
     for (let k = 0; k < oldCount; k++) {
       OLD_ID[k] = c.featureId[base + k]!;
+      OLD_USED[k] = 0;
+      for (let a = 0; a < 3; a++) OLD_POINT[3 * k + a] = c.pointB[3 * (base + k) + a]!;
       OLD_NORMAL[k] = c.normalImpulse[base + k]!;
-      OLD_TANGENT[2 * k] = c.tangentImpulse[2 * base + 2 * k]!;
-      OLD_TANGENT[2 * k + 1] = c.tangentImpulse[2 * base + 2 * k + 1]!;
     }
     const count = builder.count;
     builder.normal.toArray(c.normal, row * 3);
@@ -103,16 +110,34 @@ export class ContactStore3 {
       c.featureId[base + k] = id;
       let match = -1;
       for (let j = 0; j < oldCount; j++) {
-        if (OLD_ID[j] === id) {
+        if (OLD_ID[j] === id && OLD_USED[j] === 0) {
           match = j;
           break;
         }
       }
+      if (match < 0) {
+        let best = matchDistance * matchDistance;
+        for (let j = 0; j < oldCount; j++) {
+          if (OLD_USED[j] !== 0) continue;
+          const dx = OLD_POINT[3 * j]! - builder.pointB[3 * k]!;
+          const dy = OLD_POINT[3 * j + 1]! - builder.pointB[3 * k + 1]!;
+          const dz = OLD_POINT[3 * j + 2]! - builder.pointB[3 * k + 2]!;
+          const d = dx * dx + dy * dy + dz * dz;
+          if (d <= best) {
+            best = d;
+            match = j;
+          }
+        }
+      }
+      if (match >= 0) OLD_USED[match] = 1;
       c.normalImpulse[base + k] = match >= 0 ? OLD_NORMAL[match]! : 0;
-      c.tangentImpulse[2 * base + 2 * k] = match >= 0 ? OLD_TANGENT[2 * match]! : 0;
-      c.tangentImpulse[2 * base + 2 * k + 1] = match >= 0 ? OLD_TANGENT[2 * match + 1]! : 0;
     }
     c.pointCount[row] = count;
+    if (count === 0) {
+      // A separated patch must not warm-start friction when it touches again.
+      c.frictionImpulse.fill(0, row * 3, row * 3 + 3);
+      c.twistImpulse[row] = 0;
+    }
   }
 
   clear(): void {
@@ -122,5 +147,6 @@ export class ContactStore3 {
 
 /** Previous-manifold scratch for impulse matching. */
 const OLD_ID = new Uint32Array(MAX_MANIFOLD_POINTS);
+const OLD_USED = new Uint8Array(MAX_MANIFOLD_POINTS);
+const OLD_POINT = new Float64Array(3 * MAX_MANIFOLD_POINTS);
 const OLD_NORMAL = new Float64Array(MAX_MANIFOLD_POINTS);
-const OLD_TANGENT = new Float64Array(2 * MAX_MANIFOLD_POINTS);

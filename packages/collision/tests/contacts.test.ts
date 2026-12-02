@@ -75,6 +75,7 @@ function createScene() {
     manager.collide({
       speculativeDistance: 0.02,
       edgeAxisTolerance: 0.005,
+      contactMatchDistance: 0.05,
       frictionCombine: "geometric-mean",
       restitutionCombine: "maximum",
       isActive: () => true,

@@ -23,6 +23,8 @@ export interface ContactEvent {
 
 /** Inputs of one narrow-phase pass. */
 export interface CollideOptions extends NarrowPhaseSettings {
+  /** Distance within which a new manifold point inherits an old point's impulses. */
+  readonly contactMatchDistance: number;
   readonly frictionCombine: CombineMode;
   readonly restitutionCombine: CombineMode;
   /**
@@ -116,7 +118,7 @@ export class ContactManager3 {
         isTouching = false;
         for (let k = 0; k < builder.count; k++) if (builder.separation[k]! < 0) isTouching = true;
       } else {
-        contacts.updateManifold(row, builder);
+        contacts.updateManifold(row, builder, options.contactMatchDistance);
         c.friction[row] = combineMaterialValues(
           cc.friction[rowA]!,
           cc.friction[rowB]!,

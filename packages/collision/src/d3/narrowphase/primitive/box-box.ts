@@ -28,6 +28,14 @@ const W1 = new Vector3();
 const PARALLEL_EPSILON = 1e-9;
 
 /**
+ * Incident vertices within this distance outside a reference side plane are
+ * kept as vertices. Equal-sized aligned boxes put corners exactly on the
+ * side planes; without the tolerance rounding noise alternates between
+ * vertex and intersection points, changing feature ids every step.
+ */
+const CLIP_TOLERANCE = 1e-6;
+
+/**
  * Box–box contact by the separating axis theorem and polygon clipping.
  *
  * 1. Fifteen candidate axes: three face normals of each box and nine edge
@@ -227,7 +235,7 @@ function faceContact(
     const px = s * refAxes[axis * 3]!;
     const py = s * refAxes[axis * 3 + 1]!;
     const pz = s * refAxes[axis * 3 + 2]!;
-    const offset = px * rp.x + py * rp.y + pz * rp.z + refH[axis]!;
+    const offset = px * rp.x + py * rp.y + pz * rp.z + refH[axis]! + CLIP_TOLERANCE;
     count = clipPolygon(input, count, output, px, py, pz, offset, side);
     if (count === 0) return;
     const t = input;
