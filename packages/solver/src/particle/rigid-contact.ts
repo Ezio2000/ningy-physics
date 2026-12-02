@@ -26,7 +26,7 @@ export class ParticleSurface {
   readonly layer: number;
   readonly mask: number;
   constructor(options: ParticleSurfaceOptions = {}) {
-    this.friction = materialParameters.friction.parse(options.friction ?? 0.5);
+    this.friction = materialParameters.dynamicFriction.parse(options.friction ?? 0.5);
     this.restitution = materialParameters.restitution.parse(options.restitution ?? 0);
     this.layer = integer(options.layer ?? 1, 0, 0xffffffff, "particle layer");
     this.mask = integer(options.mask ?? 0xffffffff, 0, 0xffffffff, "particle mask");
@@ -65,6 +65,11 @@ export function coupleParticleContacts(
         b.qw[row]!,
       );
     if (box) box.setQuaternion(b.qx[row]!, b.qy[row]!, b.qz[row]!, b.qw[row]!);
+    const drift = colliders.materials.surface(j),
+      localThreshold = colliders.materials.shared(j)
+        ? colliders.materials.resolved(j, c).restitutionThreshold
+        : "inherit",
+      impactThreshold = localThreshold === "inherit" ? threshold : localThreshold;
     const mu = Math.sqrt(surface.friction) * Math.sqrt(c.friction[j]!),
       restitution = Math.max(surface.restitution, c.restitution[j]!);
     for (let i = 0; i < particles.size; i++) {
@@ -168,7 +173,7 @@ export function coupleParticleContacts(
         ay = rz * nx - rx * nz,
         az = rx * ny - ry * nx;
       const normal =
-        (-(1 + (vn < -threshold ? restitution : 0)) * vn) /
+        (-(1 + (vn < -impactThreshold ? restitution : 0)) * vn) /
         (total + inverseInertiaDot(b, row, ax, ay, az, ax, ay, az));
       applyAngularImpulse3D(b, row, -normal * ax, -normal * ay, -normal * az);
       // The off-center normal impulse can change tangential slip. Use post-normal contact velocity.
@@ -178,6 +183,9 @@ export function coupleParticleContacts(
       vx += normal * total * nx - dwy * rz + dwz * ry;
       vy += normal * total * ny - dwz * rx + dwx * rz;
       vz += normal * total * nz - dwx * ry + dwy * rx;
+      vx -= drift[0];
+      vy -= drift[1];
+      vz -= drift[2];
       const along = vx * nx + vy * ny + vz * nz,
         tx = vx - along * nx,
         ty = vy - along * ny,

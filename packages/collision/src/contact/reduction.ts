@@ -24,6 +24,7 @@ export class ContactReduction {
       this.flush();
     const out = this.points[this.size++]!;
     if (c.restGap === undefined) delete out.restGap;
+    if (!c.material) delete out.material;
     Object.assign(out, c);
   };
   private flush(): void {

@@ -34,6 +34,8 @@ export class BoxSweep {
   private readonly hit = { time: 0, contacts: [] as ContactGeometry[], clamped: false };
   private readonly capture = (p: Readonly<ContactGeometry>) => {
     const copy = this.pool[this.hit.contacts.length]!;
+    delete copy.material;
+    delete copy.restGap;
     Object.assign(copy, p);
     this.hit.contacts.push(copy);
   };
@@ -86,8 +88,7 @@ export class BoxSweep {
     p.a = ka;
     p.b = kb;
     p.sensor = false;
-    p.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
-    p.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
+    proxies.mixContact(a, b, p);
     let t = 0;
     for (let iter = 0; iter < settings.toiIterations; iter++) {
       const boxA = this.predicted(aa, 0, ia, path, t),

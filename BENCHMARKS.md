@@ -34,3 +34,5 @@
 14 个内置预设在同一四层堆叠上分别运行。原始记录包含时间步、子步、穿透、剩余速度误差与每次耗时。不同预设的模拟频率也影响每秒工作量。[预设测量](benchmarks/world/preset-baseline.json)
 
 36 个盒子的另一组对照中，PGS、Jacobi、TGS 单步 P50 分别为 0.879、1.628、0.868 ms。相同测量末帧的最大穿透分别为 0.00366、0.03982、0.00168 m。[求解器测量](benchmarks/solver/strategy-baseline.json)
+
+100 个球在平面上的 120 Hz 接触测试，标量材质、共享等向材质、带滚动与自旋的方向性材质每步 P50 分别为 0.268、0.258、1.711 ms。原始样本与环境见 [材质基准](benchmarks/solver/materials-baseline.json)。

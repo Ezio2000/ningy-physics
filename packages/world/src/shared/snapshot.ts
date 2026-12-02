@@ -107,7 +107,8 @@ export function rigidContext<B extends ComponentStorage, C extends ColliderStore
     algorithms.broadPhase ??
     (archivedKind ? createBroadPhase(archivedKind, saved!.state) : new SweepAndPrune());
   const solver = algorithms.solveContacts ?? defaultSolver;
-  const description = solver === defaultSolver ? describeBroadPhase(phase) : undefined;
+  const description =
+    solver === defaultSolver && !algorithms.collisionHooks ? describeBroadPhase(phase) : undefined;
   const builtin = description ? "builtin/" + description.kind : undefined;
   const name = algorithms.state?.name ?? builtin;
   if (algorithms.state && (!name || name.startsWith("builtin/")))
@@ -118,6 +119,10 @@ export function rigidContext<B extends ComponentStorage, C extends ColliderStore
   const register = (ecs: World) => {
     bodies = ecs.register(Body);
     colliders = ecs.register(Collider, phase);
+    if (algorithms.collisionHooks) {
+      colliders.hooks = algorithms.collisionHooks;
+      colliders.materials.mixer = algorithms.collisionHooks.material;
+    }
   };
   let ecs: World;
   if (raw) ecs = World.fromSnapshot(raw.ecs, register);

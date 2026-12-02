@@ -74,3 +74,17 @@ export function unitShapeMass3D(shape: ConvexShape3D): MassProperties3D {
     }
   }
 }
+
+/** Area in local length units squared. */
+export function massAtUnitDensity2D(shape: ConvexShape2D): number {
+  switch (shape.kind) {
+    case "polygon":
+      return MassProperties2D.polygon(shape.vertices, 1).mass;
+    case "circle":
+      return Math.PI * shape.radius ** 2;
+    case "box":
+      return 4 * shape.halfExtents[0] * shape.halfExtents[1];
+    case "capsule":
+      return 4 * shape.halfSegment * shape.radius + Math.PI * shape.radius ** 2;
+  }
+}

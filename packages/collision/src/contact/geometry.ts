@@ -7,6 +7,7 @@ export interface ContactGeometry {
   depth: number;
   feature: number;
   restGap?: number;
+  material?: import("../material/material.js").MixedMaterial;
   subshapeA: number;
   subshapeB: number;
   rax: number;

@@ -91,3 +91,10 @@ export function unitAggregateMass(
     inertia: props.inertia.map((n) => n / props.mass) as unknown as Symmetric3,
   };
 }
+
+/** Volume for solids and surface area for triangle shells. */
+export function massAtUnitDensity3D(shape: SpatialGeometry): number {
+  return shape.kind === "compound"
+    ? shape.leaves.reduce((sum, l) => sum + unscaled(l.shape).mass, 0)
+    : unscaled(shape).mass;
+}

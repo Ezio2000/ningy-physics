@@ -7,7 +7,19 @@ export {
   type BodyState3D,
   bodyParameters,
 } from "@ningy/physics-dynamics";
-export { materialParameters, type ColliderOptions } from "@ningy/physics-collision";
+export {
+  PhysicsMaterial,
+  materialParameters,
+  type MaterialOptions,
+  type MaterialSettings,
+  type MaterialPatch,
+  type CombineMode,
+  type MixedMaterial,
+  type MaterialMixer,
+  type CollisionHooks,
+  type CollisionProxyInfo,
+  type ColliderOptions,
+} from "@ningy/physics-collision";
 export { solverParameters, type SolverSettings } from "@ningy/physics-solver";
 export { Configuration, PresetRegistry } from "@ningy/physics-config";
 export * from "./particles/index.js";

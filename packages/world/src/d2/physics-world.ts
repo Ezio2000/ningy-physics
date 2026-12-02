@@ -1,12 +1,13 @@
 import { ContactRowSolver, usesRowContactSolver, RigidRowSolver } from "@ningy/physics-solver";
 import { WorldQueries } from "../shared/scene-queries.js";
-import { ConvexProxy } from "@ningy/physics-collision";
+import { materialParameters, ConvexProxy } from "@ningy/physics-collision";
 import type { Transform2D } from "@ningy/physics-math";
 import { rigidContext, type WorldRestoration } from "../shared/snapshot.js";
 import type { WorldAlgorithms, WorldContactSolver } from "../shared/algorithms.js";
 import type { Vector2 } from "@ningy/physics-math";
 import type { Shape2D, ConvexShape2D } from "@ningy/physics-geometry";
 import {
+  massAtUnitDensity2D,
   unitShapeMass2D,
   Bodies2D,
   type BodyOptions2D,
@@ -19,6 +20,7 @@ import { PhysicsWorld, type BodyId } from "../shared/physics-world.js";
 import type { WorldOptions } from "../shared/world-config.js";
 
 export interface BodyDefinition2D extends BodyOptions2D {
+  readonly density?: number;
   readonly shape?: Shape2D;
   readonly collider?: ColliderOptions;
 }
@@ -87,11 +89,28 @@ export class PhysicsWorld2D extends PhysicsWorld<
     if (o.collider && !o.shape) throw new RangeError("Collider options require a shape");
     const shape = o.shape,
       mass = shape && shape.kind !== "half-space" ? unitShapeMass2D(shape) : undefined;
-    this.bodies.add(key, o, mass?.inertia ?? 1);
+    const density =
+      o.density ?? o.collider?.materialOverride?.density ?? o.collider?.material?.settings.density;
+    if (density !== undefined) materialParameters.density.parse(density);
+    if (o.density !== undefined && (!shape || shape.kind === "half-space"))
+      throw new RangeError("Density requires a finite shape");
+    const derived =
+      shape &&
+      shape.kind !== "half-space" &&
+      density !== undefined &&
+      o.mass === undefined &&
+      o.type !== "static" &&
+      o.type !== "kinematic"
+        ? massAtUnitDensity2D(shape) * density
+        : undefined;
+    this.bodies.add(key, derived === undefined ? o : { ...o, mass: derived }, mass?.inertia ?? 1);
     if (shape) this.colliders.add(key, shape, o.angle, o.collider, mass?.center);
   }
   protected solve(batch: ContactBatch, settings: SolverSettings, dtRatio: number, dt: number) {
-    if (this.contactSolver === solveContacts2D && usesRowContactSolver(settings))
+    if (
+      this.contactSolver === solveContacts2D &&
+      (batch.materialCount > 0 || usesRowContactSolver(settings))
+    )
       return this.rowContacts.solve(this.bodies, batch, this.rowSolver, settings, dtRatio, dt);
     return this.contactSolver(this.bodies, batch, settings, dtRatio, dt);
   }

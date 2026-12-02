@@ -6,7 +6,7 @@ import {
   type Jacobian,
 } from "@ningy/physics-constraints";
 import { Bodies2D, Bodies3D } from "@ningy/physics-dynamics";
-import { orthonormalBasis, Vector3 } from "@ningy/physics-math";
+import { orthonormalBasis, Symmetric3, Vector3 } from "@ningy/physics-math";
 import { RigidRowSolver, type FrictionCone, type ConstraintConvergence } from "./rigid-rows.js";
 import type { SolverSettings } from "../shared/settings.js";
 function jacobian(n: Vector3, ra: Vector3, rb: Vector3): Jacobian {
@@ -15,6 +15,30 @@ function jacobian(n: Vector3, ra: Vector3, rb: Vector3): Jacobian {
     angularA: Vector3.scale(Vector3.cross(ra, n), -1),
     linearB: n,
     angularB: Vector3.cross(rb, n),
+  };
+}
+const zero: Vector3 = [0, 0, 0],
+  spinZ: Vector3 = [0, 0, 1];
+/** Principal directions of the material friction ellipse restricted to the contact plane. */
+function frictionBasis(n: Vector3, planar: boolean, m: Symmetric3 | undefined) {
+  let [u, v] = planar ? [[-n[1], n[0], 0] as Vector3, zero] : orthonormalBasis(n);
+  if (!m) return { u, v, su: 1, sv: 1 };
+  const a = Vector3.dot(u, Symmetric3.apply(m, u));
+  if (planar) return { u, v, su: 1 / Math.sqrt(a), sv: 1 };
+  const mv = Symmetric3.apply(m, v),
+    b = Vector3.dot(u, mv),
+    d = Vector3.dot(v, mv),
+    angle = 0.5 * Math.atan2(2 * b, a - d),
+    c = Math.cos(angle),
+    s = Math.sin(angle),
+    old = u;
+  u = Vector3.add(Vector3.scale(old, c), Vector3.scale(v, s));
+  v = Vector3.subtract(Vector3.scale(v, c), Vector3.scale(old, s));
+  return {
+    u,
+    v,
+    su: 1 / Math.sqrt(Vector3.dot(u, Symmetric3.apply(m, u))),
+    sv: 1 / Math.sqrt(Vector3.dot(v, Symmetric3.apply(m, v))),
   };
 }
 function supportDepths(b: Bodies2D | Bodies3D, batch: ContactBatch): Int32Array {
@@ -98,16 +122,17 @@ export class ContactRowSolver {
       const n: Vector3 = [c.nx[i]!, c.ny[i]!, c.nz[i]!],
         ra: Vector3 = [c.rax[i]!, c.ray[i]!, c.raz[i]!],
         rb: Vector3 = [c.rbx[i]!, c.rby[i]!, c.rbz[i]!];
+      const mat = batch.materialAt(i),
+        compliance = s.contactCompliance + (mat?.compliance ?? 0),
+        threshold = typeof mat?.threshold === "number" ? mat.threshold : s.restitutionThreshold;
       const speed = Vector3.dot(
           n,
           Vector3.subtract(pointVelocity(b, j, rb), pointVelocity(b, a, ra)),
         ),
         bounce =
-          s.restitutionModel === "newton" && speed < -s.restitutionThreshold
-            ? -speed * c.restitution[i]!
-            : 0,
+          s.restitutionModel === "newton" && speed < -threshold ? -speed * c.restitution[i]! : 0,
         bias =
-          s.contactCompliance > 0
+          compliance > 0
             ? Math.min(s.maximumBiasVelocity, Math.max(0, c.depth[i]! - s.penetrationSlop) / dt)
             : s.splitImpulse
               ? 0
@@ -117,7 +142,14 @@ export class ContactRowSolver {
                 );
       const gap = witnessSeparation(c, i, b.data.fields, a, j) - c.targetSeparation[i]!,
         normalTarget =
-          gap > 1e-10 ? -gap / dt : Math.max(bounce, s.contactCompliance > 0 ? speed + bias : bias);
+          gap > 1e-10
+            ? -gap / dt
+            : Math.max(
+                bounce,
+                compliance > 0
+                  ? speed + (bias * dt) / (dt + (mat?.damping ?? 0) * compliance)
+                  : bias,
+              );
       const add = (
         dir: Vector3,
         channel: number,
@@ -125,9 +157,12 @@ export class ContactRowSolver {
         warm: number,
         lower: number,
         soft: number,
+        angularOnly = false,
       ) =>
         rows.append({
-          ...jacobian(dir, ra, rb),
+          ...(angularOnly
+            ? { linearA: zero, linearB: zero, angularA: Vector3.scale(dir, -1), angularB: dir }
+            : jacobian(dir, ra, rb)),
           a,
           b: j,
           joint: i,
@@ -146,26 +181,47 @@ export class ContactRowSolver {
         normalTarget,
         c.normalImpulse[i]!,
         0,
-        s.contactCompliance / (dt * dt),
+        compliance / (dt * (dt + (mat?.damping ?? 0) * compliance)),
       );
       this.slots[i] = normal;
       c.targetVelocity[i] = normalTarget;
       if (s.frictionModel !== "none") {
-        const [u, v] = planar
-            ? [[-n[1], n[0], 0] as Vector3, [0, 0, 0] as Vector3]
-            : orthonormalBasis(n),
+        const { u, v, su, sv } = frictionBasis(n, planar, mat?.metric),
+          surface = mat?.surface ?? zero,
           t: Vector3 = [c.tx[i]!, c.ty[i]!, c.tz[i]!];
         this.u[i] = u;
         this.v[i] = v;
-        const first = add(u, 1, 0, Vector3.dot(u, t), -Infinity, 0),
-          second = planar ? undefined : add(v, 2, 0, Vector3.dot(v, t), -Infinity, 0);
+        const first = add(u, 1, Vector3.dot(surface, u), Vector3.dot(u, t), -Infinity, 0),
+          second = planar
+            ? undefined
+            : add(v, 2, Vector3.dot(surface, v), Vector3.dot(v, t), -Infinity, 0);
         this.cones.push({
           normal,
           u: first,
           ...(second === undefined ? {} : { v: second }),
           coefficient: c.friction[i]!,
+          staticCoefficient: mat?.staticFriction ?? c.friction[i]!,
+          scaleU: su,
+          scaleV: sv,
           pyramid: s.frictionModel === "pyramid",
         });
+        if (mat?.rollingFriction) {
+          const roll = add(planar ? spinZ : u, 3, 0, 0, -Infinity, 0, true);
+          this.cones.push({
+            normal,
+            u: roll,
+            ...(planar ? {} : { v: add(v, 4, 0, 0, -Infinity, 0, true) }),
+            coefficient: mat.rollingFriction * mat.radius,
+            pyramid: false,
+          });
+        }
+        if (mat?.spinningFriction && !planar)
+          this.cones.push({
+            normal,
+            u: add(n, 5, 0, 0, -Infinity, 0, true),
+            coefficient: mat.spinningFriction * mat.radius,
+            pyramid: false,
+          });
       }
     }
     const result = solver.solveVelocity(rows, {
@@ -182,7 +238,8 @@ export class ContactRowSolver {
       if (slot < 0) continue;
       c.normalMass[i] = r.mass[slot]!;
       c.normalImpulse[i] = r.impulse[slot]!;
-      if (s.contactCompliance > 0) solver.driftImpulse(rows, slot, dt);
+      if (s.contactCompliance > 0 || batch.materialAt(i)?.compliance)
+        solver.driftImpulse(rows, slot, dt);
       if (s.frictionModel === "none") {
         c.tx[i] = c.ty[i] = c.tz[i] = 0;
         continue;
@@ -200,7 +257,7 @@ export class ContactRowSolver {
     for (let pass = 0; pass < s.positionIterations; pass++) {
       rows.clear();
       for (let i = 0; i < batch.size; i++) {
-        if (this.slots[i]! < 0) continue;
+        if (this.slots[i]! < 0 || batch.materialAt(i)?.compliance) continue;
         const a = c.a[i]!,
           j = c.b[i]!,
           f = b.data.fields;

@@ -6,7 +6,13 @@ export {
   type WorldSettings,
 } from "@ningy/physics-world";
 export { bodyParameters } from "@ningy/physics-dynamics";
-export { materialParameters, ccdParameters } from "@ningy/physics-collision";
+export {
+  PhysicsMaterial,
+  type MaterialPatch,
+  type MaterialSettings,
+  materialParameters,
+  ccdParameters,
+} from "@ningy/physics-collision";
 export { solverParameters } from "@ningy/physics-solver";
 export { emitterParameters, particleParameters } from "@ningy/physics-particles";
 export { fluidParameters } from "@ningy/physics-fluid";

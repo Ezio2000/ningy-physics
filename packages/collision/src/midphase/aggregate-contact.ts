@@ -14,7 +14,12 @@ export function visitCollider(
 ): void {
   const s = store.aggregateAt(row),
     f = store.data.fields;
-  if (s) s.visit(area, visitor, { mask: f.mask[other]!, layer: f.layer[other]! });
+  if (s)
+    s.visit(
+      area,
+      visitor,
+      store.groupForces(row, other) ? {} : { mask: f.mask[other]!, layer: f.layer[other]! },
+    );
   else visitor(store.convexAt(row), 0);
 }
 export function subshapePairAllowed(
@@ -24,11 +29,17 @@ export function subshapePairAllowed(
   b: number,
   idb: number,
 ): boolean {
+  if (
+    store.hooks.subshape &&
+    !store.hooks.subshape(store.index.keyAt(a), ida, store.index.keyAt(b), idb)
+  )
+    return false;
   const f = store.data.fields,
     pa = store.aggregateAt(a)?.filterAt(ida),
     pb = store.aggregateAt(b)?.filterAt(idb);
   const la = pa && pa.layer !== 0xffffffff ? pa.layer : f.layer[a]!,
     lb = pb && pb.layer !== 0xffffffff ? pb.layer : f.layer[b]!;
+  if (store.groupForces(a, b)) return (!pa || !!(lb & pa.mask)) && (!pb || !!(la & pb.mask));
   return (
     !!(la & f.mask[b]! & (pb?.mask ?? 0xffffffff)) && !!(lb & f.mask[a]! & (pa?.mask ?? 0xffffffff))
   );
@@ -49,6 +60,7 @@ export function compositeContacts(
       ay = pa.y - f.y[a]!,
       az = pa.z - f.z[a]!;
     if (plane) {
+      if (!subshapePairAllowed(store, a, idA, b, 0)) return;
       convexPlaneContacts(
         pa,
         store.planeAt(b),

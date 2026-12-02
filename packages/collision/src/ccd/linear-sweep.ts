@@ -71,6 +71,7 @@ export class LinearSweep {
   private readonly planes: number[] = [];
   private readonly convex = new BoxSweep();
   private readonly support = new SupportSweep();
+  private readonly analytic = createContactGeometry();
   private readonly pool = Array.from({ length: 4 }, createContactGeometry);
   private readonly hit = { time: Infinity, contacts: [] as ContactGeometry[], clamped: false };
   private keyA = 0;
@@ -134,12 +135,7 @@ export class LinearSweep {
   ): void {
     const f = proxies.data.fields,
       m = this.motion.fields;
-    if (
-      m.invMass[a]! + m.invMass[b]! === 0 ||
-      !(f.layer[a]! & f.mask[b]!) ||
-      !(f.layer[b]! & f.mask[a]!)
-    )
-      return;
+    if (m.invMass[a]! + m.invMass[b]! === 0 || !proxies.pairAllowed(a, b)) return;
     const ka = proxies.index.keyAt(a),
       kb = proxies.index.keyAt(b);
     const usesSupport =
@@ -147,6 +143,7 @@ export class LinearSweep {
       proxies.advancedAt(b) ||
       proxies.aggregateAt(a) ||
       proxies.aggregateAt(b);
+    if (!usesSupport && proxies.hooks.subshape && !proxies.hooks.subshape(ka, 0, kb, 0)) return;
     if (usesSupport || proxies.boxAt(a) || proxies.boxAt(b)) {
       const impact = (usesSupport ? this.support : this.convex).search(
         proxies,
@@ -159,13 +156,7 @@ export class LinearSweep {
         settings,
       );
       if (!impact || !this.earlier(impact.time, ka, kb)) return;
-      this.keyA = ka;
-      this.keyB = kb;
-      this.hit.time = impact.time;
-      this.hit.clamped = impact.clamped;
-      this.hit.contacts.length = impact.contacts.length;
-      for (let i = 0; i < impact.contacts.length; i++)
-        this.hit.contacts[i] = Object.assign(this.pool[i]!, impact.contacts[i]);
+      this.accept(proxies, ka, kb, impact, !!usesSupport);
       return;
     }
     const dx = f.x[b]! - f.x[a]!,
@@ -202,14 +193,8 @@ export class LinearSweep {
       depth = Math.max(0, r - length);
     }
     if (!this.earlier(t, ka, kb)) return;
-    this.keyA = ka;
-    this.keyB = kb;
-    this.hit.time = t;
-    this.hit.clamped = false;
-    const hit = this.pool[0]!;
+    const hit = this.analytic;
     hit.feature = 0;
-    this.hit.contacts.length = 1;
-    this.hit.contacts[0] = hit;
     hit.a = ka;
     hit.b = kb;
     hit.nx = nx;
@@ -230,8 +215,32 @@ export class LinearSweep {
       hit.rby = -rb * ny;
       hit.rbz = -rb * nz;
     }
-    hit.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
-    hit.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
+    proxies.mixContact(a, b, hit);
+    this.accept(proxies, ka, kb, { time: t, clamped: false, contacts: [hit] }, false);
+  }
+  private accept(
+    proxies: ColliderStore,
+    a: number,
+    b: number,
+    impact: ConvexImpact,
+    alreadyModified: boolean,
+  ): void {
+    let n = 0;
+    for (const p of impact.contacts) {
+      const value = alreadyModified ? p : proxies.modified(p);
+      if (!value || value.sensor) continue;
+      const saved = this.pool[n] ?? (this.pool[n] = createContactGeometry());
+      delete saved.material;
+      delete saved.restGap;
+      Object.assign(saved, value);
+      this.hit.contacts[n++] = saved;
+    }
+    if (!n && !impact.clamped) return;
+    this.keyA = a;
+    this.keyB = b;
+    this.hit.time = impact.time;
+    this.hit.clamped = impact.clamped;
+    this.hit.contacts.length = n;
   }
   private earlier(t: number, a: number, b: number): boolean {
     return (

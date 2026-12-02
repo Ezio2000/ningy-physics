@@ -8,7 +8,11 @@ import {
   type StateValue,
 } from "@ningy/physics-core";
 import { Float64Columns } from "@ningy/physics-memory";
-import type { ContactGeometry } from "@ningy/physics-collision";
+import {
+  decodeMixedMaterial,
+  type MixedMaterial,
+  type ContactGeometry,
+} from "@ningy/physics-collision";
 import {
   refreshContactArms,
   saveLocalAnchors,
@@ -75,6 +79,13 @@ export class ContactBatch {
     }
     return block;
   }
+  private readonly materials = new Map<number, MixedMaterial>();
+  get materialCount(): number {
+    return this.materials.size;
+  }
+  materialAt(row: number): MixedMaterial | undefined {
+    return this.materials.get(row);
+  }
   private frame = 0;
   get size(): number {
     return this.data.size;
@@ -83,7 +94,18 @@ export class ContactBatch {
     const groups: StateValue[] = [];
     for (const [a, partners] of this.pairs)
       for (const [b, rows] of partners) groups.push([a, b, [...rows]]);
-    return { frame: this.frame, columns: this.data.captureState(), groups };
+    return {
+      frame: this.frame,
+      columns: this.data.captureState(),
+      groups,
+      ...(this.materials.size
+        ? {
+            materials: [...this.materials]
+              .sort((a, b) => a[0] - b[0])
+              .map(([i, m]) => [i, copyStateValue(m)]),
+          }
+        : {}),
+    };
   }
   loadState(input: StateValue, validate: (key: number) => void): void {
     if (this.size) throw new Error("Expected an empty contact cache");
@@ -91,6 +113,12 @@ export class ContactBatch {
     if (typeof s.frame !== "number") throw new TypeError("Invalid contact epoch");
     this.frame = integer(s.frame, 0, Number.MAX_SAFE_INTEGER, "contact epoch");
     this.data.loadState(copyStateValue(s.columns));
+    for (const entry of stateArray(s.materials ?? [])) {
+      const [row, m] = stateArray(entry);
+      if (typeof row !== "number" || this.materials.has(row))
+        throw new TypeError("Invalid material row");
+      this.materials.set(integer(row, 0, this.size - 1, "material row"), decodeMixedMaterial(m));
+    }
     const f = this.data.fields,
       seen = new Set<number>();
     for (const entry of stateArray(s.groups)) {
@@ -152,6 +180,7 @@ export class ContactBatch {
     }
   }
   invalidate(): void {
+    this.materials.clear();
     this.data.clear();
     this.pairs.clear();
     this.memberships.length = 0;
@@ -195,6 +224,8 @@ export class ContactBatch {
       f.ty[i] = 0;
       f.tz[i] = 0;
     }
+    if (c.material) this.materials.set(i, c.material);
+    else if (this.materials.size) this.materials.delete(i);
     f.keyA[i] = c.a;
     f.keyB[i] = c.b;
     f.a[i] = a;
@@ -238,6 +269,14 @@ export class ContactBatch {
     if (!points.length) partners.delete(b);
     if (!partners.size) this.pairs.delete(a);
     const last = this.size - 1;
+    if (this.materials.size) {
+      const moved = this.materials.get(last);
+      this.materials.delete(last);
+      if (i !== last) {
+        if (moved) this.materials.set(i, moved);
+        else this.materials.delete(i);
+      }
+    }
     this.memberships[i] = this.memberships[last]!;
     this.memberships.pop();
     this.data.remove(i);

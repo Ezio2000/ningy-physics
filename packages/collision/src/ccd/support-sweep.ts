@@ -185,15 +185,13 @@ export class SupportSweep {
   ): ConvexImpact | undefined {
     const pa = first.copy(),
       pb = second?.copy(),
-      f = store.data.fields,
       out = createContactGeometry(),
       angular = A.leafSpeed(first) + (second ? B.leafSpeed(second) : 0);
     out.a = store.index.keyAt(a);
     out.b = store.index.keyAt(b);
     out.subshapeA = idA;
     out.subshapeB = idB;
-    out.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
-    out.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
+    store.mixContact(a, b, out);
     let t = 0;
     for (let i = 0; i < settings.toiIterations; i++) {
       A.poseLeaf(first, pa, t);
@@ -216,6 +214,15 @@ export class SupportSweep {
         };
         if (plane) convexPlaneContacts(pa, plane, out, capture, settings.toiTolerance);
         else convexContacts(pa, pb!, w, out, capture);
+        if (store.hooks.modify) {
+          let n = 0;
+          for (const p of contacts) {
+            const value = store.modified(p);
+            if (value && !value.sensor) contacts[n++] = value;
+          }
+          contacts.length = n;
+          if (!n) return;
+        }
         if (t === 0 && !approaching(contacts, motion, A.row, B.row, ...rel)) return;
         return { time: t, contacts, clamped: false };
       }

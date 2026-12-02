@@ -3,3 +3,9 @@
 世界的 configuration.resolve() 返回请求值，configuration.current() 返回生效值。调参事务按最严格的更新策略统一提交。更换宽相、单元大小及 GJK/EPA 容差在下一安全步边界重建相应资源。world.configureSystem("collision", patch) 覆盖碰撞系统层。world.broadPhaseDescription 给出实际采用的策略和参数。正静止偏移建立间隙，负偏移允许几何相交。减少流形点数时单点支撑取接触斑质心。
 
 configuration.snapshot() 用于手动导入导出。物理世界存档还记录待生效事务和当前执行配置。configuration.savePreset(name) 保存当前有效组合，可按名称组合预设或实时切换。
+
+## 接触材质
+
+`world.createMaterial(settings)` 创建共享材质。`collider.materialOverride` 只覆盖指定字段，同一材质上的其他字段继续继承。密度决定创建时的质量，显式质量优先。二维图形按面积，三维实体按体积，三角形壳按面积计算。
+
+静摩擦与动摩擦分别限制起滑和滑动冲量。局部三轴系数生成切平面摩擦椭圆。滚动与自旋阻力按法向载荷和特征半径限制角冲量。局部表面速度可创建传送带，刚度的倒数与接触柔度相加。默认摩擦取几何平均，恢复系数取最大值。自定义混合器、实体对过滤、子形状过滤与接触修改器均可传入 WorldAlgorithms。

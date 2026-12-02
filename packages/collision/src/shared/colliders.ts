@@ -1,4 +1,13 @@
 import {
+  ColliderMaterials,
+  PhysicsMaterial,
+  decodeMixedMaterial,
+  materialParameters,
+  type MaterialOptions,
+  type MaterialPatch,
+} from "../material/material.js";
+import type { CollisionHooks, CollisionProxyInfo } from "./filter.js";
+import {
   createContactGeometry,
   type ContactGeometry,
   type ContactVisitor,
@@ -30,18 +39,11 @@ import {
   stateArray,
   type StateValue,
 } from "@ningy/physics-core";
-import { numberParameter } from "@ningy/physics-config";
+
 import { Float64Columns } from "@ningy/physics-memory";
 
-export const materialParameters = {
-  friction: numberParameter(0.5, 0, Number.MAX_VALUE, {
-    description: "Coulomb friction coefficient",
-  }),
-  restitution: numberParameter(0, 0, 1, { description: "Normal restitution coefficient" }),
-};
-export interface ColliderOptions {
-  readonly friction?: number;
-  readonly restitution?: number;
+export interface ColliderOptions extends MaterialOptions {
+  readonly group?: number;
   readonly layer?: number;
   readonly mask?: number;
   readonly sensor?: boolean;
@@ -97,6 +99,9 @@ export abstract class ColliderStore {
   private readonly basic = new Map<number, ConvexProxy>();
   private motions = new Float64Array(0);
   readonly policy: CollisionPolicy;
+  readonly materials = new ColliderMaterials();
+  hooks: CollisionHooks = {};
+  private groups: number[] = [];
   get convexQuery() {
     return this.policy.query;
   }
@@ -151,6 +156,8 @@ export abstract class ColliderStore {
     return {
       keys: this.index.keys(),
       columns: this.data.captureState(),
+      materials: this.materials.capture(),
+      groups: [...this.groups],
       advanced: saveAdvanced(this.advanced),
       aggregates: saveAggregates(this.aggregates),
       boxes: this.boxes.map((box) =>
@@ -170,6 +177,15 @@ export abstract class ColliderStore {
     this.data.loadState(copyStateValue(saved.columns));
     const n = this.data.size;
     this.index.restoreKeys(saved.keys, n, validate);
+    this.materials.load(saved.materials, n);
+    this.groups =
+      saved.groups === undefined
+        ? Array<number>(n).fill(0)
+        : stateArray(saved.groups).map((v) => {
+            if (typeof v !== "number") throw new TypeError("Invalid saved collision group");
+            return integer(v, -0x80000000, 0x7fffffff, "group");
+          });
+    if (this.groups.length !== n) throw new RangeError("Collider group count mismatch");
     this.aggregates = loadAggregates(saved.aggregates, n);
     this.advanced = loadAdvanced(saved.advanced, this.dimension, n);
     const boxes = stateArray(saved.boxes);
@@ -265,6 +281,85 @@ export abstract class ColliderStore {
       this.boxes.push(frame);
     }
   }
+  proxyInfo(row: number): CollisionProxyInfo {
+    const f = this.data.fields,
+      m = this.motions[row];
+    return {
+      key: this.index.keyAt(row),
+      group: this.groups[row]!,
+      layer: f.layer[row]!,
+      mask: f.mask[row]!,
+      sensor: !!f.sensor[row],
+      motion: m === 0 ? "static" : m === 1 ? "kinematic" : "dynamic",
+    };
+  }
+  groupForces(a: number, b: number): boolean {
+    return this.groups[a]! > 0 && this.groups[a] === this.groups[b];
+  }
+  pairAllowed(a: number, b: number): boolean {
+    const f = this.data.fields,
+      g = this.groups[a]!,
+      allowed =
+        g && g === this.groups[b]
+          ? g > 0
+          : !!(f.layer[a]! & f.mask[b]!) && !!(f.layer[b]! & f.mask[a]!);
+    return allowed && (!this.hooks.pair || this.hooks.pair(this.proxyInfo(a), this.proxyInfo(b)));
+  }
+  mixContact(a: number, b: number, c: ContactGeometry): void {
+    const f = this.data.fields,
+      m = this.materials.combine(a, b, f);
+    if (m) {
+      c.material = m;
+      c.friction = m.dynamicFriction;
+      c.restitution = m.restitution;
+    } else {
+      delete c.material;
+      c.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
+      c.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
+    }
+  }
+  modified(c: Readonly<ContactGeometry>): ContactGeometry | undefined {
+    if (!this.hooks.modify) return c;
+    const p = { ...c };
+    if (this.hooks.modify(p) === false) return;
+    if (
+      p.a !== c.a ||
+      p.b !== c.b ||
+      p.subshapeA !== c.subshapeA ||
+      p.subshapeB !== c.subshapeB ||
+      !Number.isFinite(p.depth) ||
+      p.depth < 0 ||
+      !Number.isFinite(p.friction) ||
+      p.friction < 0 ||
+      !(p.restitution >= 0 && p.restitution <= 1) ||
+      typeof p.sensor !== "boolean" ||
+      Math.abs(Math.hypot(p.nx, p.ny, p.nz) - 1) > 1e-8 ||
+      ![p.nx, p.ny, p.nz, p.rax, p.ray, p.raz, p.rbx, p.rby, p.rbz].every(Number.isFinite)
+    )
+      throw new RangeError("Invalid modified contact");
+    if (p.material !== c.material && p.material) p.material = decodeMixedMaterial(p.material);
+    return p;
+  }
+  configure(key: number, o: ColliderOptions): void {
+    const row = this.index.rowOf(key);
+    if (row < 0) throw new RangeError("Body has no collider");
+    const f = this.data.fields,
+      layer = integer(o.layer ?? f.layer[row]!, 0, 0xffffffff, "layer"),
+      mask = integer(o.mask ?? f.mask[row]!, 0, 0xffffffff, "mask"),
+      group = integer(o.group ?? this.groups[row]!, -0x80000000, 0x7fffffff, "group");
+    if (o.sensor !== undefined && typeof o.sensor !== "boolean")
+      throw new TypeError("Invalid collider sensor");
+    this.materials.update(row, f, o);
+    f.layer[row] = layer;
+    f.mask[row] = mask;
+    this.groups[row] = group;
+    if (o.sensor !== undefined) f.sensor[row] = Number(o.sensor);
+  }
+  setMaterial(key: number, material: PhysicsMaterial, patch: MaterialPatch = {}): void {
+    const i = this.index.rowOf(key);
+    if (i < 0) throw new RangeError("Body has no collider");
+    this.materials.assign(i, material, patch);
+  }
   candidateCount = 0;
   constructor(broadPhase: BroadPhase = new SweepAndPrune()) {
     this.policy = new CollisionPolicy(broadPhase);
@@ -281,8 +376,8 @@ export abstract class ColliderStore {
     advanced?: ConvexProxy,
     aggregate?: CompoundCollider,
   ): void {
-    const friction = materialParameters.friction.parse(
-      options.friction ?? materialParameters.friction.defaultValue,
+    const friction = materialParameters.dynamicFriction.parse(
+      options.friction ?? materialParameters.dynamicFriction.defaultValue,
     );
     const restitution = materialParameters.restitution.parse(
       options.restitution ?? materialParameters.restitution.defaultValue,
@@ -291,7 +386,11 @@ export abstract class ColliderStore {
       mask = integer(options.mask ?? 0xffffffff, 0, 0xffffffff, "mask");
     if (options.sensor !== undefined && typeof options.sensor !== "boolean")
       throw new TypeError("Expected a boolean sensor flag");
+    const binding = this.materials.bind(options),
+      group = integer(options.group ?? 0, -0x80000000, 0x7fffffff, "collision group");
     const i = this.index.add(key);
+    this.materials.append(binding);
+    this.groups.push(group);
     this.data.append();
     const f = this.data.fields;
     f.radius[i] = radius;
@@ -312,6 +411,9 @@ export abstract class ColliderStore {
   remove(key: number): void {
     const row = this.index.remove(key);
     if (row >= 0) {
+      this.materials.remove(row);
+      this.groups[row] = this.groups[this.groups.length - 1]!;
+      this.groups.pop();
       this.boxes[row] = this.boxes[this.boxes.length - 1];
       this.boxes.pop();
       this.advanced[row] = this.advanced[this.advanced.length - 1];
@@ -357,12 +459,24 @@ export abstract class ColliderStore {
     f.extentY[i] = box ? box.projectionRadius(0, 1, 0) : radius;
     f.extentZ[i] = box ? box.projectionRadius(0, 0, 1) : radius;
   }
-  sync(index: SparseIndex, p: ColliderPose): void {
+  sync(index: SparseIndex, p: ColliderPose, wake?: (key: number) => void): void {
     if (this.motions.length < this.index.size) this.motions = new Float64Array(this.data.capacity);
     const f = this.data.fields;
     for (let i = 0; i < this.index.size; i++) {
       const row = index.rowOf(this.index.keyAt(i));
       this.motions[i] = p.motion?.[row] ?? 2;
+      if (
+        this.materials.sync(
+          i,
+          f,
+          p.angle?.[row],
+          p.qx?.[row] ?? 0,
+          p.qy?.[row] ?? 0,
+          p.qz?.[row] ?? 0,
+          p.qw?.[row] ?? 1,
+        )
+      )
+        wake?.(this.index.keyAt(i));
       f.x[i] = p.x[row]!;
       f.y[i] = p.y[row]!;
       if (p.z) f.z[i] = p.z[row]!;
@@ -420,18 +534,30 @@ export abstract class ColliderStore {
   private test(a: number, b: number, plane: boolean, visit: ContactVisitor): void {
     const f = this.data.fields,
       c = this.scratch;
-    if (!(f.layer[a]! & f.mask[b]!) || !(f.layer[b]! & f.mask[a]!)) return;
+    if (!this.pairAllowed(a, b)) return;
+    if (
+      !this.aggregates[a] &&
+      !this.aggregates[b] &&
+      this.hooks.subshape &&
+      !this.hooks.subshape(this.index.keyAt(a), 0, this.index.keyAt(b), 0)
+    )
+      return;
     this.candidateCount++;
     c.subshapeA = 0;
     c.subshapeB = 0;
     c.a = this.index.keyAt(a);
     c.b = this.index.keyAt(b);
-    c.friction = Math.sqrt(f.friction[a]!) * Math.sqrt(f.friction[b]!);
-    c.restitution = Math.max(f.restitution[a]!, f.restitution[b]!);
+    this.mixContact(a, b, c);
     c.sensor = !!(f.sensor[a] || f.sensor[b]);
     const max = this.policy.settings.maximumManifoldPoints,
       generation = this.policy.generationDistance,
       rest = this.policy.settings.restOffset;
+    const deliver: ContactVisitor = this.hooks.modify
+      ? (p) => {
+          const value = this.modified(p);
+          if (value) visit(value);
+        }
+      : visit;
     const sink: ContactVisitor =
       generation || rest
         ? (p) => {
@@ -439,9 +565,9 @@ export abstract class ColliderStore {
               (f.x[b]! - f.x[a]! + p.rbx - p.rax) * p.nx +
               (f.y[b]! - f.y[a]! + p.rby - p.ray) * p.ny +
               (f.z[b]! - f.z[a]! + p.rbz - p.raz) * p.nz;
-            visit({ ...p, restGap: rest, depth: Math.max(0, rest - gap) });
+            deliver({ ...p, restGap: rest, depth: Math.max(0, rest - gap) });
           }
-        : visit;
+        : deliver;
     if (max < 4)
       this.reduction.run(max, sink, (emit) => this.geometry(a, b, plane, emit, generation));
     else this.geometry(a, b, plane, sink, generation);

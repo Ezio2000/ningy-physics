@@ -31,6 +31,10 @@ import {
 import { World, type EntityId, type ComponentStorage } from "@ningy/physics-ecs";
 import {
   LinearSweep,
+  PhysicsMaterial,
+  type MaterialPatch,
+  type ColliderOptions,
+  type MaterialSettings,
   type SweepMotion,
   type ColliderStore,
   type ContactGeometry,
@@ -545,6 +549,37 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     }
     return count;
   }
+  createMaterial(settings: MaterialPatch = {}): PhysicsMaterial {
+    return new PhysicsMaterial(settings);
+  }
+  private colliderRow(body: BodyId): number {
+    const row = this.colliders.index.rowOf(this.entities.require(body));
+    if (row < 0) throw new RangeError("Body has no collider");
+    return row;
+  }
+  getColliderMaterial(body: BodyId): PhysicsMaterial | undefined {
+    return this.colliders.materials.shared(this.colliderRow(body));
+  }
+  getMaterialSettings(body: BodyId): MaterialSettings {
+    return this.colliders.materials.resolved(this.colliderRow(body), this.colliders.data.fields);
+  }
+  configureCollider(body: BodyId, options: ColliderOptions): void {
+    this.requireWritable();
+    const key = this.entities.require(body);
+    this.colliders.configure(key, options);
+    this.wakeAffected(key);
+  }
+  setColliderMaterial(
+    body: BodyId,
+    material: PhysicsMaterial,
+    overrides: MaterialPatch = {},
+  ): void {
+    this.requireWritable();
+    const key = this.entities.require(body);
+    this.colliders.setMaterial(key, material, overrides);
+    this.wakeAffected(key);
+  }
+  private readonly wakeMaterialContacts = (key: number) => this.wakeAffected(key);
   configureBody(body: BodyId, patch: BodyParameters): void {
     this.requireWritable();
     this.bodies.configure(this.row(body), patch);
@@ -982,7 +1017,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
   protected sync(): void {
     this.colliders.policy.configure(this.effectiveSettings);
     const f = this.bodies.data.fields;
-    this.colliders.sync(this.bodies.index, f);
+    this.colliders.sync(this.bodies.index, f, this.wakeMaterialContacts);
   }
   private *sweptMotion(dt: number, settings: WorldSettings<V>): Generator<TickWork, void> {
     const sweep = (this.sweep ??= { broadPhase: new LinearSweep(), impact: new ContactBatch() });

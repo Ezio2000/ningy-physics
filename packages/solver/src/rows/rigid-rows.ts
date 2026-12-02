@@ -7,6 +7,9 @@ export interface FrictionCone {
   readonly u: number;
   readonly v?: number;
   readonly coefficient: number;
+  readonly staticCoefficient?: number;
+  readonly scaleU?: number;
+  readonly scaleV?: number;
   readonly pyramid: boolean;
 }
 export interface RowSolverOptions {
@@ -158,23 +161,48 @@ export class RigidRowSolver {
       }
     }
   }
-  private projectCones(f: RowFields, cones: readonly FrictionCone[], apply: boolean): void {
-    for (const g of cones) {
-      const max = Math.max(0, f.impulse[g.normal]!) * g.coefficient,
-        u = f.impulse[g.u]!,
-        v = g.v === undefined ? 0 : f.impulse[g.v]!;
-      const length = Math.hypot(u, v),
-        scale = length > max ? max / length : 1,
-        nu = g.pyramid ? Math.max(-max, Math.min(max, u)) : u * scale,
-        nv = g.pyramid ? Math.max(-max, Math.min(max, v)) : v * scale;
-      f.impulse[g.u] = nu;
-      f.delta[g.u] = f.delta[g.u]! + nu - u;
-      if (apply) this.apply(f, g.u, nu - u, false);
-      if (g.v !== undefined) {
-        f.impulse[g.v] = nv;
-        f.delta[g.v] = f.delta[g.v]! + nv - v;
-        if (apply) this.apply(f, g.v, nv - v, false);
+  private projectCone(f: RowFields, g: FrictionCone, apply: boolean, sliding = false): void {
+    const load = Math.max(0, f.impulse[g.normal]!),
+      u = f.impulse[g.u]!,
+      v = g.v === undefined ? 0 : f.impulse[g.v]!,
+      su = g.scaleU ?? 1,
+      sv = g.scaleV ?? 1;
+    const size = g.pyramid
+      ? Math.max(Math.abs(u / su), Math.abs(v / sv))
+      : Math.hypot(u / su, v / sv);
+    const max = load * (sliding ? g.coefficient : (g.staticCoefficient ?? g.coefficient));
+    if (size <= max) return;
+    const limitU = max * su,
+      limitV = max * sv;
+    let nu: number, nv: number;
+    if (g.pyramid || !limitU || g.v === undefined) {
+      nu = Math.max(-limitU, Math.min(limitU, u));
+      nv = Math.max(-limitV, Math.min(limitV, v));
+    } else if (Math.abs(su - sv) < 1e-12) {
+      const scale = Math.min(1, max / size);
+      nu = u * scale;
+      nv = v * scale;
+    } else {
+      // Euclidean projection onto the kinetic ellipse. A radial clamp can eliminate valid traction on the strong axis.
+      const au = limitU * limitU,
+        av = limitV * limitV;
+      let low = 0,
+        high = Math.hypot(u * limitU, v * limitV);
+      for (let k = 0; k < 32; k++) {
+        const mid = (low + high) / 2;
+        if (((u * limitU) / (au + mid)) ** 2 + ((v * limitV) / (av + mid)) ** 2 > 1) low = mid;
+        else high = mid;
       }
+      nu = (u * au) / (au + high);
+      nv = (v * av) / (av + high);
+    }
+    f.impulse[g.u] = nu;
+    f.delta[g.u] = f.delta[g.u]! + nu - u;
+    if (apply) this.apply(f, g.u, nu - u, false);
+    if (g.v !== undefined) {
+      f.impulse[g.v] = nv;
+      f.delta[g.v] = f.delta[g.v]! + nv - v;
+      if (apply) this.apply(f, g.v, nv - v, false);
     }
   }
   solveVelocity(rows: ConstraintRows, o: RowSolverOptions): ConstraintConvergence {
@@ -217,41 +245,79 @@ export class RigidRowSolver {
         f.impulse[i] = j;
         this.apply(f, i, j, false);
       }
-    if (o.cones) this.projectCones(f, o.cones, true);
+    if (o.cones) for (const g of o.cones) this.projectCone(f, g, true);
     let residual = 0,
       iterations = 0;
-    for (let pass = 0; pass < o.iterations; pass++) {
-      residual = 0;
-      for (let i = 0; i < rows.size; i++) {
-        const m = f.mass[i]!;
-        if (!m) continue;
-        const old = f.impulse[i]!,
-          violation = f.target[i]! - this.speed(f, i) - f.softness[i]! * old,
-          projected = Math.min(f.upper[i]!, Math.max(f.lower[i]!, old + m * violation)) - old;
-        residual = Math.max(residual, Math.abs(projected) / m);
-        const scale =
-            (o.relaxation ?? 1) /
-            (jacobi ? Math.max(1, this.degree[f.a[i]!]!, this.degree[f.b[i]!]!) : 1),
-          dl = scale * projected;
-        f.impulse[i] = old + dl;
-        f.delta[i] = dl;
-        if (!jacobi) this.apply(f, i, dl, false);
-      }
-      if (o.cones) {
-        this.projectCones(f, o.cones, !jacobi);
+    const iterate = (sliding?: ReadonlySet<FrictionCone>) => {
+      for (let pass = 0; pass < o.iterations; pass++) {
         residual = 0;
-        for (let i = 0; i < rows.size; i++)
-          if (f.mass[i])
-            residual = Math.max(
-              residual,
-              (Math.abs(f.delta[i]!) / (f.mass[i]! * (o.relaxation ?? 1))) *
-                (jacobi ? Math.max(1, this.degree[f.a[i]!]!, this.degree[f.b[i]!]!) : 1),
-            );
+        let coneIndex = 0;
+        for (let i = 0; i < rows.size; i++) {
+          const m = f.mass[i]!;
+          if (!m) continue;
+          const old = f.impulse[i]!,
+            violation = f.target[i]! - this.speed(f, i) - f.softness[i]! * old,
+            projected = Math.min(f.upper[i]!, Math.max(f.lower[i]!, old + m * violation)) - old;
+          residual = Math.max(residual, Math.abs(projected) / m);
+          const scale =
+              (o.relaxation ?? 1) /
+              (jacobi ? Math.max(1, this.degree[f.a[i]!]!, this.degree[f.b[i]!]!) : 1),
+            dl = scale * projected;
+          f.impulse[i] = old + dl;
+          f.delta[i] = dl;
+          if (!jacobi) {
+            this.apply(f, i, dl, false);
+            while (o.cones?.[coneIndex] && (o.cones[coneIndex]!.v ?? o.cones[coneIndex]!.u) < i)
+              coneIndex++;
+            const cone = o.cones?.[coneIndex];
+            if (cone && (cone.v ?? cone.u) === i) {
+              this.projectCone(f, cone, true, sliding?.has(cone));
+              coneIndex++;
+            }
+          }
+        }
+        if (o.cones) {
+          if (jacobi)
+            for (const cone of o.cones) this.projectCone(f, cone, false, sliding?.has(cone));
+          residual = 0;
+          for (let i = 0; i < rows.size; i++)
+            if (f.mass[i])
+              residual = Math.max(
+                residual,
+                (Math.abs(f.delta[i]!) / (f.mass[i]! * (o.relaxation ?? 1))) *
+                  (jacobi ? Math.max(1, this.degree[f.a[i]!]!, this.degree[f.b[i]!]!) : 1),
+              );
+        }
+        if (jacobi)
+          for (let i = 0; i < rows.size; i++) if (f.mass[i]) this.apply(f, i, f.delta[i]!, false);
+        iterations++;
+        if (residual <= (o.tolerance ?? 0)) break;
       }
-      if (jacobi)
-        for (let i = 0; i < rows.size; i++) if (f.mass[i]) this.apply(f, i, f.delta[i]!, false);
-      iterations = pass + 1;
-      if (residual <= (o.tolerance ?? 0)) break;
+    };
+    iterate();
+    if (o.cones) {
+      const sliding = new Set<FrictionCone>();
+      for (const cone of o.cones) {
+        if (cone.staticCoefficient === undefined || cone.staticCoefficient === cone.coefficient)
+          continue;
+        const u = cone.u,
+          v = cone.v,
+          load = f.impulse[cone.normal]!,
+          limit = cone.staticCoefficient * load;
+        const tu = f.impulse[u]! / (cone.scaleU ?? 1),
+          tv = v === undefined ? 0 : f.impulse[v]! / (cone.scaleV ?? 1);
+        if (
+          (cone.pyramid ? Math.max(Math.abs(tu), Math.abs(tv)) : Math.hypot(tu, tv)) <
+          limit * (1 - 1e-5)
+        )
+          continue;
+        const slip = Math.hypot(
+          this.speed(f, u) - f.target[u]!,
+          v === undefined ? 0 : this.speed(f, v) - f.target[v]!,
+        );
+        if (load > 0 && slip > Math.max(1e-6, 2 * residual)) sliding.add(cone);
+      }
+      if (sliding.size) iterate(sliding);
     }
     return { iterations, residual };
   }
