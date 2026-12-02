@@ -167,21 +167,16 @@ export function connectParticleGroups(
     ),
   );
 }
-/** Registry for the standard particle, emitter, fluid, soft-mesh and cross-group contact extensions. */
-export function restoreStandardExtensions(
-  world: PhysicsWorld3D,
-  entries: readonly SavedExtension[],
-): void {
-  for (const e of entries) {
-    if (e.kind === "particle-group")
-      connectParticles(world, new ParticleSystem3D(), { name: e.name });
-    else if (e.kind === "group-contacts") {
-      const s = groupOptions(e.state);
-      connectParticleGroups(world, s.first, s.second, {
-        name: e.name,
-        friction: s.friction,
-        restitution: s.restitution,
-      });
-    } else throw new Error("Supply a loader for extension " + e.kind);
-  }
+/** Reinstall a saved particle group or a pair of connected groups. */
+export function restoreParticleConnection(world: PhysicsWorld3D, e: SavedExtension): void {
+  if (e.kind === "particle-group")
+    connectParticles(world, new ParticleSystem3D(), { name: e.name });
+  else if (e.kind === "group-contacts") {
+    const s = groupOptions(e.state);
+    connectParticleGroups(world, s.first, s.second, {
+      name: e.name,
+      friction: s.friction,
+      restitution: s.restitution,
+    });
+  } else throw new Error("Supply a loader for extension " + e.kind);
 }

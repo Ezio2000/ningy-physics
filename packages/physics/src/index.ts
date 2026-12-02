@@ -23,3 +23,4 @@ export {
   parallelAxis3D,
   polyhedralMass,
 } from "@ningy/physics-dynamics";
+export * from "./articulation/index.js";

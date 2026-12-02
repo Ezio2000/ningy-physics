@@ -54,6 +54,10 @@
     "./compute": {
       "types": "./dist/compute/index.d.ts",
       "import": "./dist/compute/index.js"
+    },
+    "./articulation": {
+      "types": "./dist/articulation/index.d.ts",
+      "import": "./dist/articulation/index.js"
     }
   },
   "scripts": {
@@ -74,6 +78,7 @@
     "@ningy/physics-diagnostics": "workspace:*",
     "@ningy/physics-serialization": "workspace:*",
     "@ningy/physics-core": "workspace:*",
-    "@ningy/physics-compute": "workspace:*"
+    "@ningy/physics-compute": "workspace:*",
+    "@ningy/physics-articulation": "workspace:*"
   }
 }

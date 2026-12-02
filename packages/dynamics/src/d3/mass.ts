@@ -31,7 +31,7 @@ function diagonal(
 ): MassProperties3D {
   return {
     mass: positive(mass, "mass"),
-    center,
+    center: [...center],
     inertia: [mass * radial, mass * axial, mass * radial, 0, 0, 0],
   };
 }

@@ -48,6 +48,9 @@
     },
     {
       "path": "../compute/tsconfig.build.json"
+    },
+    {
+      "path": "../articulation/tsconfig.build.json"
     }
   ]
 }

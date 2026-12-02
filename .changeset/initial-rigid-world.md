@@ -13,6 +13,7 @@
 "@ningy/physics-world": minor
 "@ningy/physics-serialization": minor
 "@ningy/physics-compute": minor
+"@ningy/physics-articulation": minor
 "@ningy/physics-particles": minor
 "@ningy/physics-softbody": minor
 "@ningy/physics-fluid": minor

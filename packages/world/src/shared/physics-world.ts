@@ -186,7 +186,7 @@ export abstract class PhysicsWorld<V extends readonly number[], Definition, Stat
     }
   }
   private tickSettings: WorldSettings<V> | undefined;
-  protected get effectiveSettings(): WorldSettings<V> {
+  get effectiveSettings(): WorldSettings<V> {
     return this.tickSettings ?? this.configuration.resolve();
   }
   private sweep: { broadPhase: LinearSweep; impact: ContactBatch } | undefined;

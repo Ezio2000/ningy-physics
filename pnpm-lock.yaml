@@ -17,6 +17,9 @@ importers:
       '@ningy/physics':
         specifier: workspace:*
         version: link:packages/physics
+      '@ningy/physics-articulation':
+        specifier: workspace:*
+        version: link:packages/articulation
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:packages/collision
@@ -110,6 +113,18 @@ importers:
       '@ningy/physics-compute':
         specifier: workspace:*
         version: link:../../packages/compute
+
+  packages/articulation:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-dynamics':
+        specifier: workspace:*
+        version: link:../dynamics
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
 
   packages/collision:
     dependencies:
@@ -246,6 +261,9 @@ importers:
 
   packages/physics:
     dependencies:
+      '@ningy/physics-articulation':
+        specifier: workspace:*
+        version: link:../articulation
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:../collision
