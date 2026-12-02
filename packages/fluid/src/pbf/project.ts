@@ -14,7 +14,7 @@ export function projectDensity(
     p = particles.data.fields,
     alpha = s.densityCompliance / (h * h);
   for (let pass = 0; pass < s.densityIterations; pass++) {
-    neighbors.evaluate(particles, s.smoothingRadius, s.restDensity, true);
+    neighbors.evaluate(particles, s, true);
     const f = neighbors.scratch.fields;
     let active = false;
     for (let i = 0; i < n; i++) {
@@ -25,17 +25,18 @@ export function projectDensity(
       const next = den > 0 ? Math.min(0, old - (error + alpha * old) / den) : 0;
       f.delta[i] = s.relaxation * (next - old);
       f.lambda[i] = old + f.delta[i]!;
-      f.dx[i] = 0;
-      f.dy[i] = 0;
-      f.dz[i] = 0;
+      const correction = p.invMass[i]! * f.delta[i]!;
+      f.dx[i] = correction * f.bgx[i]!;
+      f.dy[i] = correction * f.bgy[i]!;
+      f.dz[i] = correction * f.bgz[i]!;
       if (f.delta[i] !== 0) active = true;
     }
     if (!active) break;
-    neighbors.grid.forEachPair((a, b, dx, dy, dz, r2) => {
-      const t = neighbors.h2 - r2,
-        k =
-          (6 * neighbors.poly6 * t * t * (f.delta[a]! * p.mass[b]! + f.delta[b]! * p.mass[a]!)) /
-          s.restDensity;
+    neighbors.forEachPair((a, b, dx, dy, dz, r2) => {
+      const k =
+        (neighbors.kernel.gradientFactor(r2) *
+          (f.delta[a]! * p.mass[b]! + f.delta[b]! * p.mass[a]!)) /
+        s.restDensity;
       const wa = k * p.invMass[a]!,
         wb = k * p.invMass[b]!;
       f.dx[a] = f.dx[a]! + wa * dx;

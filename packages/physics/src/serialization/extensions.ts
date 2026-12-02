@@ -1,3 +1,4 @@
+import { Buoyancy } from "../fluid/buoyancy.js";
 import { installSoftConnection } from "../softbody/connect.js";
 import { RaycastVehicle } from "@ningy/physics-vehicle";
 import { CapsuleCharacter } from "@ningy/physics-character";
@@ -21,6 +22,7 @@ const factories: ReadonlyMap<string, Loader> = new Map<string, Loader>([
   ],
   ["soft-surface-contact", installSoftConnection],
   ["rigid-particle-attachment", installSoftConnection],
+  ["buoyancy", Buoyancy.installSaved],
   ["particle-group", restoreParticleConnection],
   ["group-contacts", restoreParticleConnection],
   [

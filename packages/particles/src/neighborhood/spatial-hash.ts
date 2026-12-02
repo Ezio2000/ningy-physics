@@ -60,6 +60,36 @@ export class SpatialHash3D {
       this.heads[bucket] = i;
     }
   }
+  /** Visit rows within the configured radius of an arbitrary point in the last rebuilt positions. */
+  near(
+    x: number,
+    y: number,
+    z: number,
+    visit: (row: number, distanceSquared: number) => void,
+  ): void {
+    const p = this.points;
+    if (!p) return;
+    const rx = cell(x, this.radius),
+      ry = cell(y, this.radius),
+      rz = cell(z, this.radius),
+      mask = this.heads.length - 1,
+      lim = this.radius * this.radius;
+    for (let k = -1; k <= 1; k++)
+      for (let j = -1; j <= 1; j++)
+        for (let i = -1; i <= 1; i++) {
+          const cx = rx + i,
+            cy = ry + j,
+            cz = rz + k;
+          for (let n = this.heads[hash(cx, cy, cz) & mask]!; n >= 0; n = this.next[n]!) {
+            if (this.cx[n] !== cx || this.cy[n] !== cy || this.cz[n] !== cz) continue;
+            const dx = p.x[n]! - x,
+              dy = p.y[n]! - y,
+              dz = p.z[n]! - z,
+              d = dx * dx + dy * dy + dz * dz;
+            if (d < lim) visit(n, d);
+          }
+        }
+  }
   /** Enumerate each unordered pair once. Positions must stay fixed after rebuild. */
   forEachPair(visit: PairVisitor): void {
     const p = this.points;

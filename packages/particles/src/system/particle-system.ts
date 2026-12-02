@@ -192,6 +192,15 @@ export class ParticleSystem3D {
     this.requireIdle();
     this.erase(id);
   }
+  applyImpulse(id: ParticleId, impulse: Vector3): void {
+    checkVector(impulse, 3, "particle impulse");
+    const i = this.row(id),
+      f = this.data.fields,
+      m = f.invMass[i]!;
+    f.vx[i] = f.vx[i]! + m * impulse[0];
+    f.vy[i] = f.vy[i]! + m * impulse[1];
+    f.vz[i] = f.vz[i]! + m * impulse[2];
+  }
   applyForce(id: ParticleId, force: Vector3): void {
     checkVector(force, 3, "force");
     const i = this.row(id),
