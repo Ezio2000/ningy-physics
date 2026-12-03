@@ -126,6 +126,22 @@ describe("XPBD particle system", () => {
     expect(p.position[onRock * 3 + 1]).toBeCloseTo(1.1, 2);
   });
 
+  it("separates particles whose centres coincide", () => {
+    const system = new ParticleSystem3({ gravity: [0, 0, 0] });
+    const a = system.particles.add({ position: [0, 0, 0], mass: 1, radius: 0.1 });
+    const b = system.particles.add({ position: [0, 0, 0], mass: 1, radius: 0.1 });
+    system.step(1 / 60);
+    const p = system.particles.columns.position;
+    const gap = Math.hypot(
+      p[a * 3]! - p[b * 3]!,
+      p[a * 3 + 1]! - p[b * 3 + 1]!,
+      p[a * 3 + 2]! - p[b * 3 + 2]!,
+    );
+    expect(gap).toBeGreaterThanOrEqual(0.2 - 1e-9);
+    const v = system.particles.columns.velocity;
+    for (let axis = 0; axis < 3; axis++) expect(v[a * 3 + axis]! + v[b * 3 + axis]!).toBe(0);
+  });
+
   it("does not create energy when friction drags a body's end", () => {
     // A particle sliding along the end of a long box: the box's angular
     // term along the tangent is much larger than along the normal.

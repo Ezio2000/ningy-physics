@@ -492,24 +492,41 @@ export class ParticleSystem3 {
   /** Keeps particle pairs at least the sum of their radii apart. */
   private solvePairs(p: ParticleColumns): void {
     const x = p.position;
+    const previous = p.previous;
     const w = p.inverseMass;
     for (let k = 0; k < this.pairCount; k++) {
       const i = this.pairs[k * 2]!;
       const j = this.pairs[k * 2 + 1]!;
-      const dx = x[i * 3]! - x[j * 3]!;
-      const dy = x[i * 3 + 1]! - x[j * 3 + 1]!;
-      const dz = x[i * 3 + 2]! - x[j * 3 + 2]!;
-      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      let nx = x[i * 3]! - x[j * 3]!;
+      let ny = x[i * 3 + 1]! - x[j * 3 + 1]!;
+      let nz = x[i * 3 + 2]! - x[j * 3 + 2]!;
+      let distance = Math.sqrt(nx * nx + ny * ny + nz * nz);
       const target = p.radius[i]! + p.radius[j]!;
-      if (distance >= target || distance < 1e-12) continue;
-      const wSum = w[i]! + w[j]!;
-      const s = (target - distance) / (wSum * distance);
-      x[i * 3] = x[i * 3]! + w[i]! * s * dx;
-      x[i * 3 + 1] = x[i * 3 + 1]! + w[i]! * s * dy;
-      x[i * 3 + 2] = x[i * 3 + 2]! + w[i]! * s * dz;
-      x[j * 3] = x[j * 3]! - w[j]! * s * dx;
-      x[j * 3 + 1] = x[j * 3 + 1]! - w[j]! * s * dy;
-      x[j * 3 + 2] = x[j * 3 + 2]! - w[j]! * s * dz;
+      if (distance >= target) continue;
+      let length = distance;
+      if (length < 1e-12) {
+        // Coincident centres have no direction: separate them along their
+        // separation at the sub-step start (the side each came from), or
+        // along +x when that coincides too, so the overlap still resolves.
+        distance = 0;
+        nx = previous[i * 3]! - previous[j * 3]!;
+        ny = previous[i * 3 + 1]! - previous[j * 3 + 1]!;
+        nz = previous[i * 3 + 2]! - previous[j * 3 + 2]!;
+        length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (length < 1e-12) {
+          nx = 1;
+          ny = 0;
+          nz = 0;
+          length = 1;
+        }
+      }
+      const s = (target - distance) / ((w[i]! + w[j]!) * length);
+      x[i * 3] = x[i * 3]! + w[i]! * s * nx;
+      x[i * 3 + 1] = x[i * 3 + 1]! + w[i]! * s * ny;
+      x[i * 3 + 2] = x[i * 3 + 2]! + w[i]! * s * nz;
+      x[j * 3] = x[j * 3]! - w[j]! * s * nx;
+      x[j * 3 + 1] = x[j * 3 + 1]! - w[j]! * s * ny;
+      x[j * 3 + 2] = x[j * 3 + 2]! - w[j]! * s * nz;
     }
   }
 
