@@ -190,6 +190,24 @@ describe("ConfigurationStore", () => {
     expect(store.hasObjectOverrides("ice")).toBe(false);
   });
 
+  it("revalidates overriding layers when an inherited world or preset value changes", () => {
+    const store = createStore();
+    store.set(material, { dynamicFriction: 0.55 }, { object: "ice" });
+    expect(() => store.set(material, { staticFriction: 0.52 })).toThrow(/exceeds static/);
+    expect(store.resolve(material).staticFriction).toBe(0.6);
+    const ice = store.resolve(material, { object: "ice" });
+    expect(ice.dynamicFriction).toBeLessThanOrEqual(ice.staticFriction);
+
+    const presets = new PresetRegistry().register({
+      name: "slippery",
+      values: { material: { staticFriction: 0.52 } },
+    });
+    const withPresets = new ConfigurationStore(store.registry, presets);
+    withPresets.set(material, { dynamicFriction: 0.55 }, { object: 3 });
+    expect(() => withPresets.applyPreset("slippery")).toThrow(/exceeds static/);
+    expect(withPresets.activePresets).toEqual([]);
+  });
+
   it("keeps numeric and string object keys distinct when coalescing and validating", () => {
     const store = createStore();
     const seen: ParameterChange[][] = [];

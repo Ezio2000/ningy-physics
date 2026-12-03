@@ -412,24 +412,44 @@ export class ConfigurationStore {
     }
   }
 
+  /**
+   * Checks schema invariants for every resolution the transaction changed:
+   * each written layer and, for preset or world writes, every system, group
+   * and object layer overriding the same schema, since those inherit the new
+   * value. Layers without overrides of the schema resolve to the world values
+   * and are covered by the world check.
+   */
   private validateInvariants(): void {
     const checked = new Set<string>();
+    const inheritedChecked = new Set<string>();
+    const check = (
+      schema: ParameterSchema,
+      level: ScopeLevel,
+      target: string | number | undefined,
+    ): void => {
+      const id = `${schema.id}|${scopeId(level === "preset" ? "world" : level, target)}`;
+      if (checked.has(id)) return;
+      checked.add(id);
+      const message = schema.validate!(this.resolve(schema, scopePath(level, target)));
+      if (message !== undefined) throw new ValidationError(schema.id, message);
+    };
+    const checkOverriding = (
+      schema: ParameterSchema,
+      level: OverrideLevel,
+      layers: ReadonlyMap<string | number, Layer>,
+    ): void => {
+      for (const [key, layer] of layers) if (layer.has(schema.id)) check(schema, level, key);
+    };
     for (const change of this.changes) {
       const schema = this.registry.require(change.schema);
       if (schema.validate === undefined) continue;
-      const path: ScopeTarget =
-        change.level === "system"
-          ? { system: change.target as string }
-          : change.level === "group"
-            ? { group: change.target as string }
-            : change.level === "object"
-              ? { object: change.target as ObjectKey }
-              : {};
-      const id = `${schema.id}|${scopeId(change)}`;
-      if (checked.has(id)) continue;
-      checked.add(id);
-      const message = schema.validate(this.resolve(schema, path));
-      if (message !== undefined) throw new ValidationError(schema.id, message);
+      check(schema, change.level, change.target);
+      if (change.level !== "preset" && change.level !== "world") continue;
+      if (inheritedChecked.has(schema.id)) continue;
+      inheritedChecked.add(schema.id);
+      checkOverriding(schema, "system", this.systemLayers);
+      checkOverriding(schema, "group", this.groupLayers);
+      checkOverriding(schema, "object", this.objectLayers);
     }
   }
 
@@ -474,18 +494,33 @@ function mapEntries<V, R>(map: Map<string, V>, transform: (value: V) => R): Reco
 }
 
 /**
- * Identifies the override layer a change was written to. The key type is part
+ * Identifies an override layer. The key type is part
  * of the id because object layers keep numeric `1` and string `"1"` distinct.
  */
-function scopeId(change: ParameterChange): string {
-  return `${change.level}|${typeof change.target}:${String(change.target)}`;
+function scopeId(level: ScopeLevel, target: string | number | undefined): string {
+  return `${level}|${typeof target}:${String(target)}`;
+}
+
+/** Resolution path of the layer at `level`; the object path skips system and group. */
+function scopePath(level: ScopeLevel, target: string | number | undefined): ScopeTarget {
+  switch (level) {
+    case "preset":
+    case "world":
+      return {};
+    case "system":
+      return { system: target as string };
+    case "group":
+      return { group: target as string };
+    case "object":
+      return { object: target as ObjectKey };
+  }
 }
 
 /** Merges repeated writes of one override into a single change and drops no-ops. */
 function coalesce(changes: readonly ParameterChange[]): ParameterChange[] {
   const merged = new Map<string, ParameterChange>();
   for (const change of changes) {
-    const id = `${scopeId(change)}|${change.schema}|${change.key}`;
+    const id = `${scopeId(change.level, change.target)}|${change.schema}|${change.key}`;
     const first = merged.get(id);
     merged.set(id, first === undefined ? change : { ...change, previous: first.previous });
   }
