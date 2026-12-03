@@ -176,9 +176,14 @@ export class WasmWorkerPool {
     Atomics.add(ints, GENERATION, 1);
     Atomics.notify(ints, GENERATION);
     const end = Math.floor(count / this.threads);
-    (this.instance.exports[name] as (...a: number[]) => void)(0, end, ...args);
-    while (Atomics.load(ints, PENDING) !== 0) {
-      // Spin: kernels are short and the browser main thread cannot wait.
+    try {
+      (this.instance.exports[name] as (...a: number[]) => void)(0, end, ...args);
+    } finally {
+      // Also when this thread's slice traps: the next call reuses the
+      // control block, so the workers must finish this job first.
+      while (Atomics.load(ints, PENDING) !== 0) {
+        // Spin: kernels are short and the browser main thread cannot wait.
+      }
     }
     if (Atomics.load(ints, ERROR) !== 0) {
       throw new ContractError(`Kernel "${name}" failed in a worker`);

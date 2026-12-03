@@ -154,4 +154,53 @@ describe("worker pool", () => {
     }
     expect(() => pool.parallelFor("scale", 1, [ptr, 1])).toThrow(ContractError);
   });
+
+  it("lets the workers finish before rethrowing a trap on the calling thread", async () => {
+    // Params: 0 begin, 1 end, 2 ptr; local 3 = counter. The calling thread's
+    // slice (begin 0) loads out of bounds; the worker spins, then marks ptr.
+    const kernel = new Code()
+      .get(0)
+      .i32Eqz()
+      .if()
+      .i32(-1)
+      .i32Load()
+      .drop()
+      .end()
+      .block()
+      .loop()
+      .get(3)
+      .i32(20_000_000)
+      .i32GeS()
+      .brIf(1)
+      .get(3)
+      .i32(1)
+      .i32Add()
+      .set(3)
+      .br(0)
+      .end()
+      .end()
+      .get(2)
+      .i32(1)
+      .i32Store();
+    const bytes = new WasmModuleBuilder()
+      .importMemory(1, 16, true)
+      .addFunction("mark", [I32, I32, I32], [], [I32], kernel)
+      .build();
+    const memory = new api.Memory({ initial: 1, maximum: 16, shared: true });
+    const arena = new WasmArena(memory, 16);
+    const ptr = arena.allocate(4, 4);
+    const pool = await WasmWorkerPool.create({
+      module: await api.compile(bytes),
+      arena,
+      functions: ["mark"],
+      workers: 1,
+      spawn: spawnNode,
+    });
+    try {
+      expect(() => pool.parallelFor("mark", 2, [ptr])).toThrow(/out of bounds/);
+      expect(new Int32Array(memory.buffer, ptr, 1)[0]).toBe(1);
+    } finally {
+      pool.dispose();
+    }
+  });
 });
