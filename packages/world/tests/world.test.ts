@@ -284,6 +284,18 @@ describe("sleep", () => {
     expect(world.isAwake(body)).toBe(false);
     expect(world.getPosition(body).y).toBe(5);
   });
+  it("lets bodies resting on a still kinematic platform sleep", () => {
+    const world = new PhysicsWorld3D({ gravity: [0, -10, 0], clock: fixedClock });
+    const platform = world.createBody({ type: "kinematic", position: [0, -0.5, 0] });
+    world.createCollider(platform, { shape: new BoxShape({ x: 5, y: 0.5, z: 5 }) });
+    const box = world.createBody({ position: [0, 0.5, 0] });
+    world.createCollider(box, { shape: new BoxShape({ x: 0.5, y: 0.5, z: 0.5 }) });
+    for (let i = 0; i < 180; i++) world.simulate();
+    expect(world.isAwake(box)).toBe(false);
+    world.setLinearVelocity(platform, [1, 0, 0]);
+    world.simulate();
+    expect(world.isAwake(box)).toBe(true);
+  });
 });
 
 describe("sleeping bodies losing support", () => {

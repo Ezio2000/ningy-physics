@@ -1135,8 +1135,14 @@ export abstract class PhysicsWorldBase<
   private stageNarrowPhase(): void {
     const c = this.colliders.columns;
     const b = this.bodies.columns;
-    const isMoving = (body: number) =>
-      b.type[body] !== BODY_STATIC && (b.flags[body]! & BODY_AWAKE) !== 0;
+    // Kinematic bodies never sleep, so they disturb neighbours only while
+    // they actually move.
+    const isMoving = (body: number) => {
+      const type = b.type[body];
+      if (type === BODY_STATIC) return false;
+      if (type === BODY_KINEMATIC) return !this.isResting(body, Number.MIN_VALUE, Number.MIN_VALUE);
+      return (b.flags[body]! & BODY_AWAKE) !== 0;
+    };
     this.contacts.collide({
       speculativeDistance: this.collision.speculativeDistance,
       edgeAxisTolerance: this.collision.edgeAxisTolerance,
