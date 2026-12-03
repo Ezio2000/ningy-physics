@@ -257,6 +257,32 @@ describe("lifecycle", () => {
   });
 });
 
+describe("sleeping bodies losing support", () => {
+  function sleepingOnGround() {
+    const world = new PhysicsWorld3D({ gravity: [0, -10, 0], clock: fixedClock });
+    const ground = createGround(world);
+    const ball = world.createBody({ position: [0, 0.5, 0] });
+    world.createCollider(ball, { shape: new SphereShape(0.5) });
+    for (let i = 0; i < 120 && world.isAwake(ball); i++) world.simulate();
+    expect(world.isAwake(ball)).toBe(false);
+    return { world, ground, ball };
+  }
+
+  it("wakes when the supporting body is destroyed", () => {
+    const { world, ground, ball } = sleepingOnGround();
+    world.destroyBody(ground);
+    for (let i = 0; i < 10; i++) world.simulate();
+    expect(world.getPosition(ball).y).toBeLessThan(0.4);
+  });
+
+  it("wakes when the supporting body is teleported away", () => {
+    const { world, ground, ball } = sleepingOnGround();
+    world.setPosition(ground, [0, -100, 0]);
+    for (let i = 0; i < 10; i++) world.simulate();
+    expect(world.getPosition(ball).y).toBeLessThan(0.4);
+  });
+});
+
 describe("forces across substeps", () => {
   function pushedVelocity(substeps: number, field: boolean): number {
     const world = new PhysicsWorld3D({

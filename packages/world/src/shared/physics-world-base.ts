@@ -911,11 +911,15 @@ export abstract class PhysicsWorldBase<
     return row;
   }
 
-  /** Refreshes collider poses and proxies of one body after a teleport. */
+  /**
+   * Refreshes collider poses and proxies of one body after a teleport, and
+   * wakes the bodies it touched: their contacts may no longer hold them.
+   */
   protected updateBodyColliders(body: Entity): void {
     this.syncColliderBodyRows();
     const c = this.colliders.columns;
     for (const collider of this.bodyColliders.get(body) ?? []) {
+      this.wakeTouching(collider);
       const row = this.colliders.rowOf(collider);
       this.colliders.updatePose(row, this.bodies.columns);
       this.broadPhase.moveProxy(c.proxy[row]!, c.aabb, row * 6);
@@ -929,6 +933,29 @@ export abstract class PhysicsWorldBase<
     const c = this.colliders.columns;
     for (let row = 0; row < this.colliders.size; row++) {
       c.bodyRow[row] = this.bodies.rowOf(c.body[row]! as Entity);
+    }
+  }
+
+  /**
+   * Wakes the dynamic bodies on the other side of `collider`'s touching
+   * contacts. Called before those contacts change outside the solver
+   * (collider removed, body teleported), which the sleep test cannot see.
+   */
+  private wakeTouching(collider: Entity): void {
+    const contacts = this.contacts.contacts;
+    const cc = contacts.columns;
+    const c = this.colliders.columns;
+    const b = this.bodies.columns;
+    for (let row = 0; row < contacts.size; row++) {
+      if ((cc.flags[row]! & (CONTACT_TOUCHING | CONTACT_SENSOR)) !== CONTACT_TOUCHING) continue;
+      const colliderA = cc.colliderA[row]! as Entity;
+      const colliderB = cc.colliderB[row]! as Entity;
+      if (colliderA !== collider && colliderB !== collider) continue;
+      const other = colliderA === collider ? colliderB : colliderA;
+      // Body rows are looked up directly: a body removal may have left the
+      // cached collider → body rows stale.
+      const body = this.bodies.rowOf(c.body[this.colliders.rowOf(other)]! as Entity);
+      if (body >= 0 && b.type[body] === BODY_DYNAMIC) this.bodies.setAwake(body, true);
     }
   }
 
@@ -1382,6 +1409,7 @@ export abstract class PhysicsWorldBase<
   private releaseCollider(row: number, collider: Entity): void {
     const c = this.colliders.columns;
     this.broadPhase.destroyProxy(c.proxy[row]!);
+    this.wakeTouching(collider);
     this.contacts.removeContactsOf(collider);
     this.flushContactEvents();
     const body = c.body[row]! as Entity;
