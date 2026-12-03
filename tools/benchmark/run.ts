@@ -8,6 +8,7 @@ import { collisionCases } from "../../benchmarks/collision/collision.bench.ts";
 import { ecsCases } from "../../benchmarks/ecs/ecs.bench.ts";
 import { worldCases } from "../../benchmarks/world/world.bench.ts";
 import { world2Cases } from "../../benchmarks/world/world2.bench.ts";
+import { particleCases } from "../../benchmarks/particles/particles.bench.ts";
 import { type BenchmarkCase, formatResults, runCase } from "./harness.ts";
 
 const suites: Record<string, () => BenchmarkCase[]> = {
@@ -15,6 +16,7 @@ const suites: Record<string, () => BenchmarkCase[]> = {
   collision: collisionCases,
   world: worldCases,
   world2d: world2Cases,
+  particles: particleCases,
 };
 
 const selected = process.argv.slice(2);
