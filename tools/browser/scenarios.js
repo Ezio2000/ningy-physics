@@ -1,7 +1,7 @@
 // Scenarios shared by Node and the browser smoke test. They use only the
 // published entry points (bare specifiers resolved by node_modules or an
-// import map) and Web-standard APIs (crypto.subtle), and return SHA-256
-// hashes of encoded world states so hosts can be compared bit for bit.
+// import map or a bundle) and only ECMAScript, and return 64-bit
+// fingerprints of encoded world states so hosts can be compared bit for bit.
 import { BoxShape, SphereShape, PolygonShape2, CircleShape2 } from "@ningy/physics-collision";
 import {
   PhysicsWorld2D,
@@ -16,14 +16,22 @@ import {
   createWasmFluidKernels,
 } from "@ningy/physics-fluid";
 import { detectCompute } from "@ningy/physics-compute";
-import { StrictMath } from "@ningy/physics-core";
+import { StrictMath, fnv1a32 } from "@ningy/physics-core";
 import { createWorld3D, Shapes3D } from "@ningy/physics";
 
 const clock = () => 0;
 
-async function sha256(bytes) {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+/**
+ * 64-bit fingerprint (two FNV-1a passes with different seeds). Portable to
+ * hosts without crypto.subtle (mini-games); collisions are irrelevant here.
+ */
+async function fingerprint(bytes) {
+  const data =
+    bytes instanceof Uint8Array
+      ? bytes
+      : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const hex = (n) => (n >>> 0).toString(16).padStart(8, "0");
+  return hex(fnv1a32(data)) + hex(fnv1a32(data, 0x9e3779b9));
 }
 
 function pyramid3() {
@@ -119,7 +127,7 @@ async function mathFingerprints() {
   for (const [name, f] of Object.entries(functions)) {
     const values = new Float64Array(inputs.length);
     for (let i = 0; i < inputs.length; i++) values[i] = f(inputs[i]);
-    out[name] = (await sha256(values)).slice(0, 16);
+    out[name] = (await fingerprint(values)).slice(0, 16);
   }
   return out;
 }
@@ -132,11 +140,11 @@ export async function runScenarios(spawn) {
 
   const w3 = pyramid3();
   for (let k = 0; k < 120; k++) w3.simulate();
-  results.world3 = await sha256(encodeWorldState(w3.saveState()));
+  results.world3 = await fingerprint(encodeWorldState(w3.saveState()));
 
   const w2 = pyramid2();
   for (let k = 0; k < 120; k++) w2.simulate();
-  results.world2 = await sha256(encodeWorldState(w2.saveState()));
+  results.world2 = await fingerprint(encodeWorldState(w2.saveState()));
 
   // Snapshot: save, continue, load the bytes into a fresh world, continue.
   const a = pyramid3();
@@ -147,8 +155,8 @@ export async function runScenarios(spawn) {
   b.loadState(decodeWorldState(bytes, 3));
   for (let k = 0; k < 30; k++) b.simulate();
   const [ha, hb] = [
-    await sha256(encodeWorldState(a.saveState())),
-    await sha256(encodeWorldState(b.saveState())),
+    await fingerprint(encodeWorldState(a.saveState())),
+    await fingerprint(encodeWorldState(b.saveState())),
   ];
   results.snapshotContinuesExactly = ha === hb;
 
@@ -173,7 +181,7 @@ export async function runScenarios(spawn) {
     const kernels = await create();
     const world = fluidWorld(kernels);
     for (let k = 0; k < 30; k++) world.simulate();
-    fluids[name] = await sha256(encodeWorldState(world.saveState()));
+    fluids[name] = await fingerprint(encodeWorldState(world.saveState()));
     kernels.dispose();
   }
   results.fluid = fluids;
