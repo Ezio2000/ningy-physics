@@ -34,3 +34,10 @@
 - 状态管理（ADR-0010）：core 的 `encodeState` / `decodeState`（二进制状态编码，扩展编码器）与 `encodeUtf8` / `decodeUtf8`；`HandleTable`、`SparseSet`、`DenseArray`、`SoaStore`、`EntityRows`、`BlockAllocator`、ECS 存储与 `World`、刚体 / 碰撞体 / 关节 / 接触存储、`ContactManager`、`DynamicAabbTree`、`TreeBroadPhase`、`ChangeTracker`、`FixedTimestep` 的 `saveState` / `loadState`；世界的 `saveState` / `loadState`、`registerStateExtension`、`encodeWorldState` / `decodeWorldState`、`RollbackSession`、`replay`；粒子系统、流体、车辆与角色控制器的状态。`ConvexHullShape.points` 保存构建输入点；`DynamicAabbTree.isProxy`。
 - particles：运动碰撞体按子步位姿参与碰撞；与动态刚体的接触双向耦合（`twoWayCoupling`，默认开启）；粒子摩擦系数（`ParticleInit.friction`）按 `material.frictionCombine` 与碰撞体组合；附着粒子不与所附着刚体碰撞；`forEachSurface` 表面查询；`SpatialHash3.neighborLists`。移除未使用的 `ParticleConstraintSet.beginStep`。
 - diagnostics（新包）：`StageProfiler`、`maxPenetration`、能量 / 动量 / 关节误差指标（2D 与 3D）、`WorldMonitor`、`DebugDrawBuffer` 与 `drawWorld3D` / `drawWorld2D`、`runParameterLab` 与 `formatLabResults`；示例 `pnpm lab`。ECS 调度器新增 `observer`（`SchedulerObserver`）。
+- PR 审查修复（行为与接口变化）：
+  - 世界存档格式升到版本 2：新增 `pipeline`（调度器的变更检测 tick），不读取旧版本。
+  - ECS：world tick 从 1 开始，系统运行后再推进；变更 tick 列改为 `Float64Array`；`SystemScheduler` 新增 `saveState` / `loadState` 与 `flush` 选项（`"afterEachSystem"` / `"afterRun"`）；物理管线中扩展阶段排队的结构变更在每个子步结束后统一应用。
+  - 力场接口：`ForceField2` / `ForceField3.apply(bodies, dt)` 直接写速度，不再写力累加器；通过 API 施加的力在整个固定步的所有子步中生效。
+  - `STAGE.collisionBounds` 移到 `STAGE.continuous` 之后、`STAGE.sleep` 之前；宽相 margin 取 `max(aabbMargin, speculativeDistance)`。
+  - 新增 `ConfigurationStore.checkNewObject`、`ParticleSystem3.allocatePhase`（粒子存档含 `nextPhase`）。
+  - 修复：休眠刚体失去支撑不醒、`putToSleep` 立即被唤醒、静止运动学刚体上无法休眠、`timeToSleep: 0` 冻结运动刚体、创建失败留下半成品实体、查询回调重入截断遍历、小惯量刚体无法旋转、部分锁轴刚体的关节角约束失效、距离关节切换模式残留冲量、CCD 旋转扫掠漏检、2D 共线胶囊假接触、角色台阶失败穿墙、车辆动态地面能量注入与后加底盘碰撞体、粒子对向穿透与运动碰撞体漏检、流体 phase 冲突、软体块体积抵消、`BitSet.containsAll`、二分法端点根、配置默认值与对象键、继承层重校验、句柄表重复空闲槽、`StrictMath` 超大参数、命令缓冲重放、大数组 `push(...)` 栈溢出。
