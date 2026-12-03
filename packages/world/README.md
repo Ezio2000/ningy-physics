@@ -12,8 +12,9 @@
 - 事件与查询：接触开始 / 结束事件（`contactBegan` / `contactEnded`，亦可从 ECS 事件队列读取）、射线、AABB 查询、统计信息。
 - 连续碰撞（`collision.continuous`，默认开启）：一步内运动超过 `continuousThreshold` × 最小碰撞体尺度的动态物体，对静态碰撞体求最早撞击时刻并回退到该位姿（保留速度），防止穿透薄墙；`statistics.continuousBodyCount` 记录回退的物体数。设计见 [ADR-0006](../../docs/adr/0006-convex-collision-and-continuous.md)。
 - 关节：`createJoint(descriptor)` 以世界坐标的锚点与轴创建关节（2D：`distance`、`revolute`、`prismatic`、`weld`、`mouse`；3D：`spherical`、`revolute`、`prismatic`、`fixed`、`distance`、`mouse`）。`limits`、`motor`、`spring` 出现即启用，运行时用 `setJointLimits` / `setJointMotor` / `setJointSpring` 修改；`getJointAngle`、`getJointTranslation`、`getJointForce`、`getJointTorque` 读取坐标与上一子步的约束反力；`setMouseTarget` 移动鼠标关节目标。相连物体默认不碰撞（`collideConnected: true` 保留碰撞）；关节参与物理岛与唤醒，随任一物体删除。距离关节没有弹簧与限制时为刚性杆，只有限制时为绳。设计见 [ADR-0005](../../docs/adr/0005-joint-solver.md)。
+- 状态、回滚与重放：`saveState()` 在两步之间返回完整的模拟状态（实体与各存储、Broad Phase 树、带热启动冲量的接触、配置与尚未应用的变更、步长累加器、已注册的扩展），`loadState(state)` 使之后每一步逐位相同；之后创建的句柄失效。`encodeWorldState` / `decodeWorldState` 把状态编码为平台无关的二进制（内置 2D / 3D 形状编码器，凸包按构建输入点重建以保证结构一致）。不是本进程 `saveState` 产生的状态视为不可信：加载时做跨存储一致性检查，出错时恢复原状态并抛出 `ValidationError`。`RollbackSession` 记录每步输入与关键帧，`advance` / `rewind` / `correct` 实现回滚网络同步中的预测与修正；`replay` 从初始状态重放录制。粒子系统、流体与车辆自动作为状态扩展加入；角色控制器由用户以 `registerStateExtension` 注册。力场、管线阶段与观察者属于设置而非状态，加载目标需要相同的设置。设计见 [ADR-0010](../../docs/adr/0010-state-snapshots-rollback-replay.md)。
 
-模拟期间（扩展阶段内）不能直接创建或销毁刚体，应使用 `world.ecs.commands`。
+模拟期间（扩展阶段内）不能直接创建或销毁刚体，应使用 `world.ecs.commands`；也不能保存或加载状态。
 
 ## 2D
 

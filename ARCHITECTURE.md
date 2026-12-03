@@ -59,6 +59,7 @@ physics (公共入口)
 - 接触由 `ContactManager3` / `ContactManager2`（共享泛型 `ContactManager`）持有，生命周期跟随 Broad Phase 的胖包围盒重叠；约束行每步重建，冲量写回接触用于热启动。
 - 关节状态唯一属于 `JointStore2` / `JointStore3`（ECS 组件 `Joint2` / `Joint3`）；世界基类维护物体 → 关节列表，物体删除时级联删除关节。
 - 外部代码只持有句柄（`BodyId`、`ColliderId`、`JointId` 均为实体句柄的品牌子类型），行号只在单步内使用。
+- 模拟状态由持有它的类以备忘录（`saveState` / `loadState`）导出，世界逐层聚合为 `PhysicsWorldState`；`version` 类字段是缓存失效标记，加载时递增而不进入快照。以阶段运行的扩展（粒子、流体、车辆）注册为状态扩展。见 ADR-0010。
 
 ## 模拟管线
 
