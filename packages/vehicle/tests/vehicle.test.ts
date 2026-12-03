@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ValidationError } from "@ningy/physics-core";
 import { BoxShape } from "@ningy/physics-collision";
-import { PhysicsWorld3D } from "@ningy/physics-world";
+import { PhysicsWorld3D, decodeWorldState, encodeWorldState } from "@ningy/physics-world";
 import { type WheelDescriptor, createVehicle } from "@ningy/physics-vehicle";
 
 const clock = () => 0;
@@ -129,5 +129,38 @@ describe("raycast vehicle", () => {
     expect(() => vehicle.getWheel(9)).toThrow(RangeError);
     vehicle.dispose();
     expect(world.pipeline.has(`vehicle.${chassis}`)).toBe(false);
+  });
+});
+
+describe("vehicle state", () => {
+  it("is saved with the world and continues bit for bit after loading", () => {
+    const drive = (vehicle: ReturnType<typeof car>["vehicle"], step: number) => {
+      vehicle.setEngineForce(step < 90 ? 3000 : 0);
+      vehicle.setSteering(step > 60 ? 0.3 : 0);
+      vehicle.setBrake(step > 150 ? 2000 : 0);
+    };
+    const a = car();
+    for (let step = 0; step < 120; step++) {
+      drive(a.vehicle, step);
+      a.world.simulate();
+    }
+    const saved = a.world.saveState();
+    for (let step = 120; step < 200; step++) {
+      drive(a.vehicle, step);
+      a.world.simulate();
+    }
+    const expected = encodeWorldState(a.world.saveState());
+    const b = car();
+    b.world.loadState(decodeWorldState(encodeWorldState(saved), 3));
+    expect(b.vehicle.getWheel(2).spinAngle).toBe(
+      (saved.extensions[0]!.state as { wheels: { spinAngle: number }[] }).wheels[2]!.spinAngle,
+    );
+    for (let step = 120; step < 200; step++) {
+      drive(b.vehicle, step);
+      b.world.simulate();
+    }
+    expect(encodeWorldState(b.world.saveState())).toEqual(expected);
+    b.vehicle.dispose();
+    expect(b.world.saveState().extensions).toEqual([]);
   });
 });

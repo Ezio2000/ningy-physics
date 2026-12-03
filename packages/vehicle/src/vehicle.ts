@@ -90,6 +90,23 @@ interface Wheel {
   };
 }
 
+/** Plain copy of a {@link Vehicle}'s driver inputs and wheel states. */
+export interface VehicleState {
+  readonly engineForce: number;
+  readonly brakeForce: number;
+  readonly steering: number;
+  readonly wheels: readonly {
+    readonly isInContact: boolean;
+    readonly suspensionLength: number;
+    readonly suspensionForce: number;
+    readonly spinAngle: number;
+    readonly spinRate: number;
+    readonly contactPoint: readonly number[];
+    readonly contactNormal: readonly number[];
+    readonly isSliding: boolean;
+  }[];
+}
+
 function positive(value: number, path: string): number {
   if (!(value > 0) || !Number.isFinite(value)) {
     throw new ValidationError(path, "expected a positive finite number");
@@ -216,6 +233,7 @@ export class Vehicle {
     const chassisColliders = new Set<unknown>(world.getBodyColliders(descriptor.chassis));
     this.isOtherCollider = (collider) => !chassisColliders.has(collider);
     this.stage = `vehicle.${descriptor.chassis}`;
+    world.registerStateExtension(this.stage, this);
     world.pipeline.add({
       name: this.stage,
       after: [STAGE.forces],
@@ -264,6 +282,79 @@ export class Vehicle {
     if (this.isDisposed) return;
     this.isDisposed = true;
     this.world.pipeline.remove(this.stage);
+    this.world.unregisterStateExtension(this.stage);
+  }
+
+  /**
+   * Copies driver inputs and wheel states (memento). The vehicle is
+   * registered as a world state extension under its stage name, so world
+   * snapshots include it.
+   */
+  saveState(): VehicleState {
+    return {
+      engineForce: this.engineForce,
+      brakeForce: this.brakeForce,
+      steering: this.steering,
+      wheels: this.wheels.map(({ state }) => ({
+        isInContact: state.isInContact,
+        suspensionLength: state.suspensionLength,
+        suspensionForce: state.suspensionForce,
+        spinAngle: state.spinAngle,
+        spinRate: state.spinRate,
+        contactPoint: [state.contactPoint.x, state.contactPoint.y, state.contactPoint.z],
+        contactNormal: [state.contactNormal.x, state.contactNormal.y, state.contactNormal.z],
+        isSliding: state.isSliding,
+      })),
+    };
+  }
+
+  /** Replaces inputs and wheel states with `state` from {@link saveState} (it may be untrusted). */
+  loadState(state: unknown): void {
+    const s = state as VehicleState;
+    const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+    const isVector = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(isNumber);
+    const isValid =
+      typeof state === "object" &&
+      state !== null &&
+      isNumber(s.engineForce) &&
+      isNumber(s.brakeForce) &&
+      isNumber(s.steering) &&
+      Array.isArray(s.wheels) &&
+      s.wheels.length === this.wheels.length &&
+      s.wheels.every(
+        (w) =>
+          typeof w.isInContact === "boolean" &&
+          typeof w.isSliding === "boolean" &&
+          isNumber(w.suspensionLength) &&
+          isNumber(w.suspensionForce) &&
+          isNumber(w.spinAngle) &&
+          isNumber(w.spinRate) &&
+          isVector(w.contactPoint) &&
+          isVector(w.contactNormal),
+      );
+    if (!isValid) throw new ValidationError("vehicle", "malformed vehicle state");
+    this.engineForce = s.engineForce;
+    this.brakeForce = s.brakeForce;
+    this.steering = s.steering;
+    s.wheels.forEach((saved, i) => {
+      const state = this.wheels[i]!.state;
+      state.isInContact = saved.isInContact;
+      state.suspensionLength = saved.suspensionLength;
+      state.suspensionForce = saved.suspensionForce;
+      state.spinAngle = saved.spinAngle;
+      state.spinRate = saved.spinRate;
+      state.contactPoint.set(
+        saved.contactPoint[0]!,
+        saved.contactPoint[1]!,
+        saved.contactPoint[2]!,
+      );
+      state.contactNormal.set(
+        saved.contactNormal[0]!,
+        saved.contactNormal[1]!,
+        saved.contactNormal[2]!,
+      );
+      state.isSliding = saved.isSliding;
+    });
   }
 
   /**

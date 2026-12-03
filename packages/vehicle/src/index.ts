@@ -4,4 +4,5 @@ export {
   type VehicleDescriptor,
   type WheelDescriptor,
   type WheelState,
+  type VehicleState,
 } from "./vehicle.js";
