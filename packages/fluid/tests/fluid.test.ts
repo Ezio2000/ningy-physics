@@ -137,6 +137,11 @@ describe("position based fluid", () => {
     expect(() => new PositionBasedFluid(system, { spacing: 0.1, restDensity: -1 })).toThrow(
       ValidationError,
     );
+    for (const smoothing of [Infinity, 0, Number.NaN]) {
+      expect(() => new PositionBasedFluid(system, { spacing: 0.1, smoothing })).toThrow(
+        ValidationError,
+      );
+    }
   });
 });
 

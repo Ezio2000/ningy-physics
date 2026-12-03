@@ -146,7 +146,11 @@ export class PositionBasedFluid implements ParticleConstraintSet {
     if (!(this.restDensity > 0))
       throw new ValidationError("restDensity", "expected a positive number");
     this.spacing = options.spacing;
-    this.h = (options.smoothing ?? 2) * options.spacing;
+    const smoothing = options.smoothing ?? 2;
+    if (!(smoothing > 0) || !Number.isFinite(smoothing)) {
+      throw new ValidationError("smoothing", "expected a positive finite number");
+    }
+    this.h = smoothing * options.spacing;
     this.skin = 0.25 * this.h;
     this.viscosity = options.viscosity ?? 0.05;
     this.friction = options.friction ?? 0;
