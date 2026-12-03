@@ -55,6 +55,23 @@ describe("PhysicsWorld3D basics", () => {
     expect(world.getMass(body)).toBeCloseTo(8, 12);
   });
 
+  it("leaves nothing behind when a descriptor is rejected", () => {
+    const world = new PhysicsWorld3D({ clock: fixedClock });
+    const body = world.createBody();
+    const entities = world.ecs.entityCount;
+    expect(() => world.createBody({ linearDamping: -1 })).toThrow(ValidationError);
+    expect(() => world.createBody({ linearVelocity: [Number.NaN, 0, 0] })).toThrow(ValidationError);
+    expect(() => world.createCollider(body, { shape: new SphereShape(1), friction: -1 })).toThrow(
+      ValidationError,
+    );
+    expect(() => world.createCollider(body, { shape: new SphereShape(1), layer: 0.5 })).toThrow(
+      ValidationError,
+    );
+    expect(world.ecs.entityCount).toBe(entities);
+    const saved = world.saveState();
+    world.loadState(structuredClone(saved));
+  });
+
   it("validates inputs at the API boundary", () => {
     const world = new PhysicsWorld3D({ clock: fixedClock });
     expect(() => world.createBody({ position: [0, Number.NaN, 0] })).toThrow(ValidationError);

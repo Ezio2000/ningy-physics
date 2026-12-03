@@ -827,6 +827,18 @@ export abstract class PhysicsWorldBase<
   // ------------------------------------------------- helpers for subclasses
 
   /** Registers configuration overrides and lifecycle bookkeeping of a new body entity. */
+  /**
+   * Validates a new body's or collider's overrides before its entity is
+   * spawned, so a rejected descriptor leaves nothing behind.
+   */
+  protected checkNewBody(parameters: SchemaPatch<typeof bodySchema.parameters>): void {
+    this.configuration.checkNewObject(bodySchema, parameters);
+  }
+
+  protected checkNewCollider(material: SchemaPatch<typeof materialSchema.parameters>): void {
+    this.configuration.checkNewObject(materialSchema, material);
+  }
+
   protected registerBody(
     entity: Entity,
     parameters: SchemaPatch<typeof bodySchema.parameters>,

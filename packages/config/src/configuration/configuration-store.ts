@@ -110,6 +110,26 @@ export class ConfigurationStore {
   }
 
   /**
+   * Throws what `set(schema, patch, { object })` would throw for an object
+   * without overrides, without writing anything. Lets callers validate the
+   * configuration of an object before creating it.
+   */
+  checkNewObject<P extends ParameterMap>(schema: ParameterSchema<P>, patch: SchemaPatch<P>): void {
+    const values: Record<string, ParameterValue> = { ...this.resolve(schema) };
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) continue;
+      const path = `${schema.id}.${key}`;
+      const definition = requireParameter(schema, key, path);
+      if (!(definition.scopes ?? DEFAULT_SCOPES).includes("object")) {
+        throw new ValidationError(path, "cannot be overridden at the object level");
+      }
+      values[key] = definition.parse(value, path);
+    }
+    const message = schema.validate?.(values as SchemaValues<P>);
+    if (message !== undefined) throw new ValidationError(schema.id, message);
+  }
+
+  /**
    * Removes overrides so values are inherited again. Without `keys` every
    * override of the schema at that level is removed.
    */

@@ -161,9 +161,8 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
     const type = requireBodyType(descriptor.type);
     const position = toVector2(descriptor.position ?? ZERO, "position");
     const angle = requireFinite(descriptor.angle ?? 0, "angle");
-    const entity = this.ecs.spawn();
-    this.registerBody(entity, bodyParameters(descriptor), descriptor.group);
-    this.ecs.add(entity, RigidBody2, {
+    // Everything is validated before the entity exists.
+    const init = {
       type: bodyTypeCode(type),
       position,
       angle,
@@ -174,7 +173,12 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
         ? { angularVelocity: requireFinite(descriptor.angularVelocity, "angularVelocity") }
         : {}),
       locks: descriptor.fixedRotation === true ? LOCK_ROTATION_Z : 0,
-    });
+    };
+    const parameters = bodyParameters(descriptor);
+    this.checkNewBody(parameters);
+    const entity = this.ecs.spawn();
+    this.registerBody(entity, parameters, descriptor.group);
+    this.ecs.add(entity, RigidBody2, init);
     const row = this.finishBody(entity);
     this.bodies.setMassProperties(row, EMPTY_MASS);
     return entity as BodyId;
@@ -278,8 +282,11 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
     }
     const localPosition = toVector2(descriptor.position ?? ZERO, "position");
     const localAngle = requireFinite(descriptor.angle ?? 0, "angle");
+    const filter = filterParameters(descriptor);
+    const materialPatch = materialParameters(descriptor);
+    this.checkNewCollider(materialPatch);
     const entity = this.ecs.spawn();
-    const material = this.registerColliderMaterial(entity, materialParameters(descriptor));
+    const material = this.registerColliderMaterial(entity, materialPatch);
     this.ecs.add(entity, Collider2, {
       body,
       shape,
@@ -288,7 +295,7 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
       density: material.density,
       friction: material.friction,
       restitution: material.restitution,
-      ...filterParameters(descriptor),
+      ...filter,
       isSensor: descriptor.isSensor === true,
     });
     this.finishCollider(entity, body);

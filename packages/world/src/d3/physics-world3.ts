@@ -166,9 +166,8 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
     const type = requireBodyType(descriptor.type);
     const position = toVector3(descriptor.position ?? ZERO, "position");
     const orientation = toQuaternion(descriptor.orientation ?? IDENTITY, "orientation");
-    const entity = this.ecs.spawn();
-    this.registerBody(entity, bodyParameters(descriptor), descriptor.group);
-    this.ecs.add(entity, RigidBody3, {
+    // Everything is validated before the entity exists.
+    const init = {
       type: bodyTypeCode(type),
       position,
       orientation,
@@ -179,7 +178,12 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
         ? { angularVelocity: toVector3(descriptor.angularVelocity, "angularVelocity") }
         : {}),
       locks: lockBits(descriptor.lockRotation),
-    });
+    };
+    const parameters = bodyParameters(descriptor);
+    this.checkNewBody(parameters);
+    const entity = this.ecs.spawn();
+    this.registerBody(entity, parameters, descriptor.group);
+    this.ecs.add(entity, RigidBody3, init);
     const row = this.finishBody(entity);
     this.bodies.setMassProperties(row, EMPTY_MASS);
     return entity as BodyId;
@@ -285,8 +289,11 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
     }
     const localPosition = toVector3(descriptor.position ?? ZERO, "position");
     const localOrientation = toQuaternion(descriptor.orientation ?? IDENTITY, "orientation");
+    const filter = filterParameters(descriptor);
+    const materialPatch = materialParameters(descriptor);
+    this.checkNewCollider(materialPatch);
     const entity = this.ecs.spawn();
-    const material = this.registerColliderMaterial(entity, materialParameters(descriptor));
+    const material = this.registerColliderMaterial(entity, materialPatch);
     this.ecs.add(entity, Collider3, {
       body,
       shape,
@@ -295,7 +302,7 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
       density: material.density,
       friction: material.friction,
       restitution: material.restitution,
-      ...filterParameters(descriptor),
+      ...filter,
       isSensor: descriptor.isSensor === true,
     });
     this.finishCollider(entity, body);
