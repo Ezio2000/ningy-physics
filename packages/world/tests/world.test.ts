@@ -197,6 +197,26 @@ describe("contact behaviour", () => {
   });
 });
 
+describe("static geometry placed onto sleeping bodies", () => {
+  it("wakes the bodies a new or teleported static collider overlaps", () => {
+    const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock: fixedClock });
+    const ball = world.createBody({ position: [0, 0, 0] });
+    world.createCollider(ball, { shape: new SphereShape(0.5) });
+    for (let i = 0; i < 120; i++) world.simulate();
+    expect(world.isAwake(ball)).toBe(false);
+    const wall = world.createBody({ type: "static", position: [0.8, 0, 0] });
+    world.createCollider(wall, { shape: new SphereShape(0.5) });
+    for (let i = 0; i < 60; i++) world.simulate();
+    expect(world.getPosition(ball).x).toBeLessThan(-0.15);
+    for (let i = 0; i < 180; i++) world.simulate();
+    expect(world.isAwake(ball)).toBe(false);
+    const x = world.getPosition(ball).x;
+    world.setPosition(wall, [x + 0.8, 0, 0]);
+    for (let i = 0; i < 60; i++) world.simulate();
+    expect(world.getPosition(ball).x).toBeLessThan(x - 0.15);
+  });
+});
+
 describe("runtime configuration", () => {
   it("applies world, body and group overrides at the next step", () => {
     const world = new PhysicsWorld3D({

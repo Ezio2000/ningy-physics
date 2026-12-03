@@ -881,6 +881,7 @@ export abstract class PhysicsWorldBase<
     c.bodyRow[row] = this.bodies.rowOf(body);
     this.colliders.updatePose(row, this.bodies.columns);
     c.proxy[row] = this.broadPhase.createProxy(c.aabb, row * 6, entity);
+    this.wakeOverlapping(row);
     this.recomputeMass(body);
   }
 
@@ -940,6 +941,7 @@ export abstract class PhysicsWorldBase<
       const row = this.colliders.rowOf(collider);
       this.colliders.updatePose(row, this.bodies.columns);
       this.broadPhase.moveProxy(c.proxy[row]!, c.aabb, row * 6);
+      this.wakeOverlapping(row);
     }
   }
 
@@ -975,6 +977,29 @@ export abstract class PhysicsWorldBase<
       if (body >= 0 && b.type[body] === BODY_DYNAMIC) this.bodies.setAwake(body, true);
     }
   }
+
+  /**
+   * Wakes the dynamic bodies whose colliders overlap collider `row`'s
+   * bounds. The narrow phase skips pairs whose bodies are both inactive, so
+   * a static or teleported collider placed onto a sleeping body would
+   * otherwise never collide with it.
+   */
+  private wakeOverlapping(row: number): void {
+    this.broadPhase.query(this.colliders.columns.aabb, row * 6, this.wakeColliderBody);
+  }
+
+  private readonly wakeColliderBody = (user: unknown): boolean => {
+    // Body rows are looked up directly: cached collider → body rows may be
+    // stale after a body removal.
+    const colliders = this.colliders;
+    const body = this.bodies.rowOf(
+      colliders.columns.body[colliders.rowOf(user as Entity)]! as Entity,
+    );
+    if (body >= 0 && this.bodies.columns.type[body] === BODY_DYNAMIC) {
+      this.bodies.setAwake(body, true);
+    }
+    return true;
+  };
 
   protected wake(row: number): void {
     if (this.bodies.columns.type[row] !== BODY_STATIC) this.bodies.setAwake(row, true);
