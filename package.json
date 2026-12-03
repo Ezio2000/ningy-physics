@@ -26,6 +26,7 @@
     "@ningy/physics-articulation": "workspace:*",
     "@ningy/physics-character": "workspace:*",
     "@ningy/physics-collision": "workspace:*",
+    "@ningy/physics-compute": "workspace:*",
     "@ningy/physics-config": "workspace:*",
     "@ningy/physics-constraints": "workspace:*",
     "@ningy/physics-core": "workspace:*",

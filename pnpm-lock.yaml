@@ -26,6 +26,9 @@ importers:
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:packages/collision
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:packages/compute
       '@ningy/physics-config':
         specifier: workspace:*
         version: link:packages/config
@@ -149,6 +152,12 @@ importers:
       '@ningy/physics-memory':
         specifier: workspace:*
         version: link:../memory
+
+  packages/compute:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/config:
     dependencies:
