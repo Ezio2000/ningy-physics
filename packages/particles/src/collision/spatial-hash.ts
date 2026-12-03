@@ -11,6 +11,7 @@ export class SpatialHash3 {
   private cellStart = new Int32Array(1);
   private entries = new Int32Array(0);
   private bucketOf = new Int32Array(0);
+  private stamp = new Int32Array(0);
 
   /** Indexes `count` points (packed xyz) with cells of `cellSize`. */
   build(positions: Float64Array, count: number, cellSize: number): void {
@@ -74,6 +75,68 @@ export class SpatialHash3 {
         }
       }
     }
+  }
+
+  /**
+   * Fixed-radius neighbour lists of the `count` points indexed by the last
+   * {@link build} (same `positions`; `radius` ≤ cellSize) in CSR form: the
+   * neighbours of point k (excluding k) are `neighbors[starts[k] ..
+   * starts[k + 1]]`. `starts` needs count + 1 entries; `neighbors` grows as
+   * needed and the array in use is returned. Inlined instead of
+   * {@link forEachNear} to avoid a call per candidate.
+   */
+  neighborLists(
+    positions: Float64Array,
+    count: number,
+    radius: number,
+    starts: Int32Array,
+    neighbors: Int32Array,
+  ): Int32Array {
+    const inverse = 1 / this.cellSize;
+    const radius2 = radius * radius;
+    const cellStart = this.cellStart;
+    const entries = this.entries;
+    // stamp[h] = k + 1 once bucket h was visited for point k: O(1) dedupe.
+    if (this.stamp.length < this.tableSize) this.stamp = new Int32Array(this.tableSize);
+    const stamp = this.stamp;
+    stamp.fill(0, 0, this.tableSize);
+    let out = neighbors;
+    let total = 0;
+    for (let k = 0; k < count; k++) {
+      starts[k] = total;
+      const x = positions[k * 3]!;
+      const y = positions[k * 3 + 1]!;
+      const z = positions[k * 3 + 2]!;
+      const cx = Math.floor(x * inverse);
+      const cy = Math.floor(y * inverse);
+      const cz = Math.floor(z * inverse);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const h = this.hash(cx + dx, cy + dy, cz + dz);
+            if (stamp[h] === k + 1) continue;
+            stamp[h] = k + 1;
+            const end = cellStart[h + 1]!;
+            for (let s = cellStart[h]!; s < end; s++) {
+              const m = entries[s]!;
+              if (m === k) continue;
+              const ex = positions[m * 3]! - x;
+              const ey = positions[m * 3 + 1]! - y;
+              const ez = positions[m * 3 + 2]! - z;
+              if (ex * ex + ey * ey + ez * ez > radius2) continue;
+              if (total === out.length) {
+                const grown = new Int32Array(out.length * 2);
+                grown.set(out);
+                out = grown;
+              }
+              out[total++] = m;
+            }
+          }
+        }
+      }
+    }
+    starts[count] = total;
+    return out;
   }
 
   private hash(x: number, y: number, z: number): number {

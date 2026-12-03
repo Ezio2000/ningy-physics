@@ -161,6 +161,22 @@ describe("XPBD particle system", () => {
         if (d <= 0.5) expect(found.has(j)).toBe(true);
       }
     }
+    // CSR neighbour lists hold exactly the other points within the radius.
+    const starts = new Int32Array(201);
+    const lists = hash.neighborLists(points, 200, 0.5, starts, new Int32Array(4));
+    for (let q = 0; q < 200; q++) {
+      const listed = [...lists.subarray(starts[q]!, starts[q + 1]!)].sort((a, b) => a - b);
+      const expected: number[] = [];
+      for (let j = 0; j < 200; j++) {
+        const d = Math.hypot(
+          points[j * 3]! - points[q * 3]!,
+          points[j * 3 + 1]! - points[q * 3 + 1]!,
+          points[j * 3 + 2]! - points[q * 3 + 2]!,
+        );
+        if (j !== q && d <= 0.5) expected.push(j);
+      }
+      expect(listed).toEqual(expected);
+    }
     const x = new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
     expect(tetraVolume(x, 0, 1, 2, 3)).toBeCloseTo(1 / 6, 15);
   });
