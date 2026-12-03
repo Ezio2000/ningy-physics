@@ -119,10 +119,13 @@ export class HandleTable<Kind extends string> {
     if (state.alive.length !== slots || slots > HANDLE_INDEX_LIMIT) {
       throw new ValidationError("handles", "inconsistent handle table state");
     }
+    // A repeated free slot would be handed out twice; mark each one as seen.
+    const isFree = new Uint8Array(slots);
     for (const slot of state.freeSlots) {
-      if (!(slot >= 0 && slot < slots) || state.alive[slot] !== 0) {
-        throw new ValidationError("handles", "free slot out of range or alive");
+      if (!(slot >= 0 && slot < slots) || state.alive[slot] !== 0 || isFree[slot] === 1) {
+        throw new ValidationError("handles", "free slot out of range, alive or repeated");
       }
+      isFree[slot] = 1;
     }
     if (slots > this.alive.length) this.grow(slots);
     if (state.freeSlots.length > this.freeSlots.length) this.grow(state.freeSlots.length);

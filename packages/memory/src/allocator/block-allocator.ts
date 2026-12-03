@@ -87,10 +87,13 @@ export class BlockAllocator<S extends SoaSchema> {
   /** Replaces all blocks with `state` from {@link saveState}; indices are preserved. */
   loadState(state: BlockAllocatorState): void {
     const count = state.allocated.length;
+    // A repeated free block would be handed out twice; mark each one as seen.
+    const isFree = new Uint8Array(count);
     for (const block of state.freeBlocks) {
-      if (!(block >= 0 && block < count) || state.allocated[block] !== 0) {
-        throw new ValidationError("blocks", "free block out of range or allocated");
+      if (!(block >= 0 && block < count) || state.allocated[block] !== 0 || isFree[block] === 1) {
+        throw new ValidationError("blocks", "free block out of range, allocated or repeated");
       }
+      isFree[block] = 1;
     }
     this.storage.loadRows(state.rows, count);
     if (this.allocated.length < this.storage.capacity) {

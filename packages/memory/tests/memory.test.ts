@@ -205,4 +205,18 @@ describe("mementos", () => {
       expect(target.allocate()).toBe(b);
     }
   });
+
+  it("rejects a block allocator state whose free list repeats a block", () => {
+    const blocks = new BlockAllocator(SCHEMA);
+    const source = new BlockAllocator(SCHEMA);
+    source.allocate();
+    source.allocate();
+    const state = {
+      ...source.saveState(),
+      allocated: new Uint8Array([0, 1]),
+      freeBlocks: new Int32Array([0, 0]),
+    };
+    expect(() => blocks.loadState(state)).toThrow(ValidationError);
+    expect(blocks.size).toBe(0);
+  });
 });

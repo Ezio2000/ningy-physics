@@ -4,6 +4,7 @@ import {
   HandleTable,
   MAX_HANDLE_INDEX,
   NULL_HANDLE,
+  ValidationError,
   handleGeneration,
   handleIndex,
   packHandle,
@@ -32,6 +33,17 @@ describe("handle packing", () => {
 });
 
 describe("HandleTable", () => {
+  it("rejects a saved state whose free list repeats a slot", () => {
+    const table = new HandleTable<"entity">(2);
+    const state = {
+      generations: new Uint32Array([1, 0]),
+      alive: new Uint8Array([0, 1]),
+      freeSlots: new Int32Array([0, 0]),
+    };
+    expect(() => table.loadState(state)).toThrow(ValidationError);
+    expect(table.size).toBe(0);
+  });
+
   it("recycles slots LIFO with a bumped generation and rejects stale handles", () => {
     const table = new HandleTable<"entity">(2);
     const a = table.allocate();
