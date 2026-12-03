@@ -7,6 +7,23 @@ import {
   type SurfaceVisitor,
 } from "@ningy/physics-particles";
 
+/** Plain copy of a {@link PositionBasedFluid}'s simulation state. */
+export interface FluidState {
+  /** Particle index of each fluid particle. */
+  readonly indices: Int32Array;
+  /**
+   * The Verlet neighbour lists and the positions they were built at. They
+   * are state, not a cache: a rebuild lists neighbours in another order,
+   * which changes floating-point sums.
+   */
+  readonly built: Float64Array;
+  readonly neighborStart: Int32Array;
+  readonly neighbors: Int32Array;
+  readonly isStale: boolean;
+  /** Densities of the last sub-step (for `densityError` and viscosity). */
+  readonly density: Float64Array;
+}
+
 export interface FluidOptions {
   /** Rest density ρ₀ (kg/m³). Default 1000. */
   readonly restDensity?: number;
@@ -400,6 +417,69 @@ export class PositionBasedFluid implements ParticleConstraintSet {
       v[i * 3 + 1] = v[i * 3 + 1]! + delta[k * 3 + 1]!;
       v[i * 3 + 2] = v[i * 3 + 2]! + delta[k * 3 + 2]!;
     }
+  }
+
+  /** Copies the fluid's particles, neighbour lists and densities (memento). */
+  saveState(): FluidState {
+    const n = this.count;
+    const hasLists = !this.isStale && this.built.length >= n * 3;
+    return {
+      indices: this.indices.slice(0, n),
+      built: hasLists ? this.built.slice(0, n * 3) : new Float64Array(0),
+      neighborStart: hasLists ? this.neighborStart.slice(0, n + 1) : new Int32Array(0),
+      neighbors: hasLists ? this.neighbors.slice(0, this.neighborStart[n]!) : new Int32Array(0),
+      isStale: !hasLists,
+      density: this.density.slice(0, Math.min(n, this.density.length)),
+    };
+  }
+
+  /** Replaces the fluid's state; indices must refer to existing particles. */
+  loadState(state: unknown, _particles: ParticleColumns, particleCount: number): void {
+    const s = state as FluidState;
+    const invalid = (reason: string) => new ValidationError("fluid", reason);
+    if (typeof state !== "object" || state === null) throw invalid("expected an object");
+    if (
+      !(s.indices instanceof Int32Array) ||
+      !(s.built instanceof Float64Array) ||
+      !(s.neighborStart instanceof Int32Array) ||
+      !(s.neighbors instanceof Int32Array) ||
+      !(s.density instanceof Float64Array) ||
+      typeof s.isStale !== "boolean"
+    ) {
+      throw invalid("malformed fluid state");
+    }
+    const n = s.indices.length;
+    for (const i of s.indices)
+      if (!(i >= 0 && i < particleCount)) throw invalid("unknown particle");
+    if (!s.isStale) {
+      if (
+        s.built.length !== n * 3 ||
+        s.neighborStart.length !== n + 1 ||
+        s.neighborStart[0] !== 0
+      ) {
+        throw invalid("neighbour lists do not match the particles");
+      }
+      for (let k = 0; k < n; k++) {
+        if (!(s.neighborStart[k + 1]! >= s.neighborStart[k]!)) throw invalid("bad neighbour list");
+      }
+      if (s.neighborStart[n] !== s.neighbors.length) throw invalid("bad neighbour list");
+      for (const m of s.neighbors) if (!(m >= 0 && m < n)) throw invalid("unknown neighbour");
+    }
+    if (s.density.length > n) throw invalid("too many densities");
+    // Keep spare capacity: growth doubles the length, which must not be zero.
+    this.indices = new Int32Array(Math.max(64, n));
+    this.indices.set(s.indices);
+    this.count = n;
+    this.isStale = s.isStale;
+    if (!s.isStale) {
+      this.built = s.built.slice();
+      this.neighborStart = s.neighborStart.slice();
+      this.neighbors = s.neighbors.length > 0 ? s.neighbors.slice() : new Int32Array(1024);
+    }
+    this.density = new Float64Array(Math.max(n, 1));
+    this.density.set(s.density);
+    this.lambda = new Float64Array(Math.max(n, 1));
+    this.delta = new Float64Array(Math.max(n, 1) * 3);
   }
 
   /**

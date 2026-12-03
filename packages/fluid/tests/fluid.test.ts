@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ValidationError } from "@ningy/physics-core";
 import { BoxShape, SphereShape } from "@ningy/physics-collision";
-import { PhysicsWorld3D } from "@ningy/physics-world";
+import { PhysicsWorld3D, decodeWorldState, encodeWorldState } from "@ningy/physics-world";
 import { ParticleSystem3 } from "@ningy/physics-particles";
 import { PositionBasedFluid } from "@ningy/physics-fluid";
 
@@ -115,6 +115,42 @@ describe("position based fluid", () => {
     const system = new ParticleSystem3();
     expect(() => new PositionBasedFluid(system, { spacing: 0 })).toThrow(ValidationError);
     expect(() => new PositionBasedFluid(system, { spacing: 0.1, restDensity: -1 })).toThrow(
+      ValidationError,
+    );
+  });
+});
+
+describe("fluid state", () => {
+  it("continues bit for bit after loading a world with particles, cloth pins and fluid", () => {
+    const make = () => {
+      const world = new PhysicsWorld3D({ gravity: [0, -10, 0], clock });
+      tank(world, 0.4);
+      const system = new ParticleSystem3({ substeps: 4 }).attach(world);
+      const fluid = new PositionBasedFluid(system, { spacing: SPACING });
+      fluid.addBlock([-0.4, 0, -0.4], [0, 0.4, 0.4]);
+      const floater = world.createBody({ position: [0.2, 0.6, 0] });
+      world.createCollider(floater, { shape: new SphereShape(0.1), density: 400 });
+      const anchor = system.particles.add({ position: [0.2, 1.2, 0], mass: 0.05, radius: 0.02 });
+      system.attachments.attachToPoint(anchor, [0.2, 1.2, 0]);
+      const hook = system.particles.add({ position: [0.2, 0.9, 0], mass: 0.05, radius: 0.02 });
+      system.distances.add(system.particles.columns, anchor, hook, 1e-4);
+      return { world, system, fluid };
+    };
+    const encode = (world: PhysicsWorld3D) => encodeWorldState(world.saveState());
+    const a = make();
+    for (let k = 0; k < 30; k++) a.world.simulate();
+    const saved = a.world.saveState();
+    for (let k = 0; k < 30; k++) a.world.simulate();
+    const expected = encode(a.world);
+    const b = make();
+    b.world.loadState(decodeWorldState(encodeWorldState(saved), 3));
+    for (let k = 0; k < 30; k++) b.world.simulate();
+    expect(encode(b.world)).toEqual(expected);
+    expect(b.fluid.densityError().max).toBe(a.fluid.densityError().max);
+    // A world whose particle system has no fluid cannot take the state.
+    const c = new PhysicsWorld3D({ gravity: [0, -10, 0], clock });
+    new ParticleSystem3({ substeps: 4 }).attach(c);
+    expect(() => c.loadState(decodeWorldState(encodeWorldState(saved), 3))).toThrow(
       ValidationError,
     );
   });
