@@ -235,6 +235,9 @@ importers:
 
   packages/fluid:
     dependencies:
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:../core
