@@ -420,7 +420,7 @@ export abstract class PhysicsWorldBase<
     // Rested long enough by the sleep test's standard, or the next step's
     // island test would wake it again.
     const sleepTime = this.bodies.columns.sleepTime;
-    sleepTime[row] = Math.max(sleepTime[row]!, this.sleep.timeToSleep);
+    sleepTime[row] = Math.max(sleepTime[row]!, this.sleep.timeToSleep, this.world.timeStep);
   }
 
   /** Moves a body into a configuration group (or out of all groups with `undefined`). */
@@ -1223,7 +1223,9 @@ export abstract class PhysicsWorldBase<
       }
       const root = islands.find(row);
       if (root === row) islandCount++;
-      const shouldSleep = sleep.enabled && minSleep[root]! >= sleep.timeToSleep;
+      // `> 0` keeps a restless island awake when timeToSleep is 0.
+      const shouldSleep =
+        sleep.enabled && minSleep[root]! > 0 && minSleep[root]! >= sleep.timeToSleep;
       const isAwake = bodies.isAwake(row);
       if (shouldSleep && isAwake) bodies.setAwake(row, false);
       else if (!shouldSleep && !isAwake) bodies.setAwake(row, true);

@@ -284,6 +284,21 @@ describe("sleep", () => {
     expect(world.isAwake(body)).toBe(false);
     expect(world.getPosition(body).y).toBe(5);
   });
+  it("keeps moving bodies awake when timeToSleep is 0", () => {
+    const world = new PhysicsWorld3D({
+      gravity: [0, -10, 0],
+      sleep: { timeToSleep: 0 },
+      clock: fixedClock,
+    });
+    const body = world.createBody({ position: [0, 5, 0] });
+    world.createCollider(body, { shape: new SphereShape(0.5) });
+    world.simulate();
+    expect(world.isAwake(body)).toBe(true);
+    world.putToSleep(body);
+    world.simulate();
+    expect(world.isAwake(body)).toBe(false);
+  });
+
   it("lets bodies resting on a still kinematic platform sleep", () => {
     const world = new PhysicsWorld3D({ gravity: [0, -10, 0], clock: fixedClock });
     const platform = world.createBody({ type: "kinematic", position: [0, -0.5, 0] });
