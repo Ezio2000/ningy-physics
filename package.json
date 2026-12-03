@@ -24,6 +24,7 @@
     "@eslint/js": "10.0.1",
     "@ningy/physics": "workspace:*",
     "@ningy/physics-articulation": "workspace:*",
+    "@ningy/physics-character": "workspace:*",
     "@ningy/physics-collision": "workspace:*",
     "@ningy/physics-config": "workspace:*",
     "@ningy/physics-constraints": "workspace:*",

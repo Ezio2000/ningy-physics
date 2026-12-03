@@ -1,0 +1,29 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": ".cache/build.tsbuildinfo"
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../core/tsconfig.build.json"
+    },
+    {
+      "path": "../math/tsconfig.build.json"
+    },
+    {
+      "path": "../geometry/tsconfig.build.json"
+    },
+    {
+      "path": "../collision/tsconfig.build.json"
+    },
+    {
+      "path": "../dynamics/tsconfig.build.json"
+    },
+    {
+      "path": "../world/tsconfig.build.json"
+    }
+  ]
+}
