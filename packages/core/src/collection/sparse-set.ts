@@ -1,4 +1,4 @@
-import { assert } from "../assertion/assert.js";
+import { ValidationError, assert } from "../assertion/assert.js";
 import { handleIndex } from "../handle/handle.js";
 import { growTypedArray } from "./dense-array.js";
 
@@ -93,6 +93,26 @@ export class SparseSet {
 
   reserve(capacity: number): void {
     this.keys = growTypedArray(this.keys, capacity, Float64Array);
+  }
+
+  /** Copies the keys in row order (memento). */
+  saveState(): Float64Array {
+    return this.keys.slice(0, this.count);
+  }
+
+  /** Replaces the contents with keys from {@link saveState}, keeping their rows. */
+  loadState(keys: Float64Array): void {
+    this.clear();
+    for (const key of keys) {
+      if (!(key >= 0) || !Number.isInteger(key) || this.has(key)) {
+        throw new ValidationError("keys", "expected distinct non-negative integer keys");
+      }
+      const index = handleIndex(key);
+      if (index < this.sparse.length && this.sparse[index]! >= 0) {
+        throw new ValidationError("keys", "two keys share a slot");
+      }
+      this.insert(key);
+    }
   }
 
   clear(): void {

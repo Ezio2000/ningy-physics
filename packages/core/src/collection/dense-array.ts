@@ -59,6 +59,19 @@ export class DenseArray<T extends NumericTypedArray> {
     this.count = length;
   }
 
+  /** Copies the elements `[0, length)` (memento). */
+  saveState(): T {
+    return this.storage.slice(0, this.count) as T;
+  }
+
+  /** Replaces the elements with `values` from {@link saveState}. */
+  loadState(values: ArrayLike<number>): void {
+    this.reserve(values.length);
+    for (let i = 0; i < values.length; i++) this.storage[i] = values[i]!;
+    if (values.length < this.count) this.storage.fill(0, values.length, this.count);
+    this.count = values.length;
+  }
+
   push(value: number): number {
     if (this.count === this.storage.length) this.reserve(this.count + 1);
     this.storage[this.count] = value;

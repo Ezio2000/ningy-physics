@@ -9,7 +9,7 @@ export {
   handleIndex,
   handleGeneration,
 } from "./handle/handle.js";
-export { HandleTable } from "./handle/handle-table.js";
+export { HandleTable, type HandleTableState } from "./handle/handle-table.js";
 export { SparseSet } from "./collection/sparse-set.js";
 export { DenseArray, growTypedArray } from "./collection/dense-array.js";
 export { RingBuffer } from "./collection/ring-buffer.js";
@@ -29,3 +29,10 @@ export { ContractError, ValidationError, assert, unreachable } from "./assertion
 export type { Disposable } from "./lifecycle/disposable.js";
 export type { NumericTypedArray, TypedArrayConstructor, Mutable } from "./types/typed-array.js";
 export type { Entity } from "./types/entity.js";
+export {
+  encodeState,
+  decodeState,
+  type StateValue,
+  type StateCodecExtension,
+} from "./serialization/state-codec.js";
+export { encodeUtf8, decodeUtf8 } from "./serialization/utf8.js";

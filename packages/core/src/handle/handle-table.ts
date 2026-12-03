@@ -1,3 +1,4 @@
+import { ValidationError } from "../assertion/assert.js";
 import { growTypedArray } from "../collection/dense-array.js";
 import {
   type Handle,
@@ -7,6 +8,16 @@ import {
   handleIndex,
   packHandle,
 } from "./handle.js";
+
+/** Plain copy of a {@link HandleTable} (see `saveState`). */
+export interface HandleTableState {
+  /** Generation per slot below the high-water mark. */
+  readonly generations: Uint32Array;
+  /** 1 for live slots, per slot below the high-water mark. */
+  readonly alive: Uint8Array;
+  /** Recyclable slots; the last entry is reused first. */
+  readonly freeSlots: Int32Array;
+}
 
 /**
  * Allocates generational handles over a dense range of slot indices.
@@ -91,6 +102,40 @@ export class HandleTable<Kind extends string> {
     if (next > MAX_HANDLE_GENERATION) return;
     this.generations[index] = next;
     this.freeSlots[this.freeCount++] = index;
+  }
+
+  /** Copies the allocation state (memento); restoring it reissues the same handles. */
+  saveState(): HandleTableState {
+    return {
+      generations: this.generations.slice(0, this.highWater),
+      alive: this.alive.slice(0, this.highWater),
+      freeSlots: this.freeSlots.slice(0, this.freeCount),
+    };
+  }
+
+  /** Replaces the allocation state with `state` from {@link saveState}. */
+  loadState(state: HandleTableState): void {
+    const slots = state.generations.length;
+    if (state.alive.length !== slots || slots > HANDLE_INDEX_LIMIT) {
+      throw new ValidationError("handles", "inconsistent handle table state");
+    }
+    for (const slot of state.freeSlots) {
+      if (!(slot >= 0 && slot < slots) || state.alive[slot] !== 0) {
+        throw new ValidationError("handles", "free slot out of range or alive");
+      }
+    }
+    if (slots > this.alive.length) this.grow(slots);
+    if (state.freeSlots.length > this.freeSlots.length) this.grow(state.freeSlots.length);
+    this.generations.fill(0);
+    this.alive.fill(0);
+    this.generations.set(state.generations);
+    this.alive.set(state.alive);
+    this.freeSlots.set(state.freeSlots);
+    this.freeCount = state.freeSlots.length;
+    this.highWater = slots;
+    let live = 0;
+    for (let i = 0; i < slots; i++) live += state.alive[i]! === 1 ? 1 : 0;
+    this.liveCount = live;
   }
 
   /** Releases every handle; all previously issued handles become stale. */
