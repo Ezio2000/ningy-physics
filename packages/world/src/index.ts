@@ -11,6 +11,13 @@ export {
   WORLD_STATE_VERSION,
 } from "./shared/state/world-state.js";
 export {
+  RollbackSession,
+  replay,
+  type RollbackWorld,
+  type RollbackOptions,
+  type ApplyInput,
+} from "./shared/state/rollback-session.js";
+export {
   encodeWorldState,
   decodeWorldState,
   SHAPE3_CODEC,

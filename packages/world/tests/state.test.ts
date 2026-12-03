@@ -15,8 +15,10 @@ import {
   PhysicsWorld2D,
   PhysicsWorld3D,
   type PhysicsWorldState,
+  RollbackSession,
   decodeWorldState,
   encodeWorldState,
+  replay,
 } from "@ningy/physics-world";
 
 const clock = () => 0;
@@ -323,5 +325,60 @@ describe("2D world state", () => {
     expect(() => extended.loadState(saved)).toThrow(ValidationError);
     expect(bytes(other)).toEqual(empty);
     expect(bytes(extended)).toEqual(before);
+  });
+});
+
+describe("rollback and replay", () => {
+  type Push = readonly [number, number] | undefined;
+  const apply = (bodies: BodyId[]) => (world: PhysicsWorld2D, input: Push) => {
+    if (input !== undefined) world.applyImpulse(bodies[input[0]]!, [input[1], 1]);
+  };
+  const actual = (step: number): Push => (step % 3 === 0 ? [step % 20, Math.sin(step)] : undefined);
+
+  it("corrects mispredicted inputs to the state of a run that had them all along", () => {
+    for (const keyframeInterval of [1, 4]) {
+      const reference = scene2();
+      const truth = new RollbackSession(reference.world, { apply: apply(reference.bodies) });
+      for (let step = 0; step < 60; step++) truth.advance(actual(step));
+
+      const { world, bodies } = scene2();
+      const session = new RollbackSession(world, {
+        apply: apply(bodies),
+        capacity: 30,
+        keyframeInterval,
+      });
+      // Predict "no input" for steps 0–59, receiving the real ones late.
+      for (let step = 0; step < 60; step++) {
+        session.advance(step < 40 ? actual(step) : undefined);
+      }
+      expect(bytes(world)).not.toEqual(bytes(reference.world));
+      const late: Push[] = [];
+      for (let step = 40; step < 60; step++) late.push(actual(step));
+      session.correct(41, late.slice(1));
+      session.correct(40, late.slice(0, 1));
+      expect(session.step).toBe(60);
+      expect(bytes(world)).toEqual(bytes(reference.world));
+      expect(session.oldestStep).toBe(keyframeInterval === 1 ? 30 : 28);
+      expect(() => session.correct(10, [])).toThrow(ValidationError);
+    }
+  });
+
+  it("rewinds to an earlier step and replays a recording", () => {
+    const { world, bodies } = scene2();
+    const initial = world.saveState();
+    const session = new RollbackSession(world, { apply: apply(bodies), keyframeInterval: 5 });
+    const recording: Push[] = [];
+    for (let step = 0; step < 50; step++) {
+      recording.push(actual(step));
+      session.advance(actual(step));
+    }
+    const at50 = bytes(world);
+    session.rewind(23);
+    const replayed = scene2();
+    replay(replayed.world, initial, recording.slice(0, 23), apply(replayed.bodies));
+    expect(bytes(world)).toEqual(bytes(replayed.world));
+    expect(session.step).toBe(23);
+    for (let step = 23; step < 50; step++) session.advance(recording[step]);
+    expect(bytes(world)).toEqual(at50);
   });
 });
