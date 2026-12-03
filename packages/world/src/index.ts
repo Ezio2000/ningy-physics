@@ -1,8 +1,6 @@
 export { worldSchema, sleepSchema } from "./shared/world-schema.js";
 export { BUILTIN_PRESETS } from "./shared/presets.js";
-export { FixedTimestep } from "./shared/timestep/fixed-timestep.js";
 export { type Clock, defaultClock } from "./shared/clock.js";
-export { UnionFind } from "./shared/island/union-find.js";
 export { STAGE } from "./shared/pipeline/stages.js";
 export {
   type PhysicsWorldState,
@@ -17,14 +15,8 @@ export {
   type RollbackOptions,
   type ApplyInput,
 } from "./shared/state/rollback-session.js";
+export { encodeWorldState, decodeWorldState } from "./shared/state/world-state-codec.js";
 export {
-  encodeWorldState,
-  decodeWorldState,
-  SHAPE3_CODEC,
-  SHAPE2_CODEC,
-} from "./shared/state/world-state-codec.js";
-export {
-  PhysicsWorldBase,
   type ColliderId,
   type JointId,
   type ContactEventData,
@@ -32,11 +24,6 @@ export {
   type WorldConfigurationBase,
   type WorldOptionsBase,
   type ConfigurableSystem,
-  type WorldBodyStore,
-  type WorldColliderStore,
-  type WorldContacts,
-  type WorldJointStore,
-  type WorldSetup,
 } from "./shared/physics-world-base.js";
 export {
   type JointLimits,

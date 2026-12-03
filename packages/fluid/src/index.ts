@@ -7,6 +7,5 @@ export {
 } from "./kernels/fluid-kernels.js";
 export {
   createWasmFluidKernels,
-  buildFluidModule,
   type WasmFluidKernelOptions,
 } from "./kernels/wasm-fluid-kernels.js";

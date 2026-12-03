@@ -41,7 +41,7 @@ function floats(data: Record<string, unknown>, key: string, path: string): Float
  * so decoding reproduces the identical hull (and contact order).
  * Constructors validate decoded parameters.
  */
-export const SHAPE3_CODEC: StateCodecExtension = {
+const SHAPE3_CODEC: StateCodecExtension = {
   tag: "shape3",
   matches: (value) =>
     value instanceof SphereShape ||
@@ -84,7 +84,7 @@ export const SHAPE3_CODEC: StateCodecExtension = {
 };
 
 /** Built-in 2D shapes; polygons rebuild identically from their own vertices. */
-export const SHAPE2_CODEC: StateCodecExtension = {
+const SHAPE2_CODEC: StateCodecExtension = {
   tag: "shape2",
   matches: (value) =>
     value instanceof CircleShape2 ||

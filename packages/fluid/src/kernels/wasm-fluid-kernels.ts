@@ -289,7 +289,7 @@ function viscosityCode(): KernelCode {
 }
 
 /** The fluid kernel module; `simd` replaces the pair loops with two-lane f64x2 versions. */
-export function buildFluidModule(simd: boolean, shared: boolean): Uint8Array {
+function buildFluidModule(simd: boolean, shared: boolean): Uint8Array {
   const builder = new WasmModuleBuilder().importMemory(1, MAX_PAGES, shared);
   const kernels = simd
     ? { lambdas: lambdasSimdCode(), deltas: deltasSimdCode(), viscosity: viscositySimdCode() }
