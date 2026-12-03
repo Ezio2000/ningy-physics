@@ -3,6 +3,7 @@ import { BODY_DYNAMIC, BODY_STATIC, type BodyId } from "@ningy/physics-dynamics"
 import type { SystemContext } from "@ningy/physics-ecs";
 import { Quaternion, Vector3 } from "@ningy/physics-math";
 import {
+  type ColliderId,
   type PhysicsWorld3D,
   STAGE,
   type Vector3Input,
@@ -180,8 +181,12 @@ export class Vehicle {
   private isDisposed = false;
   /** Longest distance from the chassis origin to a wheel attachment (m), at least 1. */
   private readonly reach: number;
-  /** Raycast filter skipping the chassis' own colliders. */
-  private readonly isOtherCollider: (collider: unknown) => boolean;
+  /**
+   * Raycast filter skipping the chassis' own colliders, decided by each
+   * collider's current body so colliders attached later are skipped too.
+   */
+  private readonly isOtherCollider = (collider: unknown): boolean =>
+    this.world.getColliderBody(collider as ColliderId) !== this.chassis;
 
   constructor(world: PhysicsWorld3D, descriptor: VehicleDescriptor) {
     if (!world.hasBody(descriptor.chassis)) throw new RangeError("Unknown chassis body");
@@ -230,8 +235,6 @@ export class Vehicle {
       },
     }));
     this.reach = Math.max(1, ...this.wheels.map((w) => w.position.length()));
-    const chassisColliders = new Set<unknown>(world.getBodyColliders(descriptor.chassis));
-    this.isOtherCollider = (collider) => !chassisColliders.has(collider);
     this.stage = `vehicle.${descriptor.chassis}`;
     world.registerStateExtension(this.stage, this);
     world.pipeline.add({

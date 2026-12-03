@@ -117,6 +117,20 @@ describe("raycast vehicle", () => {
     expect(vehicle.forwardSpeed()).toBeGreaterThan(0.5 * G * 0.4);
   });
 
+  it("ignores chassis colliders added after the vehicle was created", () => {
+    const { world, chassis, vehicle } = car();
+    // A skid plate right below the front-left hardpoint (local [0.9, -0.25, 1.4]).
+    world.createCollider(chassis, {
+      shape: new BoxShape({ x: 0.05, y: 0.05, z: 0.05 }),
+      position: [0.9, -0.5, WHEELBASE / 2],
+    });
+    world.simulate();
+    const wheel = vehicle.getWheel(0);
+    expect(wheel.isInContact).toBe(true);
+    // The ray reaches the ground (y = 0), not the skid plate (top at y = 0.5).
+    expect(wheel.contactPoint.y).toBeCloseTo(0, 6);
+  });
+
   it("validates its descriptor and can be removed", () => {
     const { world, chassis, vehicle } = car();
     expect(() => createVehicle(world, { chassis, wheels: [] })).toThrow(ValidationError);
