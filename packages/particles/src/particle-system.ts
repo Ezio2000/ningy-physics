@@ -424,7 +424,11 @@ export class ParticleSystem3 {
     return speed * dt + StrictMath.hypot(g[0]!, g[1]!, g[2]!) * dt * dt + radius;
   }
 
-  /** Candidate particle pairs for this step (within their radii plus the margin). */
+  /**
+   * Candidate particle pairs for this step: within their radii plus twice
+   * the margin, since both particles of a pair may travel up to the margin
+   * towards each other.
+   */
   private findPairs(p: ParticleColumns, n: number, margin: number): void {
     this.pairCount = 0;
     // A single non-zero phase (one rope or cloth) cannot collide with itself.
@@ -434,7 +438,8 @@ export class ParticleSystem3 {
     if (!canCollide) return;
     let maxRadius = 0;
     for (let i = 0; i < n; i++) maxRadius = Math.max(maxRadius, p.radius[i]!);
-    const reach = 2 * maxRadius + margin;
+    const closing = 2 * margin;
+    const reach = 2 * maxRadius + closing;
     this.hash.build(p.position, n, reach);
     const x = p.position;
     for (let i = 0; i < n; i++) {
@@ -446,7 +451,7 @@ export class ParticleSystem3 {
         if (j <= i) return;
         if (phase !== 0 && p.phase[j] === phase) return;
         if (p.inverseMass[i] === 0 && p.inverseMass[j] === 0) return;
-        const limit = p.radius[i]! + p.radius[j]! + margin;
+        const limit = p.radius[i]! + p.radius[j]! + closing;
         const dx = x[j * 3]! - xi;
         const dy = x[j * 3 + 1]! - yi;
         const dz = x[j * 3 + 2]! - zi;

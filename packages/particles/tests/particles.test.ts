@@ -72,6 +72,26 @@ describe("XPBD particle system", () => {
     expect(closest).toBeGreaterThan(0.2 - 1e-3);
   });
 
+  it("finds pairs of particles that approach each other from beyond one particle's travel", () => {
+    // Each travels 2/60 ≈ 0.033 m: together they close 0.067 m of the 0.05 m gap.
+    const system = new ParticleSystem3({ gravity: [0, 0, 0], substeps: 100 });
+    const a = system.particles.add({
+      position: [-0.025, 0, 0],
+      velocity: [2, 0, 0],
+      mass: 1,
+      radius: 0.005,
+    });
+    const b = system.particles.add({
+      position: [0.025, 0, 0],
+      velocity: [-2, 0, 0],
+      mass: 1,
+      radius: 0.005,
+    });
+    system.step(1 / 60);
+    const x = system.particles.columns.position;
+    expect(x[b * 3]! - x[a * 3]!).toBeGreaterThan(0.01 - 1e-6);
+  });
+
   it("rests particles on world colliders and stops sliding by friction", () => {
     const world = new PhysicsWorld3D({ gravity: [0, -10, 0], clock });
     const ground = world.createBody({ type: "static", position: [0, -0.5, 0] });
