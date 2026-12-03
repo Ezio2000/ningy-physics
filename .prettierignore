@@ -3,3 +3,4 @@ pnpm-lock.yaml
 **/dist
 **/.cache
 coverage
+tools/minigame/*/ningy-smoke.js
