@@ -13,6 +13,20 @@ export interface SchedulerObserver {
   systemFinished(name: string): void;
 }
 
+/**
+ * When the scheduler applies the world's deferred commands:
+ * - `"afterEachSystem"`: after every system, so each sees its predecessors'
+ *   structural changes.
+ * - `"afterRun"`: once after all systems, for pipelines whose systems share
+ *   derived row indices (for example a physics step) that a structural
+ *   change in the middle of the run would invalidate.
+ */
+export type CommandFlush = "afterEachSystem" | "afterRun";
+
+export interface SystemSchedulerOptions {
+  readonly flush?: CommandFlush;
+}
+
 /** Change-detection boundaries of a scheduler: each system's last run tick. */
 export type SchedulerState = readonly (readonly [name: string, tick: number])[];
 
@@ -25,13 +39,14 @@ interface MutableContext {
 
 /**
  * Orders systems by their declared constraints and runs them sequentially.
- * The order is rebuilt only when systems are added or removed. After each
- * system the world's command buffer is flushed, giving every system a
- * consistent view of structural changes made by its predecessors.
+ * The order is rebuilt only when systems are added or removed. The world's
+ * command buffer is flushed after each system or once after the run (see
+ * {@link CommandFlush}).
  */
 export class SystemScheduler {
   /** Optional observer notified around each system run. */
   observer: SchedulerObserver | undefined;
+  private readonly isFlushDeferred: boolean;
   private readonly systems = new Map<string, System>();
   private readonly lastRun = new Map<string, number>();
   private ordered: System[] = [];
@@ -42,6 +57,10 @@ export class SystemScheduler {
     tick: 0,
     lastRunTick: 0,
   };
+
+  constructor(options: SystemSchedulerOptions = {}) {
+    this.isFlushDeferred = (options.flush ?? "afterEachSystem") === "afterRun";
+  }
 
   add(system: System): this {
     if (this.systems.has(system.name)) {
@@ -100,8 +119,9 @@ export class SystemScheduler {
       }
       this.lastRun.set(system.name, context.tick);
       world.advanceTick();
-      world.flush();
+      if (!this.isFlushDeferred) world.flush();
     }
+    if (this.isFlushDeferred) world.flush();
   }
 
   /**

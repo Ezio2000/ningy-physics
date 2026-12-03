@@ -256,6 +256,31 @@ describe("lifecycle", () => {
   });
 });
 
+describe("deferred structural changes", () => {
+  it("applies commands queued by stages after the substep", () => {
+    const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock: fixedClock });
+    const doomed = world.createBody({ position: [0, 0, 0] });
+    world.createCollider(doomed, { shape: new SphereShape(0.5) });
+    const neighbour = world.createBody({ position: [0.9, 0, 0] });
+    world.createCollider(neighbour, { shape: new SphereShape(0.5) });
+    const bystander = world.createBody({ position: [100, 0, 0] });
+    world.createCollider(bystander, { shape: new SphereShape(0.5) });
+    world.pipeline.add({
+      name: "test.despawner",
+      after: [STAGE.prepareConstraints],
+      before: [STAGE.solveVelocities],
+      run: () => {
+        if (world.ecs.isAlive(doomed)) world.ecs.commands.despawn(doomed);
+      },
+    });
+    world.simulate();
+    expect(world.ecs.isAlive(doomed)).toBe(false);
+    for (let i = 0; i < 10; i++) world.simulate();
+    expect(world.getPosition(bystander).x).toBe(100);
+    expect(world.getLinearVelocity(bystander).x).toBe(0);
+  });
+});
+
 describe("queries, ECS integration and determinism", () => {
   it("ray casts against colliders", () => {
     const world = new PhysicsWorld3D({ clock: fixedClock });

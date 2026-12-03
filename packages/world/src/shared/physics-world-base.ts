@@ -266,7 +266,9 @@ export interface WorldSetup<TBodies, TColliders, TContacts, TJoints> {
  * through the abstract hooks, and the pose-dependent public API.
  *
  * The pipeline is a set of ECS systems ordered by name constraints (see
- * {@link STAGE}); extensions add stages with `pipeline.add`.
+ * {@link STAGE}); extensions add stages with `pipeline.add`. Structural
+ * changes that stages queue on `ecs.commands` apply after the whole
+ * pipeline run (one substep), never between stages.
  */
 export abstract class PhysicsWorldBase<
   TBodies extends WorldBodyStore,
@@ -281,7 +283,9 @@ export abstract class PhysicsWorldBase<
   readonly joints: TJoints;
   readonly broadPhase: TreeBroadPhase;
   readonly contacts: TContacts;
-  readonly pipeline = new SystemScheduler();
+  // Stages share body, collider and contact row indices derived at the
+  // start of the step; commands queued by extension stages apply after it.
+  readonly pipeline = new SystemScheduler({ flush: "afterRun" });
   readonly statistics: WorldStatistics = {
     bodyCount: 0,
     awakeBodyCount: 0,

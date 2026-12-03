@@ -25,6 +25,8 @@ export {
   SystemGroup,
   type SchedulerObserver,
   type SchedulerState,
+  type CommandFlush,
+  type SystemSchedulerOptions,
 } from "./system/system-scheduler.js";
 export { DependencyGraph } from "./system/dependency-graph.js";
 export { World, type WorldOptions, type WorldState, type InitArgs } from "./world/world.js";
