@@ -221,7 +221,10 @@ export function createSoftBlock(system: ParticleSystem3, d: SoftBlockDescriptor)
           index(i + 1, j + 1, k + 1),
           index(i, j + 1, k + 1),
         ] as const;
-        // Five-tetrahedron split; mirrored in alternate cells for conforming faces.
+        // Five-tetrahedron split; mirrored in alternate cells for conforming
+        // faces. Mirroring reverses the winding, so the mirrored tetrahedra
+        // list their first two vertices swapped: every tetrahedron then has
+        // a positive signed volume and the volumes sum to the block's.
         const tets =
           (i + j + k) % 2 === 0
             ? [
@@ -232,11 +235,11 @@ export function createSoftBlock(system: ParticleSystem3, d: SoftBlockDescriptor)
                 [1, 3, 4, 6],
               ]
             : [
-                [1, 0, 2, 5],
-                [0, 3, 2, 7],
-                [0, 5, 4, 7],
-                [2, 5, 7, 6],
-                [0, 2, 5, 7],
+                [0, 1, 2, 5],
+                [3, 0, 2, 7],
+                [5, 0, 4, 7],
+                [5, 2, 7, 6],
+                [2, 0, 5, 7],
               ];
         for (const [a, b, cc, e] of tets) {
           const ids = [c[a!]!, c[b!]!, c[cc!]!, c[e!]!] as const;

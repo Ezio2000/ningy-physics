@@ -157,9 +157,25 @@ describe("soft blocks", () => {
   it("keeps its volume when incompressible and lands on the ground", () => {
     const { system, bottom } = drop(1e-4, 0);
     const { current, rest } = system.volumes.volumes(system.particles.columns);
+    // The tetrahedra tile the 1 m³ block with one orientation.
+    expect(rest).toBeCloseTo(1, 12);
     expect(Math.abs(current / rest - 1)).toBeLessThan(0.02);
     expect(bottom).toBeGreaterThan(0.02 - 0.005);
     expect(bottom).toBeLessThan(0.05);
+  });
+
+  it("orients the tetrahedra of mirrored cells like the others", () => {
+    const system = new ParticleSystem3();
+    createSoftBlock(system, {
+      center: [0, 0, 0],
+      halfExtents: [1, 1, 1],
+      resolution: [2, 1, 1],
+      mass: 1,
+      radius: 0.01,
+    });
+    const { current, rest } = system.volumes.volumes(system.particles.columns);
+    expect(rest).toBeCloseTo(8, 12);
+    expect(current).toBeCloseTo(8, 12);
   });
 
   it("sags more the softer it is", () => {
