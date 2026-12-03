@@ -14,6 +14,8 @@ export interface BenchmarkCase {
   readonly samples?: number;
   /** Work items per iteration, for throughput reporting (e.g. entities). */
   readonly items?: number;
+  /** Releases resources of the state (workers) after the samples. */
+  teardown?(state: unknown): void;
 }
 
 export interface BenchmarkResult {
@@ -46,6 +48,7 @@ export function runCase(benchmark: BenchmarkCase): BenchmarkResult {
     times.push(performance.now() - start);
   }
   const heapDeltaMb = (process.memoryUsage().heapUsed - heapBefore) / (1024 * 1024);
+  benchmark.teardown?.(state);
   const sorted = [...times].sort((a, b) => a - b);
   const mean = times.reduce((sum, t) => sum + t, 0) / times.length;
   return {
