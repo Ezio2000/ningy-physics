@@ -53,6 +53,9 @@
       "path": "./packages/softbody/tsconfig.build.json"
     },
     {
+      "path": "./packages/fluid/tsconfig.build.json"
+    },
+    {
       "path": "./packages/physics/tsconfig.build.json"
     }
   ]
