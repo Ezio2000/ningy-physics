@@ -622,8 +622,9 @@ export abstract class PhysicsWorldBase<
    * Copies the complete simulation state (memento) between steps: entities
    * and their stores, broad phase, contacts with warm-start impulses,
    * configuration (with changes not yet applied), the step accumulator and
-   * registered extensions. Force fields, pipeline stages and event
-   * observers are setup, not state, and are not included.
+   * registered extensions, and the pipeline's change-detection ticks. Force
+   * fields, pipeline stages and event observers are setup, not state, and
+   * are not included.
    */
   saveState(): PhysicsWorldState {
     this.requireUsable();
@@ -636,6 +637,7 @@ export abstract class PhysicsWorldBase<
       version: WORLD_STATE_VERSION,
       dimension: this.setup.dimension,
       ecs: this.ecs.saveState(),
+      pipeline: this.pipeline.saveState(),
       configuration: this.configuration.snapshot(),
       pendingChanges: this.tracker.saveState(),
       broadPhase: this.broadPhase.saveState(),
@@ -701,6 +703,7 @@ export abstract class PhysicsWorldBase<
     try {
       // The ECS checks component names before it changes anything.
       this.ecs.loadState(state.ecs);
+      this.pipeline.loadState(state.pipeline);
       this.configuration.restore(state.configuration);
       this.tracker.loadState(state.pendingChanges);
       this.broadPhase.loadState(state.broadPhase);

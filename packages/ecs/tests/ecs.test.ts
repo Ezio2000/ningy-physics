@@ -240,6 +240,50 @@ describe("scheduling", () => {
     expect(ticks[0]![1]).toBe(0);
     expect(ticks[1]![1]).toBe(ticks[0]![0]);
   });
+
+  function changeReader(world: World, seen: number[]): System {
+    const query = world.query({ all: [Mass], changed: [Mass] });
+    return {
+      name: "reader",
+      run: ({ lastRunTick }) => {
+        let count = 0;
+        query.forEach(() => count++, lastRunTick);
+        seen.push(count);
+      },
+    };
+  }
+
+  it("sees changes made before the first run and between runs", () => {
+    const world = new World();
+    const e = world.spawn();
+    world.add(e, Mass, { value: 1 });
+    const seen: number[] = [];
+    const scheduler = new SystemScheduler().add(changeReader(world, seen));
+    scheduler.run(world, 0.1);
+    scheduler.run(world, 0.1);
+    world.markChanged(e, Mass);
+    scheduler.run(world, 0.1);
+    expect(seen).toEqual([1, 0, 1]);
+  });
+
+  it("restores change-detection boundaries with the world state", () => {
+    const world = new World();
+    const e = world.spawn();
+    world.add(e, Mass, { value: 1 });
+    const seen: number[] = [];
+    const scheduler = new SystemScheduler()
+      .add({ name: "writer", run: () => world.markChanged(e, Mass) })
+      .add({ ...changeReader(world, seen), after: ["writer"] });
+    scheduler.run(world, 0.1);
+    const savedWorld = world.saveState();
+    const savedScheduler = scheduler.saveState();
+    for (let i = 0; i < 10; i++) scheduler.run(world, 0.1);
+    world.loadState(savedWorld);
+    scheduler.loadState(savedScheduler);
+    seen.length = 0;
+    scheduler.run(world, 0.1);
+    expect(seen).toEqual([1]);
+  });
 });
 
 describe("world mementos", () => {
@@ -275,7 +319,7 @@ describe("world mementos", () => {
     world.advanceTick();
     expect(query.count).toBe(2);
     world.loadState(saved);
-    expect(world.tick).toBe(1);
+    expect(world.tick).toBe(2);
     expect(world.isAlive(entities[0]!)).toBe(true);
     expect(world.isAlive(late)).toBe(false);
     expect(world.storage(Name).get(entities[0]!)).toBe("e0");

@@ -46,7 +46,9 @@ export class World implements CommandTarget {
   private readonly componentIds = new Map<ComponentType, number>();
   private readonly queries = new Map<string, Query>();
   private readonly eventQueues = new Map<EventType<unknown>, EventQueue<unknown>>();
-  private currentTick = 0;
+  // Starts at 1 so changes made before the first system run are newer than
+  // a never-run system's `lastRunTick` of 0.
+  private currentTick = 1;
 
   constructor(options: WorldOptions = {}) {
     this.entities = new HandleTable(options.initialEntityCapacity ?? 1024);
@@ -62,7 +64,10 @@ export class World implements CommandTarget {
     return this.currentTick;
   }
 
-  /** Advances and returns the tick; schedulers call this before each system run. */
+  /**
+   * Advances and returns the tick. Schedulers call it after each system run,
+   * so changes made between runs carry a tick newer than every `lastRunTick`.
+   */
   advanceTick(): number {
     return ++this.currentTick;
   }

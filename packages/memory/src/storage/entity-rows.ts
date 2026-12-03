@@ -10,7 +10,7 @@ export interface KeyedStoreState {
 /** Plain copy of {@link EntityRows}: entities and change ticks in row order. */
 export interface EntityRowsState {
   readonly entities: Float64Array;
-  readonly ticks: Uint32Array;
+  readonly ticks: Float64Array;
 }
 
 /**
@@ -21,12 +21,14 @@ export interface EntityRowsState {
  */
 export class EntityRows {
   private readonly set: SparseSet;
-  private readonly ticks: DenseArray<Uint32Array>;
+  // Float64 keeps ticks exact up to 2^53; a Uint32 column would wrap after
+  // 2^32 system runs and break `changedSince` for good.
+  private readonly ticks: DenseArray<Float64Array>;
   private revision = 0;
 
   constructor(initialCapacity: number) {
     this.set = new SparseSet(initialCapacity);
-    this.ticks = new DenseArray(Uint32Array, initialCapacity);
+    this.ticks = new DenseArray(Float64Array, initialCapacity);
   }
 
   get size(): number {

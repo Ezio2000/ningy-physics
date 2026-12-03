@@ -1,10 +1,10 @@
 import { type Entity, ValidationError } from "@ningy/physics-core";
 import type { ConfigurationDocument, ParameterChange } from "@ningy/physics-config";
 import type { ContactManagerState, TreeBroadPhaseState } from "@ningy/physics-collision";
-import type { WorldState } from "@ningy/physics-ecs";
+import type { SchedulerState, WorldState } from "@ningy/physics-ecs";
 
 export const WORLD_STATE_FORMAT = "ningy-physics-world";
-export const WORLD_STATE_VERSION = 1;
+export const WORLD_STATE_VERSION = 2;
 
 /**
  * Complete simulation state of a physics world (memento), as returned by
@@ -21,6 +21,8 @@ export interface PhysicsWorldState {
   readonly dimension: 2 | 3;
   /** Entities, body / collider / joint stores, other components, events, tick. */
   readonly ecs: WorldState;
+  /** Last run tick of each pipeline stage, the change-detection boundaries. */
+  readonly pipeline: SchedulerState;
   readonly configuration: ConfigurationDocument;
   /** Configuration changes committed since the last step, applied at the next one. */
   readonly pendingChanges: readonly ParameterChange[];
@@ -74,7 +76,14 @@ export function checkWorldStateHeader(state: unknown, dimension: 2 | 3): Physics
       `state of a ${String(s.dimension)}D world cannot load into a ${dimension}D world`,
     );
   }
-  for (const key of ["bodyColliders", "bodyJoints", "bodyGroups", "extensions", "pendingChanges"]) {
+  for (const key of [
+    "pipeline",
+    "bodyColliders",
+    "bodyJoints",
+    "bodyGroups",
+    "extensions",
+    "pendingChanges",
+  ]) {
     if (!Array.isArray(s[key])) throw invalid(`${key} must be a list`);
   }
   for (const key of ["ecs", "configuration", "broadPhase", "contacts", "statistics"]) {

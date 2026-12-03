@@ -1,4 +1,4 @@
-import { ContractError } from "@ningy/physics-core";
+import { ContractError, ValidationError } from "@ningy/physics-core";
 import type { World } from "../world/world.js";
 import { DependencyGraph } from "./dependency-graph.js";
 import type { System, SystemContext } from "./system.js";
@@ -12,6 +12,9 @@ export interface SchedulerObserver {
   systemStarted(name: string): void;
   systemFinished(name: string): void;
 }
+
+/** Change-detection boundaries of a scheduler: each system's last run tick. */
+export type SchedulerState = readonly (readonly [name: string, tick: number])[];
 
 interface MutableContext {
   world: World;
@@ -84,7 +87,9 @@ export class SystemScheduler {
     context.deltaTime = deltaTime;
     const observer = this.observer;
     for (const system of this.order) {
-      context.tick = world.advanceTick();
+      // The run's tick is the current one; advancing afterwards gives changes
+      // made after this run (by later systems or between runs) a newer tick.
+      context.tick = world.tick;
       context.lastRunTick = this.lastRun.get(system.name) ?? 0;
       if (observer === undefined) {
         system.run(context as SystemContext);
@@ -94,7 +99,40 @@ export class SystemScheduler {
         observer.systemFinished(system.name);
       }
       this.lastRun.set(system.name, context.tick);
+      world.advanceTick();
       world.flush();
+    }
+  }
+
+  /**
+   * Copies each system's last run tick (memento). Save it with the world's
+   * state: a world restored to an earlier tick needs the matching
+   * boundaries, or change queries skip changes until the tick catches up.
+   * Members of nested groups keep their own scheduler state.
+   */
+  saveState(): SchedulerState {
+    return [...this.lastRun];
+  }
+
+  /**
+   * Replaces the last run ticks with `state` from {@link saveState}. Systems
+   * that are not scheduled are ignored; scheduled systems missing from
+   * `state` count as never run.
+   */
+  loadState(state: SchedulerState): void {
+    for (const entry of state) {
+      if (
+        !Array.isArray(entry) ||
+        typeof entry[0] !== "string" ||
+        !Number.isSafeInteger(entry[1]) ||
+        entry[1] < 0
+      ) {
+        throw new ValidationError("scheduler", "expected [name, tick] entries");
+      }
+    }
+    this.lastRun.clear();
+    for (const [name, tick] of state) {
+      if (this.systems.has(name)) this.lastRun.set(name, tick);
     }
   }
 }

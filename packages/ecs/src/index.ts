@@ -20,6 +20,11 @@ export { CommandBuffer, type CommandTarget } from "./command/command-buffer.js";
 export { Resources, defineResource, type ResourceKey } from "./resource/resources.js";
 export { EventQueue, defineEvent, type EventType } from "./event/event-queue.js";
 export type { System, SystemContext } from "./system/system.js";
-export { SystemScheduler, SystemGroup, type SchedulerObserver } from "./system/system-scheduler.js";
+export {
+  SystemScheduler,
+  SystemGroup,
+  type SchedulerObserver,
+  type SchedulerState,
+} from "./system/system-scheduler.js";
 export { DependencyGraph } from "./system/dependency-graph.js";
 export { World, type WorldOptions, type WorldState, type InitArgs } from "./world/world.js";
