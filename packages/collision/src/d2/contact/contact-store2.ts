@@ -1,4 +1,5 @@
-import { type Entity, HandleTable, SparseSet } from "@ningy/physics-core";
+import type { ContactStoreState } from "../../shared/contact/contact-manager.js";
+import { type Entity, HandleTable, SparseSet, ValidationError } from "@ningy/physics-core";
 import { type SoaColumns, SoaStore } from "@ningy/physics-memory";
 import { CONTACT_SENSOR, type ContactId } from "../../shared/contact/contact-flags.js";
 import { MAX_MANIFOLD_POINTS2, type ManifoldBuilder2 } from "../narrowphase/manifold-builder2.js";
@@ -68,6 +69,29 @@ export class ContactStore2 {
    * Replaces the manifold and carries impulses over: by feature id, else
    * from the nearest unused old point within `matchDistance`.
    */
+  /** Copies ids, rows and manifolds (memento). */
+  saveState(): ContactStoreState {
+    return {
+      ids: this.ids.saveState(),
+      rows: this.rows.saveState(),
+      store: this.store.saveState(),
+    };
+  }
+
+  /** Replaces all contacts with `state` from {@link saveState}; contact ids are preserved. */
+  loadState(state: ContactStoreState): void {
+    if (state.rows.length !== state.store.size) {
+      throw new ValidationError("contacts", "id and row counts differ");
+    }
+    this.ids.loadState(state.ids);
+    for (const id of state.rows) {
+      if (!this.ids.isAlive(id))
+        throw new ValidationError("contacts", "row of a released contact id");
+    }
+    this.rows.loadState(state.rows);
+    this.store.loadState(state.store);
+  }
+
   updateManifold(row: number, builder: ManifoldBuilder2, matchDistance: number): void {
     const c = this.store.columns;
     const oldCount = c.pointCount[row]!;

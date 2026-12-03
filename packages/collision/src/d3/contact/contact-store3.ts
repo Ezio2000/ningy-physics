@@ -1,4 +1,5 @@
-import { type Entity, HandleTable, SparseSet } from "@ningy/physics-core";
+import type { ContactStoreState } from "../../shared/contact/contact-manager.js";
+import { type Entity, HandleTable, SparseSet, ValidationError } from "@ningy/physics-core";
 import { type SoaColumns, SoaStore } from "@ningy/physics-memory";
 import { MAX_MANIFOLD_POINTS, type ManifoldBuilder3 } from "../narrowphase/manifold-builder3.js";
 
@@ -75,6 +76,29 @@ export class ContactStore3 {
     const row = this.rows.remove(id);
     this.store.swapRemove(row);
     this.ids.release(id);
+  }
+
+  /** Copies ids, rows and manifolds (memento). */
+  saveState(): ContactStoreState {
+    return {
+      ids: this.ids.saveState(),
+      rows: this.rows.saveState(),
+      store: this.store.saveState(),
+    };
+  }
+
+  /** Replaces all contacts with `state` from {@link saveState}; contact ids are preserved. */
+  loadState(state: ContactStoreState): void {
+    if (state.rows.length !== state.store.size) {
+      throw new ValidationError("contacts", "id and row counts differ");
+    }
+    this.ids.loadState(state.ids);
+    for (const id of state.rows) {
+      if (!this.ids.isAlive(id))
+        throw new ValidationError("contacts", "row of a released contact id");
+    }
+    this.rows.loadState(state.rows);
+    this.store.loadState(state.store);
   }
 
   isTouching(row: number): boolean {

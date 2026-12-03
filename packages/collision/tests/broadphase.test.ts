@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SeededRandom } from "@ningy/physics-core";
+import { SeededRandom, ValidationError } from "@ningy/physics-core";
 import { DynamicAabbTree, TreeBroadPhase } from "@ningy/physics-collision";
 
 function randomBox(rng: SeededRandom, out: Float64Array): Float64Array {
@@ -192,5 +192,75 @@ describe("DynamicAabbTree in 2D", () => {
       return bound;
     });
     expect(hit).toBe(7);
+  });
+});
+
+describe("broad phase mementos", () => {
+  it("restores the exact tree so later operations behave identically", () => {
+    const rng = new SeededRandom(11);
+    const box = new Float64Array(6);
+    const a = new TreeBroadPhase();
+    const proxies: number[] = [];
+    for (let i = 0; i < 200; i++) proxies.push(a.createProxy(randomBox(rng, box), 0, i));
+    const pairs = (bp: TreeBroadPhase) => {
+      const out: string[] = [];
+      bp.updatePairs((x, y) => out.push(`${x}-${y}`));
+      return out;
+    };
+    pairs(a);
+    for (let i = 0; i < 50; i++) a.moveProxy(proxies[i]!, randomBox(rng, box), 0);
+    const saved = a.saveState();
+    // Continue on `a`, then on a fresh broad phase loaded from the save.
+    const script = (bp: TreeBroadPhase, seed: number) => {
+      const r = new SeededRandom(seed);
+      const b = new Float64Array(6);
+      for (let i = 50; i < 120; i++) bp.moveProxy(proxies[i]!, randomBox(r, b), 0);
+      bp.destroyProxy(proxies[7]!);
+      bp.createProxy(randomBox(r, b), 0, 999);
+      return pairs(bp);
+    };
+    const expected = script(a, 5);
+    const b = new TreeBroadPhase();
+    b.loadState(saved);
+    expect(script(b, 5)).toEqual(expected);
+    a.loadState(saved);
+    expect(script(a, 5)).toEqual(expected);
+    expect(b.tree.saveState().root).toBe(a.tree.saveState().root);
+  });
+
+  it("rejects corrupted trees", () => {
+    const rng = new SeededRandom(2);
+    const box = new Float64Array(6);
+    const tree = new DynamicAabbTree();
+    for (let i = 0; i < 20; i++) tree.createProxy(randomBox(rng, box), 0, 0.1, i);
+    const saved = tree.saveState();
+    const corrupt = (
+      edit: (rows: Record<string, Float64Array | Int32Array | Uint8Array>) => void,
+    ) => {
+      const state = tree.saveState();
+      const rows = Object.fromEntries(
+        Object.entries(state.nodes.rows).map(([k, v]) => [k, v.slice()]),
+      ) as Record<string, Float64Array | Int32Array | Uint8Array>;
+      edit(rows);
+      return { ...state, nodes: { ...state.nodes, rows } };
+    };
+    const fresh = new DynamicAabbTree();
+    const root = saved.root;
+    // A child pointing back at the root (cycle).
+    expect(() => fresh.loadState(corrupt((r) => (r.child1![root] = root)))).toThrow(
+      ValidationError,
+    );
+    // A child index out of range.
+    expect(() => fresh.loadState(corrupt((r) => (r.child2![root] = 10_000)))).toThrow(
+      ValidationError,
+    );
+    // A wrong parent link.
+    expect(() =>
+      fresh.loadState(corrupt((r) => (r.parent![r.child1![root]!] = r.child2![root]!))),
+    ).toThrow(ValidationError);
+    // A wrong height.
+    expect(() => fresh.loadState(corrupt((r) => (r.height![root] = 99)))).toThrow(ValidationError);
+    fresh.loadState(saved);
+    expect(fresh.proxyCount).toBe(20);
   });
 });

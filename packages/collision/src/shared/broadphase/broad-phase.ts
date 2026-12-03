@@ -1,5 +1,11 @@
-import { DenseArray } from "@ningy/physics-core";
-import { DynamicAabbTree } from "./dynamic-aabb-tree.js";
+import { DenseArray, ValidationError } from "@ningy/physics-core";
+import { type AabbTreeState, DynamicAabbTree } from "./dynamic-aabb-tree.js";
+
+/** Plain copy of a {@link TreeBroadPhase}: the tree and the proxies awaiting pair updates. */
+export interface TreeBroadPhaseState {
+  readonly tree: AabbTreeState;
+  readonly moved: Int32Array;
+}
 
 /**
  * Broad-phase strategy: maintains proxies for collider bounds and reports
@@ -58,6 +64,22 @@ export class TreeBroadPhase implements BroadPhase {
 
   get proxyCount(): number {
     return this.tree.proxyCount;
+  }
+
+  /** Copies the tree and the move buffer (memento); `margin` is configuration. */
+  saveState(): TreeBroadPhaseState {
+    return { tree: this.tree.saveState(), moved: this.moveBuffer.saveState() };
+  }
+
+  /** Replaces the tree and move buffer with `state` from {@link saveState}. */
+  loadState(state: TreeBroadPhaseState): void {
+    this.tree.loadState(state.tree);
+    for (const proxy of state.moved) {
+      if (proxy !== -1 && !this.tree.wasMoved(proxy)) {
+        throw new ValidationError("broadPhase", "buffered proxy is not marked as moved");
+      }
+    }
+    this.moveBuffer.loadState(state.moved);
   }
 
   createProxy(aabb: Float64Array, offset: number, userData: number): number {

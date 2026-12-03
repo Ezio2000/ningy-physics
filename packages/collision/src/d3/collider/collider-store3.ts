@@ -1,3 +1,4 @@
+import { ValidationError } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
 import {
   Matrix3,
@@ -6,7 +7,7 @@ import {
   type QuaternionLike,
   type Vector3Like,
 } from "@ningy/physics-math";
-import { EntityRows, type SoaColumns, SoaStore } from "@ningy/physics-memory";
+import { EntityRows, type SoaColumns, SoaStore, type KeyedStoreState } from "@ningy/physics-memory";
 import { DEFAULT_LAYER, DEFAULT_MASK } from "../../shared/filter/collision-filter.js";
 import type { Shape3 } from "../shape/shapes3.js";
 
@@ -139,6 +140,32 @@ export class ColliderStore3 {
     c.group[row] = init.group ?? 0;
     c.flags[row] = init.isSensor === true ? COLLIDER_SENSOR : 0;
     c.proxy[row] = -1;
+  }
+
+  /** Copies the colliders (memento). */
+  saveState(): KeyedStoreState & { readonly shapes: readonly Shape3[] } {
+    return {
+      rows: this.rows.saveState(),
+      store: this.store.saveState(),
+      shapes: [...this.shapeList],
+    };
+  }
+
+  /**
+   * Replaces all colliders with `state` from {@link saveState}, without calling
+   * `onRemove`. Versions advance so caches keyed on them refresh.
+   */
+  loadState(state: KeyedStoreState & { readonly shapes: readonly Shape3[] }): void {
+    if (
+      state.rows.entities.length !== state.store.size ||
+      state.shapes.length !== state.store.size
+    ) {
+      throw new ValidationError("colliders", "entity and row counts differ");
+    }
+    this.store.loadState(state.store);
+    this.rows.loadState(state.rows);
+    this.shapeList.length = 0;
+    this.shapeList.push(...state.shapes);
   }
 
   remove(entity: Entity): boolean {

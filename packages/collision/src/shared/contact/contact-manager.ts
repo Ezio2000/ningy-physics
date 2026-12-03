@@ -1,4 +1,11 @@
-import { type Entity, handleIndex, unorderedPairKey } from "@ningy/physics-core";
+import {
+  type Entity,
+  type HandleTableState,
+  ValidationError,
+  handleIndex,
+  unorderedPairKey,
+} from "@ningy/physics-core";
+import type { SoaStoreState } from "@ningy/physics-memory";
 import type { BroadPhase } from "../broadphase/broad-phase.js";
 import { type CombineMode, combineMaterialValues } from "../material/material.js";
 import type { NarrowPhaseSettings } from "../narrowphase/contact-dispatcher.js";
@@ -42,6 +49,20 @@ export interface ManifoldPoints {
 }
 
 /** Persistent contact table of one dimension. */
+/** Plain copy of a contact table: id allocation, id per row and manifold rows. */
+export interface ContactStoreState {
+  readonly ids: HandleTableState;
+  readonly rows: Float64Array;
+  readonly store: SoaStoreState;
+}
+
+/** Plain copy of a {@link ContactManager}. */
+export interface ContactManagerState {
+  readonly contacts: ContactStoreState;
+  readonly beginEvents: readonly ContactEvent[];
+  readonly endEvents: readonly ContactEvent[];
+}
+
 export interface ContactTable<TManifold> {
   readonly size: number;
   readonly columns: {
@@ -56,6 +77,8 @@ export interface ContactTable<TManifold> {
   destroy(id: ContactId): void;
   idAt(row: number): ContactId;
   updateManifold(row: number, manifold: TManifold, matchDistance: number): void;
+  saveState(): ContactStoreState;
+  loadState(state: ContactStoreState): void;
 }
 
 /** Computes the manifold of two collider rows into `out`. */
@@ -94,6 +117,34 @@ export class ContactManager<
 
   get pairCount(): number {
     return this.pairs.size;
+  }
+
+  /** Copies contacts and the events of the last collide pass (memento). */
+  saveState(): ContactManagerState {
+    return {
+      contacts: this.contacts.saveState(),
+      beginEvents: [...this.beginEvents],
+      endEvents: [...this.endEvents],
+    };
+  }
+
+  /**
+   * Replaces contacts and events with `state` from {@link saveState}. The
+   * pair map is rebuilt from the contact rows (one contact per pair key).
+   */
+  loadState(state: ContactManagerState): void {
+    this.contacts.loadState(state.contacts);
+    this.pairs.clear();
+    const c = this.contacts.columns;
+    for (let row = 0; row < this.contacts.size; row++) {
+      const key = c.pairKey[row]!;
+      if (this.pairs.has(key)) throw new ValidationError("contacts", "two contacts share a pair");
+      this.pairs.set(key, this.contacts.idAt(row));
+    }
+    this.beginEvents.length = 0;
+    this.beginEvents.push(...state.beginEvents);
+    this.endEvents.length = 0;
+    this.endEvents.push(...state.endEvents);
   }
 
   /** Creates contacts for new broad-phase pairs accepted by `canCollide`. */

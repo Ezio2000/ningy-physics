@@ -1,5 +1,14 @@
-import { ContractError, DenseArray } from "@ningy/physics-core";
-import { BlockAllocator } from "@ningy/physics-memory";
+import { ContractError, DenseArray, ValidationError } from "@ningy/physics-core";
+import { BlockAllocator, type BlockAllocatorState } from "@ningy/physics-memory";
+
+/** Plain copy of a {@link DynamicAabbTree}: node blocks and the root. */
+export interface AabbTreeState {
+  readonly nodes: BlockAllocatorState;
+  readonly root: number;
+}
+
+/** Deeper than any balanced tree over 2^24 proxies; bounds recursion on loaded trees. */
+const MAX_LOADED_HEIGHT = 64;
 
 const NULL_NODE = -1;
 
@@ -290,6 +299,70 @@ export class DynamicAabbTree {
         stack.push(near);
         entries.push(nearT);
       }
+    }
+  }
+
+  /** Copies nodes and root (memento); restoring it reproduces the exact structure. */
+  saveState(): AabbTreeState {
+    return { nodes: this.nodes.saveState(), root: this.rootNode };
+  }
+
+  /**
+   * Replaces the tree with `state` from {@link saveState}. The structure is
+   * checked first without recursion (indices, parent links, reachability,
+   * depth ≤ 64), then with {@link validate}; violations throw
+   * `ValidationError` and leave the tree unspecified.
+   */
+  loadState(state: AabbTreeState): void {
+    this.nodes.loadState(state.nodes);
+    this.rootNode = state.root;
+    const n = this.nodes.columns;
+    const count = this.nodes.blockCount;
+    const invalid = (reason: string) => new ValidationError("tree", reason);
+    let leaves = 0;
+    if (state.root !== NULL_NODE) {
+      if (!(
+        Number.isInteger(state.root) &&
+        state.root >= 0 &&
+        this.nodes.isAllocated(state.root)
+      )) {
+        throw invalid("root is not an allocated node");
+      }
+      const seen = new Uint8Array(count);
+      const stack: number[] = [state.root];
+      const depth: number[] = [0];
+      while (stack.length > 0) {
+        const node = stack.pop()!;
+        const d = depth.pop()!;
+        if (seen[node] === 1) throw invalid("node reached twice");
+        seen[node] = 1;
+        if (d > MAX_LOADED_HEIGHT) throw invalid("tree is too deep");
+        const c1 = n.child1[node]!;
+        const c2 = n.child2[node]!;
+        if (c1 === NULL_NODE) {
+          if (c2 !== NULL_NODE) throw invalid("leaf with one child");
+          leaves++;
+          continue;
+        }
+        for (const child of [c1, c2]) {
+          if (!(child >= 0 && child < count && this.nodes.isAllocated(child))) {
+            throw invalid("child is not an allocated node");
+          }
+          if (n.parent[child] !== node) throw invalid("parent link mismatch");
+          stack.push(child);
+          depth.push(d + 1);
+        }
+      }
+      if (2 * leaves - 1 !== this.nodes.size) throw invalid("unreachable nodes");
+    } else if (this.nodes.size !== 0) {
+      throw invalid("nodes without a root");
+    }
+    this.proxies = leaves;
+    try {
+      this.validate();
+    } catch (error) {
+      if (error instanceof ContractError) throw invalid(error.message);
+      throw error;
     }
   }
 
