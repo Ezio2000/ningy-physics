@@ -492,7 +492,15 @@ export class ParticleSystem3 {
     }
   }
 
-  /** World colliders near the particles this step, with their poses refreshed. */
+  /**
+   * World colliders near the particles this step, with their poses
+   * refreshed. The query box covers the particles' motion and grows by the
+   * largest distance any moving collider swept during the rigid step, so a
+   * collider that passed through the particles counts even though its
+   * end-of-step bounds lie beyond them. The extra candidates this admits
+   * while something moves fast are cheap: the per-particle bounds test of
+   * the sub-steps rejects them.
+   */
   private findColliders(p: ParticleColumns, n: number, margin: number, dt: number): void {
     this.candidates.length = 0;
     this.candidateMover.length = 0;
@@ -516,9 +524,13 @@ export class ParticleSystem3 {
     }
     const colliders = world.colliders;
     const b = world.bodies.columns;
+    let sweep = 0;
+    for (let row = 0; row < colliders.size; row++) {
+      if (!colliders.isSensor(row)) sweep = Math.max(sweep, this.sweepReach(row, dt));
+    }
     world.queryAabb(
-      { x: BOX[0]!, y: BOX[1]!, z: BOX[2]! },
-      { x: BOX[3]!, y: BOX[4]!, z: BOX[5]! },
+      { x: BOX[0]! - sweep, y: BOX[1]! - sweep, z: BOX[2]! - sweep },
+      { x: BOX[3]! + sweep, y: BOX[4]! + sweep, z: BOX[5]! + sweep },
       (collider) => {
         const row = colliders.rowOf(collider);
         if (colliders.isSensor(row)) return true;
@@ -529,6 +541,40 @@ export class ParticleSystem3 {
         return true;
       },
     );
+  }
+
+  /**
+   * Upper bound of how far any point of collider `row` moved during the
+   * rigid step of length `dt`: |v|·dt + |ω|·dt·(|collider origin − centre of
+   * mass| + bounding radius), the arm taken in the body frame so it needs no
+   * up-to-date pose. Zero for static bodies.
+   */
+  private sweepReach(row: number, dt: number): number {
+    const world = this.world!;
+    const colliders = world.colliders;
+    const c = colliders.columns;
+    const b = world.bodies.columns;
+    const body = c.bodyRow[row]!;
+    if (b.type[body] === BODY_STATIC) return 0;
+    const o = body * 3;
+    const linear = StrictMath.hypot(
+      b.linearVelocity[o]!,
+      b.linearVelocity[o + 1]!,
+      b.linearVelocity[o + 2]!,
+    );
+    const angular = StrictMath.hypot(
+      b.angularVelocity[o]!,
+      b.angularVelocity[o + 1]!,
+      b.angularVelocity[o + 2]!,
+    );
+    if (angular === 0) return linear * dt;
+    const arm =
+      StrictMath.hypot(
+        c.localPosition[row * 3]! - b.localCenter[o]!,
+        c.localPosition[row * 3 + 1]! - b.localCenter[o + 1]!,
+        c.localPosition[row * 3 + 2]! - b.localCenter[o + 2]!,
+      ) + colliders.shape(row).boundingRadius;
+    return (linear + angular * arm) * dt;
   }
 
   /** Index of the mover record of body row `body`, creating it at the start-of-step pose. */

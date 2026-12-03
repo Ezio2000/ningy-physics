@@ -175,6 +175,24 @@ describe("XPBD particle system", () => {
     expect(p.velocity[i * 3]).toBeCloseTo(12, 6);
   });
 
+  it("finds colliders that sweep through the particles within one step", () => {
+    // The plate starts and ends the step 1 m away from the particle.
+    const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock });
+    const plate = world.createBody({
+      type: "kinematic",
+      position: [-1, 0, 0],
+      linearVelocity: [120, 0, 0],
+    });
+    world.createCollider(plate, { shape: new BoxShape({ x: 0.01, y: 0.5, z: 0.5 }), friction: 0 });
+    const system = new ParticleSystem3({ substeps: 32 }).attach(world);
+    const i = system.particles.add({ position: [0, 0, 0], mass: 1, radius: 0.05 });
+    world.simulate();
+    expect(world.getPosition(plate).x).toBeCloseTo(1, 9);
+    const p = system.particles.columns;
+    expect(p.position[i * 3]).toBeGreaterThanOrEqual(1 + 0.06 - 1e-9);
+    expect(p.velocity[i * 3]).toBeGreaterThan(60);
+  });
+
   it("validates input and indexes neighbours with the spatial hash", () => {
     const system = new ParticleSystem3();
     expect(() => system.particles.add({ position: [0, 0, 0], mass: 0, radius: 0.1 })).toThrow(
