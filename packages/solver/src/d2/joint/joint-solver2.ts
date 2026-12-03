@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import {
   JOINT2_DISTANCE,
   JOINT2_MOUSE,
@@ -846,8 +847,8 @@ function rotate(rotation: Float64Array, body: number, theta: number): void {
   if (theta === 0) return;
   const c = rotation[body * 2]!;
   const s = rotation[body * 2 + 1]!;
-  const ct = Math.cos(theta);
-  const st = Math.sin(theta);
+  const ct = StrictMath.cos(theta);
+  const st = StrictMath.sin(theta);
   rotation[body * 2] = c * ct - s * st;
   rotation[body * 2 + 1] = s * ct + c * st;
 }

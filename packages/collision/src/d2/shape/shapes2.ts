@@ -1,4 +1,4 @@
-import { ValidationError } from "@ningy/physics-core";
+import { ValidationError, StrictMath } from "@ningy/physics-core";
 import {
   type ConvexProxy2,
   MassProperties2,
@@ -246,8 +246,8 @@ export class PolygonShape2 implements Shape2, RoundedPolygon2 {
   static box(hx: number, hy: number, center: Vector2Like = ORIGIN, angle = 0): PolygonShape2 {
     requirePositive(hx, "hx");
     requirePositive(hy, "hy");
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
+    const c = StrictMath.cos(angle);
+    const s = StrictMath.sin(angle);
     const corners = [
       [-hx, -hy],
       [hx, -hy],

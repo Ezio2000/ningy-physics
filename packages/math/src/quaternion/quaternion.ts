@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import { EPSILON } from "../scalar/scalar.js";
 import type { QuaternionLike, Vector3Like } from "../vector/vector-like.js";
 
@@ -36,8 +37,8 @@ export class Quaternion implements QuaternionLike {
   /** Rotation of `angle` radians about unit vector `axis`. */
   setFromAxisAngle(axis: Vector3Like, angle: number): this {
     const half = angle * 0.5;
-    const s = Math.sin(half);
-    return this.set(axis.x * s, axis.y * s, axis.z * s, Math.cos(half));
+    const s = StrictMath.sin(half);
+    return this.set(axis.x * s, axis.y * s, axis.z * s, StrictMath.cos(half));
   }
 
   /**
@@ -62,12 +63,12 @@ export class Quaternion implements QuaternionLike {
 
   /** Rotation from intrinsic Z-Y-X (yaw, pitch, roll) Euler angles in radians. */
   setFromEuler(roll: number, pitch: number, yaw: number): this {
-    const cr = Math.cos(roll * 0.5);
-    const sr = Math.sin(roll * 0.5);
-    const cp = Math.cos(pitch * 0.5);
-    const sp = Math.sin(pitch * 0.5);
-    const cy = Math.cos(yaw * 0.5);
-    const sy = Math.sin(yaw * 0.5);
+    const cr = StrictMath.cos(roll * 0.5);
+    const sr = StrictMath.sin(roll * 0.5);
+    const cp = StrictMath.cos(pitch * 0.5);
+    const sp = StrictMath.sin(pitch * 0.5);
+    const cy = StrictMath.cos(yaw * 0.5);
+    const sy = StrictMath.sin(yaw * 0.5);
     return this.set(
       sr * cp * cy - cr * sp * sy,
       cr * sp * cy + sr * cp * sy,
@@ -157,10 +158,10 @@ export class Quaternion implements QuaternionLike {
       a = 1 - t;
       b = t;
     } else {
-      const theta = Math.acos(cosTheta);
-      const sinTheta = Math.sin(theta);
-      a = Math.sin((1 - t) * theta) / sinTheta;
-      b = Math.sin(t * theta) / sinTheta;
+      const theta = StrictMath.acos(cosTheta);
+      const sinTheta = StrictMath.sin(theta);
+      a = StrictMath.sin((1 - t) * theta) / sinTheta;
+      b = StrictMath.sin(t * theta) / sinTheta;
     }
     this.set(a * this.x + b * tx, a * this.y + b * ty, a * this.z + b * tz, a * this.w + b * tw);
     return this.normalize();
@@ -168,7 +169,7 @@ export class Quaternion implements QuaternionLike {
 
   /** Rotation angle in [0, π] of a unit quaternion. */
   angle(): number {
-    return 2 * Math.acos(Math.min(1, Math.abs(this.w)));
+    return 2 * StrictMath.acos(Math.min(1, Math.abs(this.w)));
   }
 
   /** True when both represent the same rotation within `tolerance` (q and -q are equal). */

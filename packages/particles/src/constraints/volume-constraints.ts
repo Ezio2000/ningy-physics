@@ -45,7 +45,11 @@ function crossInto(x: Float64Array, a: number, p: number, q: number, o: number):
 }
 
 function squaredNorm(o: number): number {
-  return GRADIENT[o]! ** 2 + GRADIENT[o + 1]! ** 2 + GRADIENT[o + 2]! ** 2;
+  return (
+    GRADIENT[o]! * GRADIENT[o]! +
+    GRADIENT[o + 1]! * GRADIENT[o + 1]! +
+    GRADIENT[o + 2]! * GRADIENT[o + 2]!
+  );
 }
 
 function move(x: Float64Array, particle: number, scale: number, o: number): void {

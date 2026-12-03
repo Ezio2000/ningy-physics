@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import {
   TOI_FAILED,
   TOI_HIT,
@@ -200,7 +201,7 @@ export function gjkDistance2(
   out.pointA[1] = ay;
   out.pointB[0] = bx;
   out.pointB[1] = by;
-  out.distance = overlap ? 0 : Math.hypot(ax - bx, ay - by);
+  out.distance = overlap ? 0 : StrictMath.hypot(ax - bx, ay - by);
   out.iterations = iteration;
 }
 
@@ -233,8 +234,8 @@ export interface Sweep2 {
 /** Proxy transform of a sweep at time t into out (4 values). */
 export function sweepTransform2(sweep: Sweep2, t: number, out: Float64Array): void {
   const angle = sweep.a0 + t * (sweep.a1 - sweep.a0);
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
+  const c = StrictMath.cos(angle);
+  const s = StrictMath.sin(angle);
   const lx = sweep.localCenter[0]!;
   const ly = sweep.localCenter[1]!;
   out[0] = sweep.c0[0]! + t * (sweep.c1[0]! - sweep.c0[0]!) - (c * lx - s * ly);
@@ -249,7 +250,7 @@ function sweepRadius(proxy: ConvexProxy2, sweep: Sweep2): number {
   for (let i = 0; i < proxy.count; i++) {
     max = Math.max(
       max,
-      Math.hypot(p[i * 2]! - sweep.localCenter[0]!, p[i * 2 + 1]! - sweep.localCenter[1]!),
+      StrictMath.hypot(p[i * 2]! - sweep.localCenter[0]!, p[i * 2 + 1]! - sweep.localCenter[1]!),
     );
   }
   return max + proxy.radius;

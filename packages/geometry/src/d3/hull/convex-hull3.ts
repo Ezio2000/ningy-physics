@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import type { Vector3, Vector3Like } from "@ningy/physics-math";
 import { NO_HIT } from "../intersection/ray-intersections.js";
 import { type MassProperties3, polyhedronMassProperties } from "../primitive/mass-properties.js";
@@ -190,7 +191,10 @@ function buildHull(points: ArrayLike<number>, relativeTolerance: number): HullDa
   let i1 = -1;
   let best = 0;
   for (let i = 0; i < n; i++) {
-    const d = (P(i, 0) - P(i0, 0)) ** 2 + (P(i, 1) - P(i0, 1)) ** 2 + (P(i, 2) - P(i0, 2)) ** 2;
+    const d =
+      StrictMath.powInt(P(i, 0) - P(i0, 0), 2) +
+      StrictMath.powInt(P(i, 1) - P(i0, 1), 2) +
+      StrictMath.powInt(P(i, 2) - P(i0, 2), 2);
     if (d > best) {
       best = d;
       i1 = i;
@@ -215,14 +219,14 @@ function buildHull(points: ArrayLike<number>, relativeTolerance: number): HullDa
       i2 = i;
     }
   }
-  if (i2 < 0 || Math.sqrt(best) / Math.hypot(ux, uy, uz) <= tolerance) return undefined;
+  if (i2 < 0 || Math.sqrt(best) / StrictMath.hypot(ux, uy, uz) <= tolerance) return undefined;
   const vx = P(i2, 0) - P(i0, 0);
   const vy = P(i2, 1) - P(i0, 1);
   const vz = P(i2, 2) - P(i0, 2);
   let nx = uy * vz - uz * vy;
   let ny = uz * vx - ux * vz;
   let nz = ux * vy - uy * vx;
-  const nLength = Math.hypot(nx, ny, nz);
+  const nLength = StrictMath.hypot(nx, ny, nz);
   nx /= nLength;
   ny /= nLength;
   nz /= nLength;
@@ -278,7 +282,7 @@ class TriangleSet {
     let nx = uy * vz - uz * vy;
     let ny = uz * vx - ux * vz;
     let nz = ux * vy - uy * vx;
-    const length = Math.hypot(nx, ny, nz);
+    const length = StrictMath.hypot(nx, ny, nz);
     if (length > 0) {
       nx /= length;
       ny /= length;
@@ -450,7 +454,7 @@ class TriangleSet {
         fy += (p[a * 3 + 2]! - p[b * 3 + 2]!) * (p[a * 3]! + p[b * 3]!);
         fz += (p[a * 3]! - p[b * 3]!) * (p[a * 3 + 1]! + p[b * 3 + 1]!);
       }
-      const length = Math.hypot(fx, fy, fz);
+      const length = StrictMath.hypot(fx, fy, fz);
       if (length === 0) return undefined;
       fx /= length;
       fy /= length;

@@ -33,7 +33,8 @@
   },
   "dependencies": {
     "@ningy/physics-config": "workspace:*",
-    "@ningy/physics-constraints": "workspace:*"
+    "@ningy/physics-constraints": "workspace:*",
+    "@ningy/physics-core": "workspace:*"
   },
   "publishConfig": {
     "access": "restricted"

@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import {
   JOINT2_DISTANCE,
   JOINT2_PRISMATIC,
@@ -116,12 +117,12 @@ export function jointErrors2(
     const dy = B.y - A.y;
     const angle = wrapAngle(relativeAngle2(rotation, a, b) - j.referenceAngle[row]!);
     if (type === JOINT2_REVOLUTE) {
-      out.linear = Math.max(out.linear, Math.hypot(dx, dy));
+      out.linear = Math.max(out.linear, StrictMath.hypot(dx, dy));
       if ((flags & JOINT_LIMIT) !== 0) {
         out.angular = Math.max(out.angular, j.lower[row]! - angle, angle - j.upper[row]!);
       }
     } else if (type === JOINT2_WELD) {
-      if (j.hertz[row] === 0) out.linear = Math.max(out.linear, Math.hypot(dx, dy));
+      if (j.hertz[row] === 0) out.linear = Math.max(out.linear, StrictMath.hypot(dx, dy));
       if (j.angularHertz[row] === 0) out.angular = Math.max(out.angular, Math.abs(angle));
     } else if (type === JOINT2_PRISMATIC) {
       const cos = rotation[a * 2]!;
@@ -135,7 +136,7 @@ export function jointErrors2(
         out.linear = Math.max(out.linear, j.lower[row]! - along, along - j.upper[row]!);
       }
     } else if (type === JOINT2_DISTANCE) {
-      const length = Math.hypot(dx, dy);
+      const length = StrictMath.hypot(dx, dy);
       if ((flags & (JOINT_SPRING | JOINT_LIMIT)) === 0) {
         out.linear = Math.max(out.linear, Math.abs(length - j.length[row]!));
       } else if ((flags & JOINT_LIMIT) !== 0) {

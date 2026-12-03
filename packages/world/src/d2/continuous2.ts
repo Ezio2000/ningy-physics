@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
 import type { ColliderStore2, Shape2, TreeBroadPhase } from "@ningy/physics-collision";
 import {
@@ -87,7 +88,7 @@ export class ContinuousSolver2 {
       const dy = b.position[row * 2 + 1]! - this.startPosition[row * 2 + 1]!;
       const turn = Math.abs(this.angleChange(b.rotation, row));
       const reach = this.maxExtents[row]!;
-      if (Math.hypot(dx, dy) + turn * reach <= settings.threshold * minExtent) continue;
+      if (StrictMath.hypot(dx, dy) + turn * reach <= settings.threshold * minExtent) continue;
       const list = bodyColliders.get(bodies.entityAt(row))!;
       let fraction = 1;
       for (const collider of list) {
@@ -112,7 +113,7 @@ export class ContinuousSolver2 {
     const s0 = this.startRotation[row * 2 + 1]!;
     const c1 = rotation[row * 2]!;
     const s1 = rotation[row * 2 + 1]!;
-    return Math.atan2(c0 * s1 - s0 * c1, c0 * c1 + s0 * s1);
+    return StrictMath.atan2(c0 * s1 - s0 * c1, c0 * c1 + s0 * s1);
   }
 
   /** Recomputes the per-body extents when bodies, colliders or mass properties changed. */
@@ -148,7 +149,10 @@ export class ContinuousSolver2 {
         minExtent = Math.min(minExtent, this.minExtent(shape));
         let offset = 0;
         for (let i = 0; i < 2; i++) {
-          offset += (c.localPosition[cRow * 2 + i]! - b.localCenter[row * 2 + i]!) ** 2;
+          offset += StrictMath.powInt(
+            c.localPosition[cRow * 2 + i]! - b.localCenter[row * 2 + i]!,
+            2,
+          );
         }
         maxExtent = Math.max(maxExtent, Math.sqrt(offset) + shape.boundingRadius);
       }
@@ -188,8 +192,9 @@ export class ContinuousSolver2 {
     m.c0[1] = this.startPosition[row * 2 + 1]!;
     m.c1[0] = b.position[row * 2]!;
     m.c1[1] = b.position[row * 2 + 1]!;
-    const localAngle = Math.atan2(ls, lc);
-    m.a0 = Math.atan2(this.startRotation[row * 2 + 1]!, this.startRotation[row * 2]!) + localAngle;
+    const localAngle = StrictMath.atan2(ls, lc);
+    m.a0 =
+      StrictMath.atan2(this.startRotation[row * 2 + 1]!, this.startRotation[row * 2]!) + localAngle;
     m.a1 = m.a0 + this.angleChange(b.rotation, row);
     let fraction = 1;
     const types = b.type;
@@ -203,7 +208,7 @@ export class ContinuousSolver2 {
       f.c0[0] = c.position[other * 2]!;
       f.c0[1] = c.position[other * 2 + 1]!;
       f.c1.set(f.c0);
-      f.a0 = Math.atan2(c.rotation[other * 2 + 1]!, c.rotation[other * 2]!);
+      f.a0 = StrictMath.atan2(c.rotation[other * 2 + 1]!, c.rotation[other * 2]!);
       f.a1 = f.a0;
       const t = this.impactTime(
         shape.proxy,
@@ -254,14 +259,14 @@ export class ContinuousSolver2 {
   private moveBack(bodies: RigidBodyStore2, row: number, t: number): void {
     const b = bodies.columns;
     const angle =
-      Math.atan2(this.startRotation[row * 2 + 1]!, this.startRotation[row * 2]!) +
+      StrictMath.atan2(this.startRotation[row * 2 + 1]!, this.startRotation[row * 2]!) +
       t * this.angleChange(b.rotation, row);
     for (let i = 0; i < 2; i++) {
       const start = this.startPosition[row * 2 + i]!;
       b.position[row * 2 + i] = start + t * (b.position[row * 2 + i]! - start);
     }
-    b.rotation[row * 2] = Math.cos(angle);
-    b.rotation[row * 2 + 1] = Math.sin(angle);
+    b.rotation[row * 2] = StrictMath.cos(angle);
+    b.rotation[row * 2 + 1] = StrictMath.sin(angle);
   }
 
   private minExtent(shape: Shape2): number {
@@ -293,7 +298,7 @@ function proxyMinExtent(proxy: ConvexProxy2): number {
     const j = (i + 1) % n;
     const ex = p[j * 2]! - p[i * 2]!;
     const ey = p[j * 2 + 1]! - p[i * 2 + 1]!;
-    const length = Math.hypot(ex, ey);
+    const length = StrictMath.hypot(ex, ey);
     if (length === 0) continue;
     min = Math.min(min, Math.abs(ex * (cy - p[i * 2 + 1]!) - ey * (cx - p[i * 2]!)) / length);
   }

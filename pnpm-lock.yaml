@@ -247,11 +247,18 @@ importers:
 
   packages/geometry:
     dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
       '@ningy/physics-math':
         specifier: workspace:*
         version: link:../math
 
-  packages/math: {}
+  packages/math:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/memory:
     dependencies:
@@ -339,6 +346,9 @@ importers:
       '@ningy/physics-constraints':
         specifier: workspace:*
         version: link:../constraints
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/vehicle:
     dependencies:

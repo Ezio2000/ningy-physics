@@ -1,4 +1,4 @@
-import { ValidationError } from "@ningy/physics-core";
+import { ValidationError, StrictMath } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
 import { EntityRows, type SoaColumns, SoaStore, type KeyedStoreState } from "@ningy/physics-memory";
 import type { SolverBodyColumns3 } from "../../shared/solver-bodies.js";
@@ -334,7 +334,7 @@ export function relativeRotationVector(frames: Float64Array, out: Float64Array, 
     w = -w;
   }
   const s = Math.sqrt(x * x + y * y + z * z);
-  const scale = s < 1e-12 ? 2 : (2 * Math.atan2(s, w)) / s;
+  const scale = s < 1e-12 ? 2 : (2 * StrictMath.atan2(s, w)) / s;
   // Local (frame A) rotation vector → world.
   rotateVector(frames, 0, x * scale, y * scale, z * scale, out, o);
 }
@@ -351,7 +351,7 @@ export function twistAngle(frames: Float64Array): number {
   const bw = frames[7]!;
   const x = aw * bx + ax * bw + ay * bz - az * by;
   const w = aw * bw - ax * bx - ay * by - az * bz;
-  let angle = 2 * Math.atan2(x, w);
+  let angle = 2 * StrictMath.atan2(x, w);
   if (angle > Math.PI) angle -= 2 * Math.PI;
   else if (angle <= -Math.PI) angle += 2 * Math.PI;
   return angle;

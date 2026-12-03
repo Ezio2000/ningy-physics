@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import {
   CONTACT_SENSOR,
   CONTACT_TOUCHING,
@@ -268,7 +269,7 @@ function preparePatchFriction(
   let radius = 0;
   for (let p = 0; p < count; p++) {
     const ri = (row * P + p) * 3;
-    radius += Math.hypot(k.rA[ri]! - cx, k.rA[ri + 1]! - cy, k.rA[ri + 2]! - cz);
+    radius += StrictMath.hypot(k.rA[ri]! - cx, k.rA[ri + 1]! - cy, k.rA[ri + 2]! - cz);
   }
   k.twistRadius[row] = radius / count;
   // Centroid relative to A is (cx, cy, cz); relative to B it shifts by cA − cB.

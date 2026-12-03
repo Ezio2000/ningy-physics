@@ -6,5 +6,12 @@
     "tsBuildInfoFile": ".cache/build.tsbuildinfo"
   },
   "include": ["src"],
-  "references": [{ "path": "../math/tsconfig.build.json" }]
+  "references": [
+    {
+      "path": "../core/tsconfig.build.json"
+    },
+    {
+      "path": "../math/tsconfig.build.json"
+    }
+  ]
 }

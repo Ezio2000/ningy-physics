@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import {
   BoxShape,
   CapsuleShape,
@@ -90,7 +91,7 @@ export function pointShapeDistance(
   const ly = LOCAL[1]!;
   const lz = LOCAL[2]!;
   if (shape instanceof SphereShape) {
-    const length = Math.hypot(lx, ly, lz);
+    const length = StrictMath.hypot(lx, ly, lz);
     out.distance = length - shape.radius;
     if (length > 1e-12) rotateNormal(orientation, qo, lx / length, ly / length, lz / length, out);
     else rotateNormal(orientation, qo, 0, 1, 0, out);
@@ -99,7 +100,7 @@ export function pointShapeDistance(
   if (shape instanceof CapsuleShape) {
     const cy = Math.max(-shape.halfHeight, Math.min(shape.halfHeight, ly));
     const dy = ly - cy;
-    const length = Math.hypot(lx, dy, lz);
+    const length = StrictMath.hypot(lx, dy, lz);
     out.distance = length - shape.radius;
     if (length > 1e-12) rotateNormal(orientation, qo, lx / length, dy / length, lz / length, out);
     else rotateNormal(orientation, qo, 1, 0, 0, out);
@@ -113,7 +114,7 @@ export function pointShapeDistance(
     const dx = lx - qx;
     const dy = ly - qy;
     const dz = lz - qz;
-    const outside = Math.hypot(dx, dy, dz);
+    const outside = StrictMath.hypot(dx, dy, dz);
     if (outside > 0) {
       out.distance = outside;
       rotateNormal(orientation, qo, dx / outside, dy / outside, dz / outside, out);

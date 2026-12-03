@@ -1,4 +1,4 @@
-import { type Entity, ValidationError } from "@ningy/physics-core";
+import { type Entity, ValidationError, StrictMath } from "@ningy/physics-core";
 import {
   ColliderStore3,
   type ContactDispatcher3,
@@ -597,7 +597,7 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
       const worldB = toVector3(descriptor.anchorB, "anchorB", SCRATCH2);
       const length = requireFinite(
         descriptor.length ??
-          Math.hypot(worldB.x - worldA.x, worldB.y - worldA.y, worldB.z - worldA.z),
+          StrictMath.hypot(worldB.x - worldA.x, worldB.y - worldA.y, worldB.z - worldA.z),
         "length",
       );
       if (length < 0) throw new ValidationError("length", "expected a non-negative number");

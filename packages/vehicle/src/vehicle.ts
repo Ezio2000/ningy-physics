@@ -1,4 +1,4 @@
-import { ContractError, ValidationError } from "@ningy/physics-core";
+import { ContractError, ValidationError, StrictMath } from "@ningy/physics-core";
 import { BODY_DYNAMIC, BODY_STATIC, type BodyId } from "@ningy/physics-dynamics";
 import type { SystemContext } from "@ningy/physics-ecs";
 import { Quaternion, Vector3 } from "@ningy/physics-math";
@@ -450,7 +450,7 @@ export class Vehicle {
       let lateral = -slip * this.effectiveMass(row, contact, CENTER, SIDE);
       // Friction circle.
       const limit = wheel.friction * state.suspensionForce * dt;
-      const magnitude = Math.hypot(longitudinal, lateral);
+      const magnitude = StrictMath.hypot(longitudinal, lateral);
       state.isSliding = magnitude > limit;
       if (state.isSliding) {
         const scale = limit / magnitude;
@@ -474,12 +474,12 @@ export class Vehicle {
     const g = world.configuration.resolve(worldSchema).gravity;
     const b = world.bodies.columns;
     const mass = b.mass[row]! * b.gravityFactor[row]!;
-    const weight = mass * Math.hypot(g[0]!, g[1]!, g[2]!);
+    const weight = mass * StrictMath.hypot(g[0]!, g[1]!, g[2]!);
     const nx = TOTAL.x / dt + mass * g[0]!;
     const ny = TOTAL.y / dt + mass * g[1]!;
     const nz = TOTAL.z / dt + mass * g[2]!;
     const torque = TOTAL_TORQUE.length() / dt;
-    if (Math.hypot(nx, ny, nz) > 0.01 * weight || torque > 0.01 * weight * this.reach) {
+    if (StrictMath.hypot(nx, ny, nz) > 0.01 * weight || torque > 0.01 * weight * this.reach) {
       world.wakeUp(this.chassis);
     }
   }

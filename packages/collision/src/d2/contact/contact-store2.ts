@@ -1,5 +1,11 @@
 import type { ContactStoreState } from "../../shared/contact/contact-manager.js";
-import { type Entity, HandleTable, SparseSet, ValidationError } from "@ningy/physics-core";
+import {
+  type Entity,
+  HandleTable,
+  SparseSet,
+  ValidationError,
+  StrictMath,
+} from "@ningy/physics-core";
 import { type SoaColumns, SoaStore } from "@ningy/physics-memory";
 import { CONTACT_SENSOR, type ContactId } from "../../shared/contact/contact-flags.js";
 import { MAX_MANIFOLD_POINTS2, type ManifoldBuilder2 } from "../narrowphase/manifold-builder2.js";
@@ -126,7 +132,9 @@ export class ContactStore2 {
         let best = matchDistance * matchDistance;
         for (let j = 0; j < oldCount; j++) {
           if (OLD_USED[j] !== 0) continue;
-          const d = (OLD_POINT[2 * j]! - bx) ** 2 + (OLD_POINT[2 * j + 1]! - by) ** 2;
+          const d =
+            StrictMath.powInt(OLD_POINT[2 * j]! - bx, 2) +
+            StrictMath.powInt(OLD_POINT[2 * j + 1]! - by, 2);
           if (d <= best) {
             best = d;
             match = j;

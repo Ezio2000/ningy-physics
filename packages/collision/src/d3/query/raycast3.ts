@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
 import { Quaternion, Vector3, type Vector3Like } from "@ningy/physics-math";
 import type { BroadPhase } from "../../shared/broadphase/broad-phase.js";
@@ -42,7 +43,7 @@ export function raycastColliders3(
   maxDistance: number,
   options: RaycastOptions = {},
 ): RaycastHit3 | undefined {
-  const length = Math.hypot(direction.x, direction.y, direction.z);
+  const length = StrictMath.hypot(direction.x, direction.y, direction.z);
   if (length === 0 || !(maxDistance >= 0)) return undefined;
   const d = new Vector3(direction.x / length, direction.y / length, direction.z / length);
   const mask = options.mask ?? 0xffffffff;

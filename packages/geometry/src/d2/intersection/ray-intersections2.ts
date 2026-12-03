@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import { type Vector2, type Vector2Like, clamp } from "@ningy/physics-math";
 import { NO_HIT } from "../../d3/intersection/ray-intersections.js";
 
@@ -118,7 +119,7 @@ export function rayCapsule2(
 ): number {
   const ex = b.x - a.x;
   const ey = b.y - a.y;
-  const length = Math.hypot(ex, ey);
+  const length = StrictMath.hypot(ex, ey);
   // Origin inside: distance to the core segment within the radius.
   const along =
     length > 0

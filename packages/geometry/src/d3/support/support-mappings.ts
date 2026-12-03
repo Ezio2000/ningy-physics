@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import type { Vector3, Vector3Like } from "@ningy/physics-math";
 
 /**
@@ -8,7 +9,7 @@ import type { Vector3, Vector3Like } from "@ningy/physics-math";
  */
 
 export function supportSphere(radius: number, direction: Vector3Like, out: Vector3): Vector3 {
-  const length = Math.hypot(direction.x, direction.y, direction.z);
+  const length = StrictMath.hypot(direction.x, direction.y, direction.z);
   if (length === 0) return out.set(radius, 0, 0);
   const s = radius / length;
   return out.set(direction.x * s, direction.y * s, direction.z * s);
@@ -45,7 +46,7 @@ export function supportCylinder(
   direction: Vector3Like,
   out: Vector3,
 ): Vector3 {
-  const radial = Math.hypot(direction.x, direction.z);
+  const radial = StrictMath.hypot(direction.x, direction.z);
   const y = direction.y < 0 ? -halfHeight : halfHeight;
   if (radial === 0) return out.set(radius, y, 0);
   const s = radius / radial;

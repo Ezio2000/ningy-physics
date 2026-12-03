@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
 import type { ColliderStore3, Shape3, TreeBroadPhase } from "@ningy/physics-collision";
 import {
@@ -100,7 +101,7 @@ export class ContinuousSolver3 {
       const dz = b.position[row * 3 + 2]! - this.startPosition[row * 3 + 2]!;
       const angle = rotationAngle(this.startOrientation, b.orientation, row);
       const reach = this.maxExtents[row]!;
-      if (Math.hypot(dx, dy, dz) + angle * reach <= settings.threshold * minExtent) continue;
+      if (StrictMath.hypot(dx, dy, dz) + angle * reach <= settings.threshold * minExtent) continue;
       const list = bodyColliders.get(bodies.entityAt(row))!;
       let fraction = 1;
       for (const collider of list) {
@@ -152,7 +153,10 @@ export class ContinuousSolver3 {
         minExtent = Math.min(minExtent, this.minExtent(shape));
         let offset = 0;
         for (let i = 0; i < 3; i++) {
-          offset += (c.localPosition[cRow * 3 + i]! - b.localCenter[row * 3 + i]!) ** 2;
+          offset += StrictMath.powInt(
+            c.localPosition[cRow * 3 + i]! - b.localCenter[row * 3 + i]!,
+            2,
+          );
         }
         maxExtent = Math.max(maxExtent, Math.sqrt(offset) + shape.boundingRadius);
       }
@@ -317,7 +321,7 @@ function rotationAngle(a: Float64Array, b: Float64Array, row: number): number {
   const d = Math.abs(
     a[o]! * b[o]! + a[o + 1]! * b[o + 1]! + a[o + 2]! * b[o + 2]! + a[o + 3]! * b[o + 3]!,
   );
-  return 2 * Math.acos(Math.min(1, d));
+  return 2 * StrictMath.acos(Math.min(1, d));
 }
 
 /** out = q_a·q_b for quaternions at a[ia..] and b[ib..]. */
@@ -381,16 +385,16 @@ function slerpInto(start: Float64Array, orientation: Float64Array, row: number, 
   let s0 = 1 - t;
   let s1 = t;
   if (cosine < 0.9999999) {
-    const angle = Math.acos(cosine);
-    const sine = Math.sin(angle);
-    s0 = Math.sin((1 - t) * angle) / sine;
-    s1 = Math.sin(t * angle) / sine;
+    const angle = StrictMath.acos(cosine);
+    const sine = StrictMath.sin(angle);
+    s0 = StrictMath.sin((1 - t) * angle) / sine;
+    s1 = StrictMath.sin(t * angle) / sine;
   }
   const rx = s0 * start[o]! + s1 * x;
   const ry = s0 * start[o + 1]! + s1 * y;
   const rz = s0 * start[o + 2]! + s1 * z;
   const rw = s0 * start[o + 3]! + s1 * w;
-  const inverseLength = 1 / Math.hypot(rx, ry, rz, rw);
+  const inverseLength = 1 / StrictMath.hypot(rx, ry, rz, rw);
   orientation[o] = rx * inverseLength;
   orientation[o + 1] = ry * inverseLength;
   orientation[o + 2] = rz * inverseLength;

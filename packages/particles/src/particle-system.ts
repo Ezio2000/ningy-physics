@@ -1,5 +1,5 @@
 import { type CombineMode, combineMaterialValues, materialSchema } from "@ningy/physics-collision";
-import { ContractError, ValidationError } from "@ningy/physics-core";
+import { ContractError, ValidationError, StrictMath } from "@ningy/physics-core";
 import type { SoaStoreState } from "@ningy/physics-memory";
 import { BODY_DYNAMIC, BODY_STATIC } from "@ningy/physics-dynamics";
 import type { SystemContext } from "@ningy/physics-ecs";
@@ -79,11 +79,11 @@ function rotationQuaternion(x: number, y: number, z: number, out: Float64Array):
     out[2] = 0.5 * z;
     out[3] = 1;
   } else {
-    const s = Math.sin(angle / 2) / angle;
+    const s = StrictMath.sin(angle / 2) / angle;
     out[0] = x * s;
     out[1] = y * s;
     out[2] = z * s;
-    out[3] = Math.cos(angle / 2);
+    out[3] = StrictMath.cos(angle / 2);
   }
 }
 
@@ -101,7 +101,7 @@ function multiplyInto(q: Float64Array, target: Float64Array, o: number): void {
   PRODUCT[1] = aw * by - ax * bz + ay * bw + az * bx;
   PRODUCT[2] = aw * bz + ax * by - ay * bx + az * bw;
   PRODUCT[3] = aw * bw - ax * bx - ay * by - az * bz;
-  const inverseLength = 1 / Math.hypot(PRODUCT[0], PRODUCT[1], PRODUCT[2], PRODUCT[3]);
+  const inverseLength = 1 / StrictMath.hypot(PRODUCT[0], PRODUCT[1], PRODUCT[2], PRODUCT[3]);
   for (let i = 0; i < 4; i++) target[o + i] = PRODUCT[i]! * inverseLength;
 }
 
@@ -391,7 +391,11 @@ export class ParticleSystem3 {
       if (w === 0) continue;
       const o = i * 3;
       energy +=
-        (0.5 * (p.velocity[o]! ** 2 + p.velocity[o + 1]! ** 2 + p.velocity[o + 2]! ** 2)) / w;
+        (0.5 *
+          (p.velocity[o]! * p.velocity[o]! +
+            p.velocity[o + 1]! * p.velocity[o + 1]! +
+            p.velocity[o + 2]! * p.velocity[o + 2]!)) /
+        w;
     }
     return energy;
   }
@@ -411,10 +415,13 @@ export class ParticleSystem3 {
     let radius = 0;
     for (let i = 0; i < n; i++) {
       const o = i * 3;
-      speed = Math.max(speed, Math.hypot(p.velocity[o]!, p.velocity[o + 1]!, p.velocity[o + 2]!));
+      speed = Math.max(
+        speed,
+        StrictMath.hypot(p.velocity[o]!, p.velocity[o + 1]!, p.velocity[o + 2]!),
+      );
       radius = Math.max(radius, p.radius[i]!);
     }
-    return speed * dt + Math.hypot(g[0]!, g[1]!, g[2]!) * dt * dt + radius;
+    return speed * dt + StrictMath.hypot(g[0]!, g[1]!, g[2]!) * dt * dt + radius;
   }
 
   /** Candidate particle pairs for this step (within their radii plus the margin). */

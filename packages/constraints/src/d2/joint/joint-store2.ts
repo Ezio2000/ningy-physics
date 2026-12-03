@@ -1,4 +1,4 @@
-import { ValidationError } from "@ningy/physics-core";
+import { ValidationError, StrictMath } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
 import { EntityRows, type SoaColumns, SoaStore, type KeyedStoreState } from "@ningy/physics-memory";
 import type { SolverBodyColumns2 } from "../../shared/solver-bodies.js";
@@ -240,7 +240,7 @@ export function relativeAngle2(rotation: Float64Array, a: number, b: number): nu
   const sa = rotation[a * 2 + 1]!;
   const cb = rotation[b * 2]!;
   const sb = rotation[b * 2 + 1]!;
-  return Math.atan2(ca * sb - sa * cb, ca * cb + sa * sb);
+  return StrictMath.atan2(ca * sb - sa * cb, ca * cb + sa * sb);
 }
 
 /** Wraps an angle into (−π, π]. */

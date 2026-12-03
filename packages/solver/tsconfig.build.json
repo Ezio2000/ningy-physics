@@ -7,7 +7,14 @@
   },
   "include": ["src"],
   "references": [
-    { "path": "../config/tsconfig.build.json" },
-    { "path": "../constraints/tsconfig.build.json" }
+    {
+      "path": "../core/tsconfig.build.json"
+    },
+    {
+      "path": "../config/tsconfig.build.json"
+    },
+    {
+      "path": "../constraints/tsconfig.build.json"
+    }
   ]
 }

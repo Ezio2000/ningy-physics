@@ -1,5 +1,5 @@
 import type { Entity } from "@ningy/physics-core";
-import { ValidationError } from "@ningy/physics-core";
+import { ValidationError, StrictMath } from "@ningy/physics-core";
 import { CapsuleShape, shouldCollide } from "@ningy/physics-collision";
 import { BODY_DYNAMIC, type BodyId } from "@ningy/physics-dynamics";
 import {
@@ -141,7 +141,7 @@ export class CharacterController {
     if (!(maxSlope >= 0 && maxSlope < Math.PI / 2)) {
       throw new ValidationError("maxSlope", "expected an angle in [0, π/2)");
     }
-    this.cosMaxSlope = Math.cos(maxSlope);
+    this.cosMaxSlope = StrictMath.cos(maxSlope);
     this.stepHeight = nonNegative(descriptor.stepHeight ?? 0.3, "stepHeight");
     this.skin = positive(descriptor.skinWidth ?? 0.01, "skinWidth");
     this.pushForce = nonNegative(descriptor.pushForce ?? 800, "pushForce");

@@ -1,4 +1,4 @@
-import { ValidationError } from "@ningy/physics-core";
+import { ValidationError, StrictMath } from "@ningy/physics-core";
 import { CapsuleShape, CapsuleShape2 } from "@ningy/physics-collision";
 import type { BodyId } from "@ningy/physics-dynamics";
 import { Quaternion, Vector3 } from "@ningy/physics-math";
@@ -125,13 +125,13 @@ export function createChain2(world: PhysicsWorld2D, descriptor: ChainDescriptor2
   const end = toVector2(descriptor.end, "end");
   const dx = end.x - start.x;
   const dy = end.y - start.y;
-  const length = Math.hypot(dx, dy);
+  const length = StrictMath.hypot(dx, dy);
   if (length === 0) throw new ValidationError("end", "the chain needs a non-zero length");
   const segment = linkLength(descriptor, length);
   const ux = dx / length;
   const uy = dy / length;
   // The capsule's core lies along local Y; turn Y onto the chain direction.
-  const angle = Math.atan2(uy, ux) - Math.PI / 2;
+  const angle = StrictMath.atan2(uy, ux) - Math.PI / 2;
   const shape = new CapsuleShape2(segment / 2 - descriptor.radius, descriptor.radius);
   const bodies: BodyId[] = [];
   let group = descriptor.group ?? 0;

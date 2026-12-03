@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import type { Vector2Like } from "../vector/vector-like.js";
 import type { Vector2 } from "../vector/vector2.js";
 
@@ -28,8 +29,8 @@ export class Matrix2 {
 
   /** Rotation by `angle` radians (counter-clockwise). */
   setRotation(angle: number): this {
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
+    const c = StrictMath.cos(angle);
+    const s = StrictMath.sin(angle);
     return this.set(c, -s, s, c);
   }
 

@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import type { Vector2Like } from "../vector/vector-like.js";
 import type { Vector2 } from "../vector/vector2.js";
 
@@ -13,8 +14,8 @@ export class Rotation2 {
   ) {}
 
   setAngle(angle: number): this {
-    this.c = Math.cos(angle);
-    this.s = Math.sin(angle);
+    this.c = StrictMath.cos(angle);
+    this.s = StrictMath.sin(angle);
     return this;
   }
 
@@ -31,7 +32,7 @@ export class Rotation2 {
   }
 
   angle(): number {
-    return Math.atan2(this.s, this.c);
+    return StrictMath.atan2(this.s, this.c);
   }
 
   /** `this = a ∘ b` (apply `b` then `a`). */
@@ -52,7 +53,7 @@ export class Rotation2 {
     const h = omega * dt;
     const c = this.c - h * this.s;
     const s = this.s + h * this.c;
-    const inverseLength = 1 / Math.hypot(c, s);
+    const inverseLength = 1 / StrictMath.hypot(c, s);
     this.c = c * inverseLength;
     this.s = s * inverseLength;
     return this;

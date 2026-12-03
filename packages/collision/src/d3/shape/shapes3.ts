@@ -1,4 +1,4 @@
-import { ValidationError } from "@ningy/physics-core";
+import { ValidationError, StrictMath } from "@ningy/physics-core";
 import {
   ConvexHull3,
   type ConvexProxy3,
@@ -245,7 +245,7 @@ export class ConvexHullShape implements Shape3 {
     const v = hull.vertices;
     let radius = 0;
     for (let i = 0; i < v.length; i += 3)
-      radius = Math.max(radius, Math.hypot(v[i]!, v[i + 1]!, v[i + 2]!));
+      radius = Math.max(radius, StrictMath.hypot(v[i]!, v[i + 1]!, v[i + 2]!));
     this.boundingRadius = radius;
     this.proxy = { points: v, count: hull.vertexCount, radius: 0 };
   }

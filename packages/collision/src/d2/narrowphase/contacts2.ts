@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import { SegmentDistance2, segmentDistance2 } from "@ningy/physics-geometry";
 import { Vector2 } from "@ningy/physics-math";
 import type { NarrowPhaseSettings } from "../../shared/narrowphase/contact-dispatcher.js";
@@ -71,7 +72,7 @@ export function collideCircles2(
   const rb = (b as CircleShape2).radius;
   const dx = poseB.position.x - poseA.position.x;
   const dy = poseB.position.y - poseA.position.y;
-  const distance = Math.hypot(dx, dy);
+  const distance = StrictMath.hypot(dx, dy);
   if (distance - ra - rb > settings.speculativeDistance) return;
   const nx = distance > 1e-12 ? dx / distance : 0;
   const ny = distance > 1e-12 ? dy / distance : 1;
@@ -104,7 +105,7 @@ export function collideCapsuleCircle2(
   const qy = Math.max(-capsule.halfHeight, Math.min(capsule.halfHeight, cy));
   const dx = cx;
   const dy = cy - qy;
-  const distance = Math.hypot(dx, dy);
+  const distance = StrictMath.hypot(dx, dy);
   if (distance - ra - rb > settings.speculativeDistance) return;
   const nx = distance > 1e-12 ? dx / distance : 1;
   const ny = distance > 1e-12 ? dy / distance : 0;
@@ -168,7 +169,7 @@ export function collidePolygonCircle2(
     // Vertex region: the centre lies beyond an end of the edge, outside the polygon.
     const vx = u1 < 0 ? v1x : v2x;
     const vy = u1 < 0 ? v1y : v2y;
-    const distance = Math.hypot(cx - vx, cy - vy);
+    const distance = StrictMath.hypot(cx - vx, cy - vy);
     if (distance - radius > settings.speculativeDistance) return;
     const nx = (cx - vx) / distance;
     const ny = (cy - vy) / distance;

@@ -32,6 +32,7 @@
     "test": "pnpm build && vitest run tests"
   },
   "dependencies": {
+    "@ningy/physics-core": "workspace:*",
     "@ningy/physics-math": "workspace:*"
   },
   "publishConfig": {

@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import type { Vector2Like } from "@ningy/physics-math";
 
 /**
@@ -24,7 +25,7 @@ export function convexHull2(points: readonly Vector2Like[], tolerance = 1e-9): n
         const a = points[hull[hull.length - 1]!]!;
         const b = points[index]!;
         const cross = (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-        const edge = Math.hypot(b.x - o.x, b.y - o.y);
+        const edge = StrictMath.hypot(b.x - o.x, b.y - o.y);
         if (cross > tolerance * edge) break;
         hull.pop();
       }

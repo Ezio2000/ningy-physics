@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import {
   type ConvexHull3,
   DistanceOutput3,
@@ -178,9 +179,10 @@ function queryEdges(
       let nx = e1y * e2z - e1z * e2y;
       let ny = e1z * e2x - e1x * e2z;
       let nz = e1x * e2y - e1y * e2x;
-      const length = Math.hypot(nx, ny, nz);
+      const length = StrictMath.hypot(nx, ny, nz);
       // Parallel edges: the face queries cover this direction.
-      if (length < 1e-6 * Math.hypot(e1x, e1y, e1z) * Math.hypot(e2x, e2y, e2z)) continue;
+      if (length < 1e-6 * StrictMath.hypot(e1x, e1y, e1z) * StrictMath.hypot(e2x, e2y, e2z))
+        continue;
       nx /= length;
       ny /= length;
       nz /= length;
@@ -333,7 +335,7 @@ function clipFaces(
     let sx = ey * nz - ez * ny;
     let sy = ez * nx - ex * nz;
     let sz = ex * ny - ey * nx;
-    const length = Math.hypot(sx, sy, sz);
+    const length = StrictMath.hypot(sx, sy, sz);
     sx /= length;
     sy /= length;
     sz /= length;
@@ -587,7 +589,7 @@ export function collideCapsuleHull(
       let sx = ey * fz - ez * fy;
       let sy = ez * fx - ex * fz;
       let sz = ex * fy - ey * fx;
-      const length = Math.hypot(sx, sy, sz);
+      const length = StrictMath.hypot(sx, sy, sz);
       sx /= length;
       sy /= length;
       sz /= length;

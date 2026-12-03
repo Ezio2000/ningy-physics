@@ -31,6 +31,9 @@
     "build": "tsc -b tsconfig.build.json",
     "test": "pnpm build && vitest run tests"
   },
+  "dependencies": {
+    "@ningy/physics-core": "workspace:*"
+  },
   "publishConfig": {
     "access": "restricted"
   }

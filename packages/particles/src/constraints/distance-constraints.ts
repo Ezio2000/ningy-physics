@@ -1,4 +1,4 @@
-import { ValidationError } from "@ningy/physics-core";
+import { ValidationError, StrictMath } from "@ningy/physics-core";
 import { SoaStore, type SoaStoreState } from "@ningy/physics-memory";
 import type { ParticleColumns } from "../particle-store.js";
 
@@ -43,7 +43,7 @@ export class DistanceConstraints {
     const p = particles.position;
     const length =
       rest ??
-      Math.hypot(
+      StrictMath.hypot(
         p[a * 3]! - p[b * 3]!,
         p[a * 3 + 1]! - p[b * 3 + 1]!,
         p[a * 3 + 2]! - p[b * 3 + 2]!,
@@ -118,7 +118,7 @@ export class DistanceConstraints {
       const b = c.b[i]!;
       const rest = c.rest[i]!;
       if (rest === 0) continue;
-      const length = Math.hypot(
+      const length = StrictMath.hypot(
         x[a * 3]! - x[b * 3]!,
         x[a * 3 + 1]! - x[b * 3 + 1]!,
         x[a * 3 + 2]! - x[b * 3 + 2]!,

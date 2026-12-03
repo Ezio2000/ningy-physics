@@ -1,4 +1,4 @@
-import { ValidationError } from "@ningy/physics-core";
+import { ValidationError, StrictMath } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
 import type { MassProperties2 } from "@ningy/physics-geometry";
 import { Vector2, type Vector2Like } from "@ningy/physics-math";
@@ -122,8 +122,8 @@ export class RigidBodyStore2 {
       c.position[row * 2 + 1] = init.position.y;
     }
     const angle = init.angle ?? 0;
-    c.rotation[row * 2] = Math.cos(angle);
-    c.rotation[row * 2 + 1] = Math.sin(angle);
+    c.rotation[row * 2] = StrictMath.cos(angle);
+    c.rotation[row * 2 + 1] = StrictMath.sin(angle);
     if (init.linearVelocity !== undefined) {
       c.linearVelocity[row * 2] = init.linearVelocity.x;
       c.linearVelocity[row * 2 + 1] = init.linearVelocity.y;
@@ -192,7 +192,7 @@ export class RigidBodyStore2 {
 
   getAngle(row: number): number {
     const r = this.store.columns.rotation;
-    return Math.atan2(r[row * 2 + 1]!, r[row * 2]!);
+    return StrictMath.atan2(r[row * 2 + 1]!, r[row * 2]!);
   }
 
   /** Body origin in world space. */
@@ -223,8 +223,8 @@ export class RigidBodyStore2 {
   setAngle(row: number, angle: number): void {
     const origin = this.getOrigin(row, ORIGIN);
     const c = this.store.columns;
-    c.rotation[row * 2] = Math.cos(angle);
-    c.rotation[row * 2 + 1] = Math.sin(angle);
+    c.rotation[row * 2] = StrictMath.cos(angle);
+    c.rotation[row * 2 + 1] = StrictMath.sin(angle);
     this.setOrigin(row, origin);
   }
 

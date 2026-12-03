@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import {
   TOI_FAILED,
   TOI_HIT,
@@ -213,7 +214,7 @@ export function gjkDistance3(
   out.pointB[0] = bx;
   out.pointB[1] = by;
   out.pointB[2] = bz;
-  out.distance = distanceSquared === 0 ? 0 : Math.hypot(ax - bx, ay - by, az - bz);
+  out.distance = distanceSquared === 0 ? 0 : StrictMath.hypot(ax - bx, ay - by, az - bz);
   out.iterations = iteration;
 }
 
@@ -380,7 +381,8 @@ function solveTetrahedron(): void {
       // Evaluate the face on a copy of the simplex so other faces stay available.
       saveSimplex();
       solveTriangle(a, b, c);
-      const distance = CLOSEST[0]! ** 2 + CLOSEST[1]! ** 2 + CLOSEST[2]! ** 2;
+      const distance =
+        CLOSEST[0]! * CLOSEST[0]! + CLOSEST[1]! * CLOSEST[1]! + CLOSEST[2]! * CLOSEST[2]!;
       restoreSimplex();
       if (distance < bestDistance) {
         bestDistance = distance;
@@ -575,7 +577,7 @@ function addFace(a: number, b: number, c: number): void {
   let nx = aby * acz - abz * acy;
   let ny = abz * acx - abx * acz;
   let nz = abx * acy - aby * acx;
-  const length = Math.hypot(nx, ny, nz);
+  const length = StrictMath.hypot(nx, ny, nz);
   if (length === 0) {
     // Degenerate sliver: keep it out of the closest-face search.
     PALIVE[f] = 0;
@@ -614,7 +616,7 @@ function completeTetrahedron(
     vertexCount++;
   };
   const distinct = (i: number, j: number) =>
-    Math.hypot(
+    StrictMath.hypot(
       PV[i * 9]! - PV[j * 9]!,
       PV[i * 9 + 1]! - PV[j * 9 + 1]!,
       PV[i * 9 + 2]! - PV[j * 9 + 2]!,
@@ -681,7 +683,7 @@ function triangleArea(a: number, b: number, c: number): number {
   const acx = PV[c * 9]! - PV[a * 9]!;
   const acy = PV[c * 9 + 1]! - PV[a * 9 + 1]!;
   const acz = PV[c * 9 + 2]! - PV[a * 9 + 2]!;
-  return Math.hypot(aby * acz - abz * acy, abz * acx - abx * acz, abx * acy - aby * acx);
+  return StrictMath.hypot(aby * acz - abz * acy, abz * acx - abx * acz, abx * acy - aby * acx);
 }
 
 /** Depth, normal and witnesses from the barycentrics of the origin's projection on face f. */
@@ -771,16 +773,16 @@ function slerp(q0: Float64Array, q1: Float64Array, t: number, out: Float64Array,
     s0 = 1 - t;
     s1 = t;
   } else {
-    const angle = Math.acos(cosine);
-    const sine = Math.sin(angle);
-    s0 = Math.sin((1 - t) * angle) / sine;
-    s1 = Math.sin(t * angle) / sine;
+    const angle = StrictMath.acos(cosine);
+    const sine = StrictMath.sin(angle);
+    s0 = StrictMath.sin((1 - t) * angle) / sine;
+    s1 = StrictMath.sin(t * angle) / sine;
   }
   const rx = s0 * q0[0]! + s1 * x;
   const ry = s0 * q0[1]! + s1 * y;
   const rz = s0 * q0[2]! + s1 * z;
   const rw = s0 * q0[3]! + s1 * w;
-  const inverseLength = 1 / Math.hypot(rx, ry, rz, rw);
+  const inverseLength = 1 / StrictMath.hypot(rx, ry, rz, rw);
   out[o] = rx * inverseLength;
   out[o + 1] = ry * inverseLength;
   out[o + 2] = rz * inverseLength;
@@ -790,7 +792,7 @@ function slerp(q0: Float64Array, q1: Float64Array, t: number, out: Float64Array,
 /** Rotation angle of q0⁻¹·q1 in [0, π]. */
 function rotationAngle(q0: Float64Array, q1: Float64Array): number {
   const cosine = Math.abs(q0[0]! * q1[0]! + q0[1]! * q1[1]! + q0[2]! * q1[2]! + q0[3]! * q1[3]!);
-  return 2 * Math.acos(Math.min(1, cosine));
+  return 2 * StrictMath.acos(Math.min(1, cosine));
 }
 
 /** Largest distance from the sweep centre to the proxy's core points, plus the radius. */
@@ -801,7 +803,7 @@ function sweepRadius(proxy: ConvexProxy3, sweep: Sweep3): number {
   for (let i = 0; i < proxy.count; i++) {
     max = Math.max(
       max,
-      Math.hypot(p[i * 3]! - l[0]!, p[i * 3 + 1]! - l[1]!, p[i * 3 + 2]! - l[2]!),
+      StrictMath.hypot(p[i * 3]! - l[0]!, p[i * 3 + 1]! - l[1]!, p[i * 3 + 2]! - l[2]!),
     );
   }
   return max + proxy.radius;

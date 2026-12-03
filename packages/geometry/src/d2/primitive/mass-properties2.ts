@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import { Vector2, type Vector2Like } from "@ningy/physics-math";
 
 /** Planar mass, centroid and rotational inertia about the centroid (local frame). */
@@ -78,7 +79,8 @@ export function capsule2MassProperties(
   const c = (4 * radius) / (3 * Math.PI);
   const halfDiscMass = 0.5 * discMass;
   const halfDiscInertia =
-    halfDiscMass * (0.5 * radius * radius - c * c) + halfDiscMass * (halfHeight + c) ** 2;
+    halfDiscMass * (0.5 * radius * radius - c * c) +
+    halfDiscMass * StrictMath.powInt(halfHeight + c, 2);
   out.mass = rectangleMass + discMass;
   out.center.setZero();
   out.inertia = rectangleInertia + 2 * halfDiscInertia;

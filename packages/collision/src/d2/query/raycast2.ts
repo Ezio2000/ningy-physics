@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
 import { Vector2, type Vector2Like } from "@ningy/physics-math";
 import type { BroadPhase } from "../../shared/broadphase/broad-phase.js";
@@ -28,7 +29,7 @@ export function raycastColliders2(
   maxDistance: number,
   options: RaycastOptions = {},
 ): RaycastHit2 | undefined {
-  const length = Math.hypot(direction.x, direction.y);
+  const length = StrictMath.hypot(direction.x, direction.y);
   if (length === 0 || !(maxDistance >= 0)) return undefined;
   const dx = direction.x / length;
   const dy = direction.y / length;

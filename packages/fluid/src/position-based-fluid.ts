@@ -1,4 +1,4 @@
-import { ValidationError } from "@ningy/physics-core";
+import { ValidationError, StrictMath } from "@ningy/physics-core";
 import {
   type FluidBuffers,
   type FluidKernelParams,
@@ -153,11 +153,11 @@ export class PositionBasedFluid implements ParticleConstraintSet {
     const relaxation = options.relaxation ?? 1;
     if (!(relaxation >= 0))
       throw new ValidationError("relaxation", "expected a non-negative number");
-    this.particleMass = this.restDensity * this.spacing ** 3;
+    this.particleMass = this.restDensity * StrictMath.powInt(this.spacing, 3);
     // Fluid phase: unique per fluid, derived from the first particle index.
     this.phase = -(0x40000000 + system.particles.size);
-    this.poly6 = 315 / (64 * Math.PI * this.h ** 9);
-    this.spikyGradient = -45 / (Math.PI * this.h ** 6);
+    this.poly6 = 315 / (64 * Math.PI * StrictMath.powInt(this.h, 9));
+    this.spikyGradient = -45 / (Math.PI * StrictMath.powInt(this.h, 6));
     const reach = Math.ceil(this.h / this.spacing);
     let sum = 0;
     // Σ(h − r)⁴ over lattice neighbours: Σ|∇ⱼC|² = (m·spiky/ρ₀)²·Σ(h − r)⁴.
@@ -165,11 +165,11 @@ export class PositionBasedFluid implements ParticleConstraintSet {
     for (let a = -reach; a <= reach; a++) {
       for (let b = -reach; b <= reach; b++) {
         for (let c = -reach; c <= reach; c++) {
-          const r2 = (a * a + b * b + c * c) * this.spacing ** 2;
+          const r2 = (a * a + b * b + c * c) * StrictMath.powInt(this.spacing, 2);
           const w = this.h * this.h - r2;
           if (w <= 0) continue;
           sum += this.poly6 * w * w * w;
-          if (r2 > 0) gradient += (this.h - Math.sqrt(r2)) ** 4;
+          if (r2 > 0) gradient += StrictMath.powInt(this.h - Math.sqrt(r2), 4);
         }
       }
     }
@@ -253,7 +253,7 @@ export class PositionBasedFluid implements ParticleConstraintSet {
   private updateNeighbors(x: Float64Array): void {
     const n = this.count;
     const built = this.built;
-    const limit = (this.skin / 2) ** 2;
+    const limit = StrictMath.powInt(this.skin / 2, 2);
     let isStale = this.isStale || built.length < n * 3;
     for (let k = 0; k < n && !isStale; k++) {
       const i = this.indices[k]!;

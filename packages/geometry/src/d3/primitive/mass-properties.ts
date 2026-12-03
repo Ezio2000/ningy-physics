@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import { Matrix3, Vector3, type Vector3Like } from "@ningy/physics-math";
 
 /**
@@ -26,7 +27,7 @@ export class MassProperties3 {
 }
 
 export function sphereVolume(radius: number): number {
-  return (4 / 3) * Math.PI * radius ** 3;
+  return (4 / 3) * Math.PI * StrictMath.powInt(radius, 3);
 }
 
 /** Solid sphere: I = 2/5 m r². */

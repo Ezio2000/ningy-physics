@@ -1,4 +1,4 @@
-import { ValidationError } from "@ningy/physics-core";
+import { ValidationError, StrictMath } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
 import { EntityRows, type SoaColumns, SoaStore, type KeyedStoreState } from "@ningy/physics-memory";
 import { DEFAULT_LAYER, DEFAULT_MASK } from "../../shared/filter/collision-filter.js";
@@ -112,8 +112,8 @@ export class ColliderStore2 {
       c.localPosition[row * 2 + 1] = init.localPosition.y;
     }
     const angle = init.localAngle ?? 0;
-    c.localRotation[row * 2] = Math.cos(angle);
-    c.localRotation[row * 2 + 1] = Math.sin(angle);
+    c.localRotation[row * 2] = StrictMath.cos(angle);
+    c.localRotation[row * 2 + 1] = StrictMath.sin(angle);
     c.rotation[row * 2] = 1;
     c.density[row] = init.density;
     c.friction[row] = init.friction;

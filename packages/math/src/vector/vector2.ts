@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import { EPSILON_SQUARED } from "../scalar/scalar.js";
 import type { Vector2Like } from "./vector-like.js";
 
@@ -102,7 +103,7 @@ export class Vector2 implements Vector2Like {
   }
 
   distance(v: Vector2Like): number {
-    return Math.hypot(this.x - v.x, this.y - v.y);
+    return StrictMath.hypot(this.x - v.x, this.y - v.y);
   }
 
   /** Scales to unit length and returns the previous length; a near-zero vector is left unchanged. */

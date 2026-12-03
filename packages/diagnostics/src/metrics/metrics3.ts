@@ -1,3 +1,4 @@
+import { StrictMath } from "@ningy/physics-core";
 import {
   JOINT3_DISTANCE,
   JOINT3_FIXED,
@@ -205,13 +206,13 @@ export function jointErrors3(
     const dz = ANCHORS[5]! - ANCHORS[2]!;
     jointFrames3(j, row, orientation, a, b, FRAMES);
     if (type === JOINT3_SPHERICAL || type === JOINT3_REVOLUTE) {
-      out.linear = Math.max(out.linear, Math.hypot(dx, dy, dz));
+      out.linear = Math.max(out.linear, StrictMath.hypot(dx, dy, dz));
     }
     if (type === JOINT3_FIXED) {
-      if (j.hertz[row] === 0) out.linear = Math.max(out.linear, Math.hypot(dx, dy, dz));
+      if (j.hertz[row] === 0) out.linear = Math.max(out.linear, StrictMath.hypot(dx, dy, dz));
       if (j.angularHertz[row] === 0) {
         relativeRotationVector(FRAMES, V, 0);
-        out.angular = Math.max(out.angular, Math.hypot(V[0]!, V[1]!, V[2]!));
+        out.angular = Math.max(out.angular, StrictMath.hypot(V[0]!, V[1]!, V[2]!));
       }
     }
     if (type === JOINT3_REVOLUTE) {
@@ -222,7 +223,7 @@ export function jointErrors3(
       const az = V[2]!;
       rotateVector(FRAMES, 4, 1, 0, 0, V, 0);
       const dot = ax * V[0]! + ay * V[1]! + az * V[2]!;
-      out.angular = Math.max(out.angular, Math.acos(Math.min(1, Math.max(-1, dot))));
+      out.angular = Math.max(out.angular, StrictMath.acos(Math.min(1, Math.max(-1, dot))));
       if ((flags & JOINT_LIMIT) !== 0) {
         const angle = twistAngle(FRAMES);
         out.angular = Math.max(out.angular, j.lower[row]! - angle, angle - j.upper[row]!);
@@ -230,7 +231,7 @@ export function jointErrors3(
     }
     if (type === JOINT3_PRISMATIC) {
       relativeRotationVector(FRAMES, V, 0);
-      out.angular = Math.max(out.angular, Math.hypot(V[0]!, V[1]!, V[2]!));
+      out.angular = Math.max(out.angular, StrictMath.hypot(V[0]!, V[1]!, V[2]!));
       rotateVector(FRAMES, 0, 1, 0, 0, V, 0);
       const along = dx * V[0]! + dy * V[1]! + dz * V[2]!;
       out.linear = Math.max(
@@ -242,7 +243,7 @@ export function jointErrors3(
       }
     }
     if (type === JOINT3_DISTANCE) {
-      const length = Math.hypot(dx, dy, dz);
+      const length = StrictMath.hypot(dx, dy, dz);
       if ((flags & (JOINT_SPRING | JOINT_LIMIT)) === 0) {
         out.linear = Math.max(out.linear, Math.abs(length - j.length[row]!));
       } else if ((flags & JOINT_LIMIT) !== 0) {
