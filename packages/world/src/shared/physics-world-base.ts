@@ -1344,6 +1344,7 @@ export abstract class PhysicsWorldBase<
     let allBodies = false;
     let allColliders = false;
     let rebuildBroadPhase = false;
+    let isGravityChanged = false;
     const bodies = new Set<Entity>();
     const groups = new Set<string>();
     const colliders = new Set<Entity>();
@@ -1360,9 +1361,13 @@ export abstract class PhysicsWorldBase<
         (change.key === "aabbMargin" || change.key === "speculativeDistance")
       ) {
         rebuildBroadPhase = true;
+      } else if (change.schema === worldSchema.id && change.key === "gravity") {
+        isGravityChanged = true;
       }
     }
     for (let row = 0; row < this.bodies.size; row++) {
+      // Sleeping bodies skip integration, so new gravity would never reach them.
+      if (isGravityChanged) this.wake(row);
       const entity = this.bodies.entityAt(row);
       const group = this.bodyGroups.get(entity);
       if (allBodies || bodies.has(entity) || (group !== undefined && groups.has(group))) {
@@ -1391,6 +1396,7 @@ export abstract class PhysicsWorldBase<
     const b = this.bodies.columns;
     b.linearDamping[row] = values.linearDamping;
     b.angularDamping[row] = values.angularDamping;
+    if (b.gravityFactor[row] !== values.gravityFactor) this.wake(row);
     b.gravityFactor[row] = values.gravityFactor;
     b.maxLinearSpeed[row] = values.maxLinearSpeed;
     b.maxAngularSpeed[row] = values.maxAngularSpeed;

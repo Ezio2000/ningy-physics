@@ -218,6 +218,24 @@ describe("runtime configuration", () => {
     expect(world.getLinearVelocity(plain).y).toBeCloseTo(-10 / 60, 12);
   });
 
+  it("wakes sleeping bodies when gravity or their gravity factor changes", () => {
+    const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock: fixedClock });
+    const a = world.createBody({ position: [0, 5, 0] });
+    world.createCollider(a, { shape: new SphereShape(0.5) });
+    const b = world.createBody({ position: [5, 5, 0], gravityFactor: 0 });
+    world.createCollider(b, { shape: new SphereShape(0.5) });
+    for (let i = 0; i < 120; i++) world.simulate();
+    expect(world.isAwake(a) || world.isAwake(b)).toBe(false);
+    world.configure({ gravity: [0, -10, 0] });
+    world.simulate();
+    expect(world.getLinearVelocity(a).y).toBeCloseTo(-10 / 60, 12);
+    for (let i = 0; i < 120; i++) world.simulate();
+    expect(world.isAwake(b)).toBe(false);
+    world.configureBody(b, { gravityFactor: 1 });
+    world.simulate();
+    expect(world.getLinearVelocity(b).y).toBeCloseTo(-10 / 60, 12);
+  });
+
   it("applies presets, system overrides and snapshots", () => {
     const world = new PhysicsWorld3D({ preset: "performance", clock: fixedClock });
     expect(world.configuration.resolve(solverSchema).velocityIterations).toBe(4);
