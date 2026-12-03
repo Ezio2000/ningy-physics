@@ -443,11 +443,11 @@ export class Vehicle {
       // Longitudinal: engine share plus brake opposing the rolling velocity.
       let longitudinal = wheel.isDriven && driven > 0 ? (this.engineForce / driven) * dt : 0;
       if (this.brakeForce > 0) {
-        const stop = -rolling * this.effectiveMass(row, contact, CENTER, FORWARD);
+        const stop = -rolling * this.effectiveMass(row, wheel, FORWARD);
         longitudinal += Math.max(-this.brakeForce * dt, Math.min(this.brakeForce * dt, stop));
       }
       // Lateral: cancel the sideways slip.
-      let lateral = -slip * this.effectiveMass(row, contact, CENTER, SIDE);
+      let lateral = -slip * this.effectiveMass(row, wheel, SIDE);
       // Friction circle.
       const limit = wheel.friction * state.suspensionForce * dt;
       const magnitude = StrictMath.hypot(longitudinal, lateral);
@@ -506,8 +506,26 @@ export class Vehicle {
     return out.add(ANGULAR.crossVectors(ANGULAR, ARM));
   }
 
-  /** Effective mass of the chassis at point p along unit direction d: 1 / (1/m + (r×d)·I⁻¹(r×d)). */
-  private effectiveMass(row: number, p: Vector3, center: Vector3, d: Vector3): number {
+  /**
+   * Effective mass of the tyre contact along unit direction d: the impulse
+   * that cancels unit relative velocity, 1 / (K_chassis + K_ground). A
+   * dynamic ground body receives the reaction (see {@link applyPair}), so
+   * its inverse mass and inertia belong in the denominator; leaving them out
+   * overshoots and injects energy when the ground is light.
+   */
+  private effectiveMass(row: number, wheel: Wheel, d: Vector3): number {
+    const p = wheel.state.contactPoint;
+    let inverse = this.inverseMassAlong(row, p, CENTER, d);
+    if (wheel.isGroundDynamic) {
+      const ground = wheel.ground!;
+      this.world.getCenterOfMass(ground, GROUND_CENTER);
+      inverse += this.inverseMassAlong(this.world.bodies.rowOf(ground), p, GROUND_CENTER, d);
+    }
+    return inverse > 0 ? 1 / inverse : 0;
+  }
+
+  /** Inverse mass of body `row` at point p along unit direction d: 1/m + (r×d)·I⁻¹(r×d). */
+  private inverseMassAlong(row: number, p: Vector3, center: Vector3, d: Vector3): number {
     const b = this.world.bodies.columns;
     ARM.subVectors(p, center);
     const rx = ARM.y * d.z - ARM.z * d.y;
@@ -519,8 +537,7 @@ export class Vehicle {
       (s[k]! * rx + s[k + 3]! * ry + s[k + 4]! * rz) * rx +
       (s[k + 3]! * rx + s[k + 1]! * ry + s[k + 5]! * rz) * ry +
       (s[k + 4]! * rx + s[k + 5]! * ry + s[k + 2]! * rz) * rz;
-    const inverse = b.inverseMass[row]! + angular;
-    return inverse > 0 ? 1 / inverse : 0;
+    return b.inverseMass[row]! + angular;
   }
 
   /**

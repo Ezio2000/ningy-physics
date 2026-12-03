@@ -132,6 +132,50 @@ describe("raycast vehicle", () => {
   });
 });
 
+/**
+ * A rotation-locked 10 kg chassis on one wheel above a free-floating,
+ * rotation-locked 1 kg platform (no gravity: the suspension is preloaded by
+ * placement). The tyre's side axis is world x.
+ */
+function platformRig(chassisVelocity: readonly [number, number, number]) {
+  const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock });
+  const platform = world.createBody({ position: [0, 0.4, 0], lockRotation: true });
+  world.createCollider(platform, { shape: new BoxShape({ x: 5, y: 0.1, z: 5 }), density: 0.05 });
+  const chassis = world.createBody({
+    position: [0, 1, 0],
+    linearVelocity: chassisVelocity,
+    lockRotation: true,
+  });
+  world.createCollider(chassis, { shape: new BoxShape({ x: 0.5, y: 0.25, z: 0.5 }), density: 20 });
+  const vehicle = createVehicle(world, {
+    chassis,
+    wheels: [
+      {
+        position: [0, -0.25, 0],
+        radius: 0.2,
+        restLength: 0.3,
+        stiffness: 1000,
+        damping: 0,
+        friction: 10,
+      },
+    ],
+  });
+  return { world, chassis, platform, vehicle };
+}
+
+describe("vehicle on a dynamic ground body", () => {
+  it("shares the tyre impulse with the ground body without creating momentum", () => {
+    const { world, chassis, platform } = platformRig([1, 0, 0]);
+    world.simulate();
+    const vChassis = world.getLinearVelocity(chassis).x;
+    const vPlatform = world.getLinearVelocity(platform).x;
+    expect(10 * vChassis + vPlatform).toBeCloseTo(10, 9);
+    // Enough traction to cancel the slip: both move at the common velocity.
+    expect(vChassis).toBeCloseTo(10 / 11, 6);
+    expect(vPlatform).toBeCloseTo(10 / 11, 6);
+  });
+});
+
 describe("vehicle state", () => {
   it("is saved with the world and continues bit for bit after loading", () => {
     const drive = (vehicle: ReturnType<typeof car>["vehicle"], step: number) => {
