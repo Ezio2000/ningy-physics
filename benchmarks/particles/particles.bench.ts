@@ -2,6 +2,7 @@ import { BoxShape, SphereShape } from "@ningy/physics-collision";
 import { PhysicsWorld3D } from "@ningy/physics-world";
 import { ParticleSystem3 } from "@ningy/physics-particles";
 import { createCloth } from "@ningy/physics-softbody";
+import { PositionBasedFluid } from "@ningy/physics-fluid";
 import type { BenchmarkCase } from "../../tools/benchmark/harness.ts";
 
 function ground(): PhysicsWorld3D {
@@ -50,6 +51,26 @@ function granularScene(count: number): PhysicsWorld3D {
   return world;
 }
 
+/** A dam break of about `count` fluid particles (spacing 0.1, 8 sub-steps) in a 2 m wide tank. */
+function damBreakScene(count: number): PhysicsWorld3D {
+  const world = ground();
+  const wall = (x: number, z: number, hx: number, hz: number) => {
+    const body = world.createBody({ type: "static", position: [x, 1, z] });
+    world.createCollider(body, { shape: new BoxShape({ x: hx, y: 1, z: hz }) });
+  };
+  wall(1.5, 0, 0.5, 2);
+  wall(-1.5, 0, 0.5, 2);
+  wall(0, 1.5, 2, 0.5);
+  wall(0, -1.5, 2, 0.5);
+  const system = new ParticleSystem3({ substeps: 8 }).attach(world);
+  const fluid = new PositionBasedFluid(system, { spacing: 0.1 });
+  // A 1 × H × 2 column against the −x wall, H chosen for `count` particles.
+  const height = Math.round(count / 200) * 0.1;
+  fluid.addBlock([-1, 0, -1], [0, height, 1]);
+  for (let i = 0; i < 30; i++) world.simulate();
+  return world;
+}
+
 export function particleCases(): BenchmarkCase[] {
   const cases: BenchmarkCase[] = [];
   for (const n of [32, 64]) {
@@ -59,6 +80,16 @@ export function particleCases(): BenchmarkCase[] {
       warmup: 5,
       samples: 30,
       setup: () => clothScene(n),
+      run: (state) => (state as PhysicsWorld3D).simulate(),
+    });
+  }
+  for (const count of [1000, 4000]) {
+    cases.push({
+      name: `fluid dam break particles=${count}`,
+      items: count,
+      warmup: 5,
+      samples: 20,
+      setup: () => damBreakScene(count),
       run: (state) => (state as PhysicsWorld3D).simulate(),
     });
   }
