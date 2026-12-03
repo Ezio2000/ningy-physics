@@ -14,13 +14,19 @@ function spawn(entry) {
 }
 
 const out = document.getElementById("out");
+let report;
 try {
   window.__results = {
     crossOriginIsolated: globalThis.crossOriginIsolated,
     ...(await runScenarios(spawn)),
   };
   out.textContent = JSON.stringify(window.__results, null, 2);
+  report = { results: window.__results };
 } catch (error) {
   window.__error = String(error?.stack ?? error);
   out.textContent = window.__error;
+  report = { error: window.__error };
 }
+// The harness reads the outcome from this request, so any browser can run
+// the page without an automation protocol.
+await fetch("/results", { method: "POST", body: JSON.stringify(report) });
