@@ -25,4 +25,6 @@
 - articulation（新包）：`createChain3` / `createChain2`、`createRagdoll`、`structureGroup`。
 - vehicle（新包）：`createVehicle` / `Vehicle`（悬挂、发动机、制动、转向、摩擦圆、侧倾影响、驻车休眠）。
 - character（新包）：`createCharacter` / `CharacterController`（collide and slide、台阶、斜坡限制、贴地、推动动态刚体）。
+- particles（新包）：`ParticleSystem3`、`ParticleStore`、`DistanceConstraints`、`VolumeConstraints`、`Attachments`、`SpatialHash3`、`pointShapeDistance`。
+- softbody（新包）：`createRope`、`createCloth`、`createSoftBlock`。
 - diagnostics（新包）：`StageProfiler`、`maxPenetration`、能量 / 动量 / 关节误差指标（2D 与 3D）、`WorldMonitor`、`DebugDrawBuffer` 与 `drawWorld3D` / `drawWorld2D`、`runParameterLab` 与 `formatLabResults`；示例 `pnpm lab`。ECS 调度器新增 `observer`（`SchedulerObserver`）。
