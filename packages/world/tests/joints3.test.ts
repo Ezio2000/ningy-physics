@@ -270,6 +270,35 @@ describe("3D prismatic, fixed and distance joints", () => {
     for (const period of measured) expect(Math.abs(period - 0.5)).toBeLessThan(0.005);
   });
 
+  it("drops the rigid impulse when limits or a spring take over", () => {
+    for (const relax of ["limits", "spring"] as const) {
+      const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock });
+      const pivot = fixedBody(world);
+      const bob = world.createBody({
+        position: [1, 0, 0],
+        linearVelocity: [1, 0, 0],
+        linearDamping: 0,
+      });
+      world.createCollider(bob, { shape: new SphereShape(0.1) });
+      const joint = world.createJoint({
+        type: "distance",
+        bodyA: pivot,
+        bodyB: bob,
+        anchorA: [0, 0, 0],
+        anchorB: [1, 0, 0],
+      });
+      // One step stops the outward motion and leaves the rigid row's impulse.
+      world.simulate();
+      expect(Math.abs(world.getLinearVelocity(bob).x)).toBeLessThan(1e-9);
+      if (relax === "limits") world.setJointLimits(joint, { lower: 0, upper: 100 });
+      else world.setJointSpring(joint, { hertz: 0 });
+      for (let i = 0; i < 3; i++) {
+        world.simulate();
+        expect(Math.abs(world.getLinearVelocity(bob).x)).toBeLessThan(1e-9);
+      }
+    }
+  });
+
   it("drags a body to a moving target", () => {
     const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock });
     const box = world.createBody();

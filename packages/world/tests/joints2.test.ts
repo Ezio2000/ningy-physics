@@ -249,6 +249,31 @@ describe("2D distance joints", () => {
     expect(world.getPosition(bob).y).toBeCloseTo(-2, 2);
   });
 
+  it("drops the rigid impulse when limits or a spring take over", () => {
+    for (const relax of ["limits", "spring"] as const) {
+      const world = new PhysicsWorld2D({ gravity: [0, 0], clock });
+      const pivot = anchorBody(world);
+      const bob = world.createBody({ position: [1, 0], linearVelocity: [1, 0], linearDamping: 0 });
+      world.createCollider(bob, { shape: new CircleShape2(0.1) });
+      const joint = world.createJoint({
+        type: "distance",
+        bodyA: pivot,
+        bodyB: bob,
+        anchorA: [0, 0],
+        anchorB: [1, 0],
+      });
+      // One step stops the outward motion and leaves the rigid row's impulse.
+      world.simulate();
+      expect(Math.abs(world.getLinearVelocity(bob).x)).toBeLessThan(1e-9);
+      if (relax === "limits") world.setJointLimits(joint, { lower: 0, upper: 100 });
+      else world.setJointSpring(joint, { hertz: 0 });
+      for (let i = 0; i < 3; i++) {
+        world.simulate();
+        expect(Math.abs(world.getLinearVelocity(bob).x)).toBeLessThan(1e-9);
+      }
+    }
+  });
+
   it("oscillates at the spring frequency", () => {
     const world = new PhysicsWorld2D({ gravity: [0, 0], clock, timeStep: 1 / 240 });
     const wall = anchorBody(world);

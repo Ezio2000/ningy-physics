@@ -372,6 +372,11 @@ export function prepareJoints2(
     j.impulse[row * 3] = j.impulse[row * 3]! * scale;
     j.impulse[row * 3 + 1] = j.impulse[row * 3 + 1]! * scale;
     j.impulse[row * 3 + 2] = j.impulse[row * 3 + 2]! * scale;
+    // A distance joint given limits or a spring no longer solves its rigid
+    // row, so that row's impulse would otherwise be warm-started forever.
+    if (type === JOINT2_DISTANCE && (flags & (JOINT_SPRING | JOINT_LIMIT)) !== 0) {
+      j.impulse[row * 3] = 0;
+    }
     j.springImpulse[row] = (flags & JOINT_SPRING) !== 0 ? j.springImpulse[row]! * scale : 0;
     j.motorImpulse[row] = (flags & JOINT_MOTOR) !== 0 ? j.motorImpulse[row]! * scale : 0;
     const hasLimit = (flags & JOINT_LIMIT) !== 0;
