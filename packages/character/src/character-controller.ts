@@ -102,6 +102,13 @@ const BEFORE_STEP = new Vector3();
  * so the step carries it to the target while contacts see its true
  * velocity. {@link getPosition} returns the target immediately.
  */
+/** Plain copy of a {@link CharacterController}'s state. */
+export interface CharacterState {
+  readonly position: readonly [number, number, number];
+  readonly groundNormal: readonly [number, number, number];
+  readonly isGrounded: boolean;
+}
+
 export class CharacterController {
   readonly body: BodyId;
   readonly collider: ColliderId;
@@ -156,6 +163,38 @@ export class CharacterController {
   /** Capsule centre. */
   getPosition(out = new Vector3()): Vector3 {
     return out.copy(this.position);
+  }
+
+  /**
+   * Copies position and ground contact (memento). The controller is driven
+   * by `move` calls rather than a pipeline stage; register it with
+   * `world.registerStateExtension` to include it in world snapshots.
+   */
+  saveState(): CharacterState {
+    const p = this.position;
+    const n = this.groundNormal;
+    return { position: [p.x, p.y, p.z], groundNormal: [n.x, n.y, n.z], isGrounded: this.grounded };
+  }
+
+  /** Replaces position and ground contact with `state` from {@link saveState} (it may be untrusted). */
+  loadState(state: unknown): void {
+    const s = state as CharacterState;
+    const isVector = (v: unknown) =>
+      Array.isArray(v) &&
+      v.length === 3 &&
+      v.every((x) => typeof x === "number" && Number.isFinite(x));
+    if (
+      typeof state !== "object" ||
+      state === null ||
+      !isVector(s.position) ||
+      !isVector(s.groundNormal) ||
+      typeof s.isGrounded !== "boolean"
+    ) {
+      throw new ValidationError("character", "malformed character state");
+    }
+    this.position.set(s.position[0], s.position[1], s.position[2]);
+    this.groundNormal.set(s.groundNormal[0], s.groundNormal[1], s.groundNormal[2]);
+    this.grounded = s.isGrounded;
   }
 
   get isGrounded(): boolean {

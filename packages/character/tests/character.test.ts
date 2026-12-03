@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ValidationError } from "@ningy/physics-core";
 import { BoxShape } from "@ningy/physics-collision";
 import { Quaternion, Vector3 } from "@ningy/physics-math";
-import { PhysicsWorld3D } from "@ningy/physics-world";
+import { PhysicsWorld3D, decodeWorldState, encodeWorldState } from "@ningy/physics-world";
 import {
   COLLIDED_ABOVE,
   COLLIDED_SIDES,
@@ -181,5 +181,30 @@ describe("character controller", () => {
     expect(() => createCharacter(world, { position: [0, 0, 0], radius: 0.5, height: 0.8 })).toThrow(
       ValidationError,
     );
+  });
+});
+
+describe("character state", () => {
+  it("joins world snapshots when registered and continues bit for bit", () => {
+    const make = () => {
+      const world = level();
+      staticBox(world, [3, 0.1, 0], [0.5, 0.1, 2]);
+      const character = createCharacter(world, { position: [0, 1, 0], radius: 0.3, height: 1.8 });
+      world.registerStateExtension("player", character);
+      return { world, character };
+    };
+    const a = make();
+    walk(a.world, a.character, 1.5, 0.2, 0.5);
+    const saved = a.world.saveState();
+    walk(a.world, a.character, 1.5, 0.2, 1.5);
+    const expected = encodeWorldState(a.world.saveState());
+    const b = make();
+    b.world.loadState(decodeWorldState(encodeWorldState(saved), 3));
+    expect(b.character.isGrounded).toBe(true);
+    walk(b.world, b.character, 1.5, 0.2, 1.5);
+    expect(encodeWorldState(b.world.saveState())).toEqual(expected);
+    expect(() =>
+      b.character.loadState({ position: [0, 0], groundNormal: [0, 1, 0], isGrounded: true }),
+    ).toThrow(ValidationError);
   });
 });

@@ -6,4 +6,5 @@ export {
   COLLIDED_ABOVE,
   type CharacterDescriptor,
   type MoveResult,
+  type CharacterState,
 } from "./character-controller.js";
