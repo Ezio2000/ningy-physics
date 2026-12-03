@@ -1,4 +1,11 @@
 import { DenseArray, type Entity, SparseSet, ValidationError } from "@ningy/physics-core";
+import type { SoaStoreState } from "./soa-store.js";
+
+/** State of a store keyed by entity: its row index and its SoA rows. */
+export interface KeyedStoreState {
+  readonly rows: EntityRowsState;
+  readonly store: SoaStoreState;
+}
 
 /** Plain copy of {@link EntityRows}: entities and change ticks in row order. */
 export interface EntityRowsState {
