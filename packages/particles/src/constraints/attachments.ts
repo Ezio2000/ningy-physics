@@ -133,7 +133,7 @@ export class Attachments {
       });
     }
     this.list.length = 0;
-    this.list.push(...list);
+    for (const item of list) this.list.push(item);
     this.impulses.fill(0);
   }
 

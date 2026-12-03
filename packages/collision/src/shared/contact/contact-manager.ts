@@ -142,9 +142,9 @@ export class ContactManager<
       this.pairs.set(key, this.contacts.idAt(row));
     }
     this.beginEvents.length = 0;
-    this.beginEvents.push(...state.beginEvents);
+    for (const item of state.beginEvents) this.beginEvents.push(item);
     this.endEvents.length = 0;
-    this.endEvents.push(...state.endEvents);
+    for (const item of state.endEvents) this.endEvents.push(item);
   }
 
   /** Creates contacts for new broad-phase pairs accepted by `canCollide`. */

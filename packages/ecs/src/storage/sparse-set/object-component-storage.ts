@@ -86,7 +86,7 @@ export class ObjectComponentStorage<T> implements ComponentStorage<T> {
     }
     this.rows.loadState(state.rows);
     this.values.length = 0;
-    this.values.push(...state.values);
+    for (const item of state.values) this.values.push(item);
   }
 }
 

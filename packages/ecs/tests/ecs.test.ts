@@ -299,6 +299,16 @@ describe("scheduling", () => {
   });
 });
 
+describe("large mementos", () => {
+  it("loads event queues longer than the engine's argument limit", () => {
+    const world = new World();
+    const Tick = defineEvent<number>("Tick");
+    const events = Array.from({ length: 300_000 }, (_, i) => i);
+    world.events(Tick).loadState(events);
+    expect(world.events(Tick).size).toBe(300_000);
+  });
+});
+
 describe("world mementos", () => {
   const Hit = defineEvent<{ readonly entity: Entity }>("Hit");
 

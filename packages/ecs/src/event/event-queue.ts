@@ -50,6 +50,6 @@ export class EventQueue<T> {
 
   loadState(events: readonly T[]): void {
     this.events.length = 0;
-    this.events.push(...events);
+    for (const item of events) this.events.push(item);
   }
 }

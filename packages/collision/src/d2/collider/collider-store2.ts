@@ -148,7 +148,7 @@ export class ColliderStore2 {
     this.store.loadState(state.store);
     this.rows.loadState(state.rows);
     this.shapeList.length = 0;
-    this.shapeList.push(...state.shapes);
+    for (const item of state.shapes) this.shapeList.push(item);
   }
 
   remove(entity: Entity): boolean {
