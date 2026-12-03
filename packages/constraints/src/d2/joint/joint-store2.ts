@@ -1,5 +1,6 @@
+import { ValidationError } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
-import { EntityRows, type SoaColumns, SoaStore } from "@ningy/physics-memory";
+import { EntityRows, type SoaColumns, SoaStore, type KeyedStoreState } from "@ningy/physics-memory";
 import type { SolverBodyColumns2 } from "../../shared/solver-bodies.js";
 import {
   JOINT_LIMIT,
@@ -198,6 +199,23 @@ export class JointStore2 {
     const target = init.target ?? [0, 0];
     c.target[row * 2] = target[0];
     c.target[row * 2 + 1] = target[1];
+  }
+
+  /** Copies the joints (memento). */
+  saveState(): KeyedStoreState {
+    return { rows: this.rows.saveState(), store: this.store.saveState() };
+  }
+
+  /**
+   * Replaces all joints with `state` from {@link saveState}, without calling
+   * `onRemove`. Versions advance so caches keyed on them refresh.
+   */
+  loadState(state: KeyedStoreState): void {
+    if (state.rows.entities.length !== state.store.size) {
+      throw new ValidationError("joints", "entity and row counts differ");
+    }
+    this.store.loadState(state.store);
+    this.rows.loadState(state.rows);
   }
 
   remove(entity: Entity): boolean {
