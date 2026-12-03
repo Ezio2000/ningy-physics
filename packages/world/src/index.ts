@@ -5,6 +5,18 @@ export { type Clock, defaultClock } from "./shared/clock.js";
 export { UnionFind } from "./shared/island/union-find.js";
 export { STAGE } from "./shared/pipeline/stages.js";
 export {
+  type PhysicsWorldState,
+  type WorldStateExtension,
+  WORLD_STATE_FORMAT,
+  WORLD_STATE_VERSION,
+} from "./shared/state/world-state.js";
+export {
+  encodeWorldState,
+  decodeWorldState,
+  SHAPE3_CODEC,
+  SHAPE2_CODEC,
+} from "./shared/state/world-state-codec.js";
+export {
   PhysicsWorldBase,
   type ColliderId,
   type JointId,

@@ -15,6 +15,7 @@ import {
   CONTACT_TOUCHING,
   type CollideOptions,
   type ContactEvent,
+  type ContactManagerState,
   TreeBroadPhase,
   collisionSchema,
   materialSchema,
@@ -50,6 +51,15 @@ import { UnionFind } from "./island/union-find.js";
 import { STAGE } from "./pipeline/stages.js";
 import { BUILTIN_PRESETS } from "./presets.js";
 import { FixedTimestep } from "./timestep/fixed-timestep.js";
+import {
+  type PhysicsWorldState,
+  WORLD_STATE_FORMAT,
+  WORLD_STATE_VERSION,
+  type WorldStateExtension,
+  checkWorldStateHeader,
+  isTrusted,
+  markTrusted,
+} from "./state/world-state.js";
 import {
   type JointLimits,
   type JointMotor,
@@ -160,6 +170,8 @@ export interface WorldContacts {
   collide(options: CollideOptions): void;
   removeContactsOf(collider: Entity): void;
   removeContactsWhere(predicate: (colliderA: Entity, colliderB: Entity) => boolean): void;
+  saveState(): ContactManagerState;
+  loadState(state: ContactManagerState): void;
 }
 
 /** Payload of contact begin / end events. */
@@ -307,6 +319,9 @@ export abstract class PhysicsWorldBase<
   private bodyVersion = -1;
   private jointBodyVersion = -1;
   private stepping = false;
+  /** Set while loading state: configuration observers must not touch the stores. */
+  private isLoading = false;
+  private readonly stateExtensions = new Map<string, WorldStateExtension>();
   private destroyingBody: Entity | undefined;
   private disposed = false;
 
@@ -336,9 +351,13 @@ export abstract class PhysicsWorldBase<
     this.contacts = setup.createContacts(setup.colliders, this.broadPhase);
     // Immediate-policy changes (e.g. density) take effect as soon as they commit.
     this.unsubscribe = this.configuration.observe((changes) => {
-      if (!this.stepping) this.applyChanges(changes.filter((c) => c.update === "immediate"));
+      if (!this.stepping && !this.isLoading) {
+        this.applyChanges(changes.filter((c) => c.update === "immediate"));
+      }
     });
     this.installStages();
+    // Event queues exist from the start so saved events can be loaded into a fresh world.
+    this.clearEvents();
   }
 
   get isDisposed(): boolean {
@@ -580,6 +599,183 @@ export abstract class PhysicsWorldBase<
     this.clearEvents();
     this.stageConfiguration();
     this.runFixedStep();
+  }
+
+  // ----------------------------------------------------------------- state
+
+  /**
+   * Adds an extension whose state is saved and loaded with the world's,
+   * under `name` (for example a particle system running as a stage).
+   */
+  registerStateExtension(name: string, extension: WorldStateExtension): void {
+    if (this.stateExtensions.has(name)) {
+      throw new ContractError(`A state extension named "${name}" is already registered`);
+    }
+    this.stateExtensions.set(name, extension);
+  }
+
+  unregisterStateExtension(name: string): void {
+    this.stateExtensions.delete(name);
+  }
+
+  /**
+   * Copies the complete simulation state (memento) between steps: entities
+   * and their stores, broad phase, contacts with warm-start impulses,
+   * configuration (with changes not yet applied), the step accumulator and
+   * registered extensions. Force fields, pipeline stages and event
+   * observers are setup, not state, and are not included.
+   */
+  saveState(): PhysicsWorldState {
+    this.requireUsable();
+    if (this.stepping) throw new ContractError("Cannot save the state during a step");
+    const entries = <T>(map: Map<Entity, T>, copy: (value: T) => T) =>
+      [...map].map(([key, value]) => [key, copy(value)] as const);
+    const statistics: Record<string, number> = { ...this.statistics, stepTime: 0 };
+    return markTrusted({
+      format: WORLD_STATE_FORMAT,
+      version: WORLD_STATE_VERSION,
+      dimension: this.setup.dimension,
+      ecs: this.ecs.saveState(),
+      configuration: this.configuration.snapshot(),
+      pendingChanges: this.tracker.saveState(),
+      broadPhase: this.broadPhase.saveState(),
+      contacts: this.contacts.saveState(),
+      accumulator: this.timestep.saveState(),
+      statistics,
+      bodyColliders: entries(this.bodyColliders, (list) => [...list]),
+      bodyJoints: entries(this.bodyJoints, (list) => [...list]),
+      bodyGroups: entries(this.bodyGroups, (group) => group),
+      extensions: [...this.stateExtensions].map(([name, extension]) => ({
+        name,
+        state: extension.saveState(),
+      })),
+    });
+  }
+
+  /**
+   * Replaces the simulation state with `state` from {@link saveState} (or
+   * `decodeWorldState`). Later steps then match those of the saved world
+   * bit for bit. Handles created after the save become stale.
+   *
+   * State that did not come from `saveState` in this process is untrusted:
+   * it is checked for consistency, and on any error the previous state is
+   * restored and a `ValidationError` is thrown.
+   */
+  loadState(state: PhysicsWorldState): void {
+    this.requireUsable();
+    if (this.stepping) throw new ContractError("Cannot load a state during a step");
+    const checked = checkWorldStateHeader(state, this.setup.dimension);
+    if (isTrusted(state)) {
+      this.applyState(checked);
+      return;
+    }
+    const backup = this.saveState();
+    try {
+      this.applyState(checked);
+      this.checkLoadedState();
+    } catch (error) {
+      this.applyState(backup);
+      if (error instanceof ValidationError) throw error;
+      throw new ValidationError("state", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /**
+   * Loads `state`. Mismatches with this world's setup (extensions,
+   * component names) are detected before anything changes; only damaged
+   * untrusted data can fail part-way, which `loadState` undoes.
+   */
+  private applyState(state: PhysicsWorldState): void {
+    const saved = new Map(state.extensions.map((entry) => [entry.name, entry.state]));
+    for (const name of saved.keys()) {
+      if (!this.stateExtensions.has(name)) {
+        throw new ValidationError("extensions", `no state extension named "${name}" is registered`);
+      }
+    }
+    for (const name of this.stateExtensions.keys()) {
+      if (!saved.has(name)) {
+        throw new ValidationError("extensions", `the state has no entry for extension "${name}"`);
+      }
+    }
+    this.isLoading = true;
+    try {
+      // The ECS checks component names before it changes anything.
+      this.ecs.loadState(state.ecs);
+      this.configuration.restore(state.configuration);
+      this.tracker.loadState(state.pendingChanges);
+      this.broadPhase.loadState(state.broadPhase);
+      this.contacts.loadState(state.contacts);
+      this.timestep.loadState(state.accumulator);
+      const lists = (target: Map<Entity, Entity[]>, source: PhysicsWorldState["bodyColliders"]) => {
+        target.clear();
+        for (const [key, list] of source) target.set(key, [...list]);
+      };
+      lists(this.bodyColliders, state.bodyColliders);
+      lists(this.bodyJoints, state.bodyJoints);
+      this.bodyGroups.clear();
+      for (const [body, group] of state.bodyGroups) this.bodyGroups.set(body, group);
+      const statistics = this.statistics as unknown as Record<string, number>;
+      for (const key of Object.keys(statistics)) {
+        const value = state.statistics[key];
+        if (key !== "stepTime" && typeof value === "number") statistics[key] = value;
+      }
+      for (const [name, extension] of this.stateExtensions) extension.loadState(saved.get(name));
+      // Row caches and settings derive from the loaded stores and configuration.
+      this.bodyVersion = -1;
+      this.jointBodyVersion = -1;
+      this.refreshSettings();
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  /** Cross-store consistency of untrusted state; throws `ValidationError`. */
+  private checkLoadedState(): void {
+    const invalid = (reason: string) => new ValidationError("state", reason);
+    const bodies = this.bodies;
+    const colliders = this.colliders;
+    const c = colliders.columns;
+    const listed = new Set<Entity>();
+    for (const [body, list] of this.bodyColliders) {
+      if (!bodies.has(body)) throw invalid("collider list of an unknown body");
+      for (const collider of list) {
+        const row = colliders.rowOf(collider);
+        if (row < 0 || c.body[row] !== body || listed.has(collider)) {
+          throw invalid("collider listed under the wrong body");
+        }
+        listed.add(collider);
+      }
+    }
+    if (listed.size !== colliders.size || this.bodyColliders.size !== bodies.size) {
+      throw invalid("collider lists do not cover the stores");
+    }
+    for (let row = 0; row < colliders.size; row++) {
+      const proxy = c.proxy[row]!;
+      if (!this.broadPhase.tree.isProxy(proxy, colliders.entityAt(row))) {
+        throw invalid("collider proxy is not its tree leaf");
+      }
+    }
+    if (this.broadPhase.proxyCount !== colliders.size) throw invalid("orphan broad-phase proxies");
+    const joints = this.joints;
+    const j = joints.columns;
+    for (let row = 0; row < joints.size; row++) {
+      if (!bodies.has(j.bodyA[row]! as Entity) || !bodies.has(j.bodyB[row]! as Entity)) {
+        throw invalid("joint of an unknown body");
+      }
+    }
+    for (const [body, list] of this.bodyJoints) {
+      if (!bodies.has(body)) throw invalid("joint list of an unknown body");
+      for (const joint of list) if (!joints.has(joint)) throw invalid("unknown joint listed");
+    }
+    const contacts = this.contacts.contacts;
+    for (let row = 0; row < contacts.size; row++) {
+      const a = contacts.columns.colliderA[row]! as Entity;
+      const b = contacts.columns.colliderB[row]! as Entity;
+      if (!colliders.has(a) || !colliders.has(b)) throw invalid("contact of an unknown collider");
+    }
+    for (const body of this.bodyGroups.keys()) {
+      if (!bodies.has(body)) throw invalid("group of an unknown body");
+    }
   }
 
   dispose(): void {
