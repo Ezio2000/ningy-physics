@@ -1,6 +1,7 @@
+import { ValidationError } from "@ningy/physics-core";
 import type { Entity } from "@ningy/physics-core";
 import type { MassProperties3 } from "@ningy/physics-geometry";
-import { EntityRows, type SoaColumns, SoaStore } from "@ningy/physics-memory";
+import { EntityRows, type SoaColumns, SoaStore, type KeyedStoreState } from "@ningy/physics-memory";
 import { Matrix3, type QuaternionLike, Vector3, type Vector3Like } from "@ningy/physics-math";
 import {
   BODY_ALLOW_SLEEP,
@@ -152,6 +153,24 @@ export class RigidBodyStore3 {
     c.flags[row] = BODY_AWAKE | (init.allowSleep === false ? 0 : BODY_ALLOW_SLEEP);
     // Until colliders provide mass, dynamic bodies follow the massless rule of setMassProperties.
     this.applyMass(row, init.type === BODY_DYNAMIC ? 1 : 0, ZERO_INERTIA, 0, 0, 0);
+  }
+
+  /** Copies the bodies (memento). */
+  saveState(): KeyedStoreState {
+    return { rows: this.rows.saveState(), store: this.store.saveState() };
+  }
+
+  /**
+   * Replaces all bodies with `state` from {@link saveState}, without calling
+   * `onRemove`. Versions advance so caches keyed on them refresh.
+   */
+  loadState(state: KeyedStoreState): void {
+    if (state.rows.entities.length !== state.store.size) {
+      throw new ValidationError("bodies", "entity and row counts differ");
+    }
+    this.store.loadState(state.store);
+    this.rows.loadState(state.rows);
+    this.massRevision++;
   }
 
   remove(entity: Entity): boolean {
