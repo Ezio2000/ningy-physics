@@ -35,6 +35,9 @@
       "path": "./packages/world/tsconfig.build.json"
     },
     {
+      "path": "./packages/diagnostics/tsconfig.build.json"
+    },
+    {
       "path": "./packages/physics/tsconfig.build.json"
     }
   ]
