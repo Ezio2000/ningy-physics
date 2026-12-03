@@ -21,6 +21,10 @@ export function findRootBisection(
   maxIterations: number,
 ): RootResult {
   let fa = f(a);
+  // An exact root at an endpoint has no sign change around the midpoint, so
+  // the loop would bisect away from it; accept it before bisecting.
+  if (Math.abs(fa) <= tolerance) return { root: a, iterations: 0, converged: true };
+  if (Math.abs(f(b)) <= tolerance) return { root: b, iterations: 0, converged: true };
   let lo = a;
   let hi = b;
   for (let i = 1; i <= maxIterations; i++) {

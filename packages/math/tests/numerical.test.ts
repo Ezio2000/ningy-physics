@@ -74,6 +74,15 @@ describe("root finding", () => {
     expect(illinois.converged).toBe(true);
     expect(illinois.iterations).toBeLessThan(bisection.iterations);
   });
+
+  it("returns an exact root at either bracket endpoint from bisection", () => {
+    const atLow = findRootBisection((x) => x, 0, 1, 1e-8, 100);
+    expect(atLow.root).toBe(0);
+    expect(atLow.converged).toBe(true);
+    const atHigh = findRootBisection((x) => x - 1, 0, 1, 1e-8, 100);
+    expect(atHigh.root).toBe(1);
+    expect(atHigh.converged).toBe(true);
+  });
 });
 
 describe("ODE integrators", () => {
