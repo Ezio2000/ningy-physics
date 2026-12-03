@@ -196,6 +196,20 @@ describe("scheduling", () => {
     expect(log).toEqual(["forces", "integrate", "broadphase"]);
   });
 
+  it("notifies an observer around every system run", () => {
+    const log: string[] = [];
+    const scheduler = new SystemScheduler().add(recorder(log, "a")).add(recorder(log, "b", ["a"]));
+    scheduler.observer = {
+      systemStarted: (name) => log.push(`start ${name}`),
+      systemFinished: (name) => log.push(`end ${name}`),
+    };
+    scheduler.run(new World(), 1 / 60);
+    expect(log).toEqual(["start a", "a", "end a", "start b", "b", "end b"]);
+    scheduler.observer = undefined;
+    scheduler.run(new World(), 1 / 60);
+    expect(log.slice(6)).toEqual(["a", "b"]);
+  });
+
   it("rejects cycles and unknown dependencies", () => {
     const graph = new DependencyGraph<string>();
     graph.addNode("a", "a");

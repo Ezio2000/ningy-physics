@@ -3,6 +3,16 @@ import type { World } from "../world/world.js";
 import { DependencyGraph } from "./dependency-graph.js";
 import type { System, SystemContext } from "./system.js";
 
+/**
+ * Receives a notification around every system run (Observer), e.g. a
+ * profiler measuring stage times. The scheduler pays one branch per system
+ * while no observer is set.
+ */
+export interface SchedulerObserver {
+  systemStarted(name: string): void;
+  systemFinished(name: string): void;
+}
+
 interface MutableContext {
   world: World;
   deltaTime: number;
@@ -17,6 +27,8 @@ interface MutableContext {
  * consistent view of structural changes made by its predecessors.
  */
 export class SystemScheduler {
+  /** Optional observer notified around each system run. */
+  observer: SchedulerObserver | undefined;
   private readonly systems = new Map<string, System>();
   private readonly lastRun = new Map<string, number>();
   private ordered: System[] = [];
@@ -70,10 +82,17 @@ export class SystemScheduler {
     const context = this.context;
     context.world = world;
     context.deltaTime = deltaTime;
+    const observer = this.observer;
     for (const system of this.order) {
       context.tick = world.advanceTick();
       context.lastRunTick = this.lastRun.get(system.name) ?? 0;
-      system.run(context as SystemContext);
+      if (observer === undefined) {
+        system.run(context as SystemContext);
+      } else {
+        observer.systemStarted(system.name);
+        system.run(context as SystemContext);
+        observer.systemFinished(system.name);
+      }
       this.lastRun.set(system.name, context.tick);
       world.flush();
     }
