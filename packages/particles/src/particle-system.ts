@@ -339,7 +339,8 @@ export class ParticleSystem3 {
     world.pipeline.add({
       name: this.name,
       after: [STAGE.continuous],
-      before: [STAGE.sleep],
+      // Two-way coupling moves bodies: the bounds refresh must see it.
+      before: [STAGE.collisionBounds],
       run: (context: SystemContext) => this.step(context.deltaTime),
     });
     return this;

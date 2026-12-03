@@ -141,6 +141,22 @@ describe("XPBD particle system", () => {
     expect(system.particles.columns.position[bob * 3 + 1]).toBeGreaterThanOrEqual(0.05 - 1e-9);
   });
 
+  it("refreshes collider bounds after pushing a body", () => {
+    const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock });
+    const ball = world.createBody({ position: [0, 0, 0] });
+    world.createCollider(ball, {
+      shape: new SphereShape(0.1),
+      density: 1 / ((4 / 3) * Math.PI * 0.001),
+    });
+    const system = new ParticleSystem3({ gravity: [0, 0, 0], substeps: 1 }).attach(world);
+    system.particles.add({ position: [-0.25, 0, 0], velocity: [6, 0, 0], mass: 1, radius: 0.1 });
+    world.simulate();
+    const x = world.getPosition(ball).x;
+    expect(x).toBeGreaterThan(0.01);
+    // The collider moved with the body: a ray just past its old surface hits it.
+    expect(world.raycast([x + 0.09, 0, -1], [0, 0, 1], 2)?.body).toBe(ball);
+  });
+
   it("separates particles whose centres coincide", () => {
     const system = new ParticleSystem3({ gravity: [0, 0, 0] });
     const a = system.particles.add({ position: [0, 0, 0], mass: 1, radius: 0.1 });
