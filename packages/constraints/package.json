@@ -1,0 +1,42 @@
+{
+  "name": "@ningy/physics-constraints",
+  "version": "0.0.0",
+  "description": "Constraint definitions: contact rows and 2D and 3D joints with Jacobians, effective masses, soft constraint coefficients and warm-start data.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/constraints"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "test": "pnpm build && vitest run tests"
+  },
+  "dependencies": {
+    "@ningy/physics-collision": "workspace:*",
+    "@ningy/physics-core": "workspace:*",
+    "@ningy/physics-memory": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  }
+}

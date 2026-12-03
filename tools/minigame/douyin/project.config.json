@@ -1,0 +1,8 @@
+{
+  "description": "Ningy Physics smoke test (generated bundle: run pnpm minigame:build first)",
+  "compileType": "game",
+  "projectname": "ningy-physics-smoke",
+  "setting": {
+    "es6": true
+  }
+}

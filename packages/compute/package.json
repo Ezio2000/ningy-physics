@@ -1,0 +1,40 @@
+{
+  "name": "@ningy/physics-compute",
+  "version": "0.0.0",
+  "description": "Compute backends for Ningy Physics: a WebAssembly module builder (scalar and SIMD), linear-memory arenas, feature detection and a worker pool over shared memory.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/compute"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "test": "pnpm build && vitest run tests"
+  },
+  "dependencies": {
+    "@ningy/physics-core": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  }
+}

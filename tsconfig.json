@@ -3,6 +3,63 @@
   "references": [
     {
       "path": "./packages/core/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/memory/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/math/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/geometry/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/ecs/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/config/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/dynamics/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/collision/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/constraints/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/solver/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/world/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/diagnostics/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/articulation/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/vehicle/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/character/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/particles/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/softbody/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/compute/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/fluid/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/physics/tsconfig.build.json"
     }
   ]
 }
