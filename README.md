@@ -52,6 +52,42 @@ world.createCollider(box, { shape: Shapes2D.box(0.5), friction: 0.6 });
 world.step(1 / 60);
 ```
 
+状态快照、回滚与重放（逐位确定）：
+
+```ts
+import { RollbackSession, decodeWorldState, encodeWorldState } from "@ningy/physics";
+
+const bytes = encodeWorldState(world.saveState()); // 存档或网络同步
+world.loadState(decodeWorldState(bytes, 3)); // 之后每一步与保存时的世界逐位相同
+
+const session = new RollbackSession(world, { apply: (w, input) => input?.(w) });
+session.advance(predictedInput);
+session.correct(lateStep, [actualInput]); // 回到过去，用真实输入重新模拟到当前步
+```
+
+## 功能
+
+| 领域     | 包                                                           |
+| -------- | ------------------------------------------------------------ |
+| 公共入口 | `@ningy/physics`（世界、形状、配置、状态 API）               |
+| 基础     | core、memory、math、geometry、ecs、config                    |
+| 刚体     | dynamics、collision、constraints、solver、world（2D 与 3D）  |
+| 应用     | articulation（链条、布娃娃）、vehicle、character             |
+| 可变形体 | particles（XPBD、双向耦合）、softbody（绳、布、软块）        |
+| 流体     | fluid（PBF；JavaScript、WebAssembly、SIMD、Worker 计算后端） |
+| 工具     | diagnostics（剖析、指标、调试绘制、Parameter Lab）、compute  |
+
+运行时零第三方依赖，核心包只使用 ECMAScript 标准库；WebAssembly 与 Worker 通过特性检测与宿主注入使用。全部公共 API 列在 [docs/api/SURFACE.md](docs/api/SURFACE.md)。
+
+## 平台
+
+| 平台                                      | 状态                                                                                      |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Node.js 22                                | 全部测试与基准                                                                            |
+| Chromium 158（无头，`pnpm test:browser`） | 3D / 2D、快照、流体四种后端的世界状态哈希与 Node 逐位相同；跨源隔离下 SIMD 与 Worker 可用 |
+| Firefox、Safari                           | 未验证                                                                                    |
+| 微信 / 抖音小游戏                         | 未验证（需要真机；WebAssembly 与 Worker 能力以平台为准）                                  |
+
 ## 开发
 
 ```sh
@@ -60,7 +96,12 @@ pnpm check       # 类型检查、Lint、格式检查与测试
 pnpm example     # 运行 3D 入门示例
 pnpm example:2d  # 运行 2D 金字塔示例
 pnpm lab         # Parameter Lab：比较预设下的堆叠误差与步长
-pnpm benchmark   # 性能基准
+pnpm benchmark   # 性能基准（pnpm benchmark compute：计算后端对照）
+pnpm test:browser   # 无头 Chromium 与 Node 的逐位对照
+pnpm api:check      # 公共 API 与 docs/api/SURFACE.md 一致
+pnpm release:check  # 打包、检查、离线安装与导入全部包（不发布）
 ```
+
+包尚未发布：版本为 0.0.0，许可为 UNLICENSED，`publishConfig.access` 为 restricted。发布需要明确授权，流程见 [RELEASING.md](RELEASING.md)。
 
 开发环境使用 Node.js 22 及以上与仓库锁定的 pnpm。架构见 [ARCHITECTURE.md](ARCHITECTURE.md)，进度见 [PROGRESS.md](PROGRESS.md)，路线见 [ROADMAP.md](ROADMAP.md)，性能数据见 [BENCHMARKS.md](BENCHMARKS.md)，架构决策见 [docs/adr](docs/adr/README.md)。

@@ -48,6 +48,12 @@ physics (公共入口)
 | fluid        | Position Based Fluids（密度约束、边界密度、XSPH 粘性、计算后端）      |
 | physics      | 统一入口、工厂、公共 API 聚合                                         |
 
+## 公共 API 约定
+
+- `@ningy/physics` 是精选的公共入口；各子包导出自己的构建块（存储、内核、Schema），供高级用法与扩展使用。`docs/api/SURFACE.md` 记录全部导出，`pnpm api:check` 防止无意的 API 变更。
+- 命名：世界外观与工厂带 `3D` / `2D`（`PhysicsWorld3D`、`createWorld2D`）；维度相关的构建块带 `3` / `2`（`RigidBodyStore3`、`ParticleSystem3`、`CircleShape2`）；没有 2D 对应物的 3D 形状不带后缀。
+- 包内部的框架类型（世界基类与其存储接口、并查集、固定步长累加器）不导出。
+
 ## 多范式分工
 
 - **OOD**：`PhysicsWorld3D` / `PhysicsWorld2D`（Facade），共享 `PhysicsWorldBase`（Template Method：生命周期、配置、管线、物理岛、事件只实现一次，维度相关的积分、约束、求解与质量合成由子类提供）；`ContactSolver3` / `ContactSolver2` / `BroadPhase`（Strategy）、`ContactDispatcher`（泛型分派表）、形状（Flyweight）、组件令牌（Factory Method）、预设（Prototype）、配置快照（Memento）、系统组（Composite）。
