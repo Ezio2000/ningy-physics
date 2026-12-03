@@ -38,6 +38,7 @@ export {
   SphereShape,
   BoxShape,
   CapsuleShape,
+  ConvexHullShape,
   type RaycastHit3,
   type RaycastOptions,
 } from "@ningy/physics-collision";

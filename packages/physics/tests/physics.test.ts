@@ -21,7 +21,11 @@ describe("@ningy/physics entry", () => {
     world.createCollider(body, { shape: Shapes3D.box(0.5), position: [1, 0, 0] });
     world.createCollider(body, { shape: Shapes3D.box([0.1, 0.2, 0.3]), position: [-1, 0, 0] });
     world.createCollider(body, { shape: Shapes3D.capsule(0.5, 0.1), position: [0, 1, 0] });
-    expect(world.getBodyColliders(body)).toHaveLength(4);
+    const tetra = Shapes3D.convexHull([[0, 0, 0], [1, 0, 0], [0, 1, 0], { x: 0, y: 0, z: 1 }]);
+    expect(tetra.hull.faceCount).toBe(4);
+    world.createCollider(body, { shape: tetra, position: [0, -2, 0] });
+    expect(() => Shapes3D.convexHull([[0, 0, 0]])).toThrow(ValidationError);
+    expect(world.getBodyColliders(body)).toHaveLength(5);
     expect(() => Shapes3D.box([1, 0, 1])).toThrow(ValidationError);
     expect(fromSubpath).toBe(createWorld3D);
   });

@@ -1,4 +1,4 @@
-import { BoxShape, CapsuleShape, SphereShape } from "@ningy/physics-collision";
+import { BoxShape, CapsuleShape, ConvexHullShape, SphereShape } from "@ningy/physics-collision";
 import {
   PhysicsWorld3D,
   type Vector3Input,
@@ -30,5 +30,9 @@ export const Shapes3D = Object.freeze({
   /** Capsule along the local Y axis: `halfHeight` of the core segment, `radius` of the caps. */
   capsule(halfHeight: number, radius: number): CapsuleShape {
     return new CapsuleShape(halfHeight, radius);
+  },
+  /** Convex hull of points given as `[x, y, z]` tuples or `{ x, y, z }` objects. */
+  convexHull(points: readonly Vector3Input[]): ConvexHullShape {
+    return new ConvexHullShape(points.map((p, i) => toVector3(p, `points[${i}]`)));
   },
 });
