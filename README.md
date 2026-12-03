@@ -83,14 +83,14 @@ session.correct(lateStep, [actualInput]); // 回到过去，用真实输入重�
 
 模拟在 JavaScript 引擎之间逐位一致：超越函数使用 `StrictMath`（ADR-0012），`pnpm test:browser` 比较各宿主与 Node 的世界状态指纹。
 
-| 平台                                                  | 状态                                                                                                                                                                          |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node.js 22（V8）                                      | 全部测试与基准                                                                                                                                                                |
-| Chromium 158（V8）                                    | `pnpm test:browser`：3D / 2D、快照、流体四种后端的指纹与 Node 相同；跨源隔离下 SIMD 与 Worker 可用                                                                            |
-| Firefox 153.8 ESR（SpiderMonkey）                     | `pnpm test:browser -- --command "firefox --headless {url}"`：全部指纹与 Node 相同，Worker 后端可用                                                                            |
-| WebKitGTK 2.52（JavaScriptCore，Safari 同一引擎家族） | `--command "xvfb-run -a python3.12 tools/browser/webkitgtk.py {url}"`：全部指纹与 Node 相同；没有共享 WebAssembly 内存，Worker 后端跳过                                       |
-| Safari                                                | 未直接验证（引擎由 WebKitGTK 覆盖）                                                                                                                                           |
-| 微信 / 抖音小游戏                                     | `pnpm minigame:build` 生成 `tools/minigame/wechat`、`tools/minigame/douyin` 项目，在开发者工具或真机上显示 PASS / FAIL；受限 VM 近似（`pnpm minigame:check`）通过，真机待验证 |
+| 平台                                                  | 状态                                                                                                                                                                                                                                                                          |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js 22（V8）                                      | 全部测试与基准                                                                                                                                                                                                                                                                |
+| Chromium 158（V8）                                    | `pnpm test:browser`：3D / 2D、快照、流体四种后端的指纹与 Node 相同；跨源隔离下 SIMD 与 Worker 可用                                                                                                                                                                            |
+| Firefox 153.8 ESR（SpiderMonkey）                     | `pnpm test:browser -- --command "firefox --headless {url}"`：全部指纹与 Node 相同，Worker 后端可用                                                                                                                                                                            |
+| WebKitGTK 2.52（JavaScriptCore，Safari 同一引擎家族） | `--command "xvfb-run -a python3.12 tools/browser/webkitgtk.py {url}"`：全部指纹与 Node 相同；没有共享 WebAssembly 内存，Worker 后端跳过                                                                                                                                       |
+| Safari                                                | 未直接验证（引擎由 WebKitGTK 覆盖）                                                                                                                                                                                                                                           |
+| 微信 / 抖音小游戏                                     | `pnpm minigame:build` 生成 `tools/minigame/wechat`、`tools/minigame/douyin` 项目，在开发者工具或真机上显示 PASS / FAIL；打包在去掉 WebAssembly 的 V8 VM（`pnpm minigame:check`）与 JavaScriptCore（WebKitGTK，`--command`）中全部可运行项与 Node 相同；开发者工具与真机待验证 |
 
 ## 开发
 

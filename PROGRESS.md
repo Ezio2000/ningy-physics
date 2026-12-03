@@ -24,7 +24,7 @@
 
 Phase 13（发布）进行中，验收标准为"真实平台验证、公共 API 审核与授权发布"：
 
-- 已完成：公共 API 审核（`pnpm api:check`）；跨引擎确定性（`StrictMath`，ADR-0012），Chromium 158、Firefox 153.8 ESR、WebKitGTK 2.52 与 Node 22 的世界状态指纹全部相同；包元数据与 `pnpm release:check`；小游戏冒烟测试项目与受限 VM 检查；RELEASING.md 与待发布的 0.1.0 变更说明。
+- 已完成：公共 API 审核（`pnpm api:check`）；跨引擎确定性（`StrictMath`，ADR-0012），Chromium 158、Firefox 153.8 ESR、WebKitGTK 2.52 与 Node 22 的世界状态指纹全部相同；包元数据与 `pnpm release:check`；小游戏冒烟测试项目，打包在去掉 WebAssembly 的 V8 VM 与 JavaScriptCore（iOS 小游戏的引擎）中通过；RELEASING.md 与待发布的 0.1.0 变更说明。
 - 未完成：微信 / 抖音小游戏的真机或开发者工具验证（需要维护者的设备）；npm 发布（维护者决定暂缓，许可保持 UNLICENSED）。
 
 ## 已知限制与技术债务
