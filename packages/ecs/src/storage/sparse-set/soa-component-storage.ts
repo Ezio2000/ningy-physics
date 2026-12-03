@@ -1,5 +1,12 @@
-import type { Entity } from "@ningy/physics-core";
-import { type SoaColumns, type SoaSchema, SoaStore, describeFields } from "@ningy/physics-memory";
+import { type Entity, ValidationError } from "@ningy/physics-core";
+import {
+  type EntityRowsState,
+  type SoaColumns,
+  type SoaSchema,
+  SoaStore,
+  type SoaStoreState,
+  describeFields,
+} from "@ningy/physics-memory";
 import type { ComponentStorage, ComponentType } from "../../component/component-type.js";
 import { EntityRows } from "@ningy/physics-memory";
 
@@ -91,6 +98,18 @@ export class SoaComponentStorage<S extends SoaSchema> implements ComponentStorag
 
   markChanged(row: number, tick: number): void {
     this.rows.markChanged(row, tick);
+  }
+
+  saveState(): { readonly rows: EntityRowsState; readonly store: SoaStoreState } {
+    return { rows: this.rows.saveState(), store: this.store.saveState() };
+  }
+
+  loadState(state: { readonly rows: EntityRowsState; readonly store: SoaStoreState }): void {
+    if (state.rows.entities.length !== state.store.size) {
+      throw new ValidationError("components", "entity and row counts differ");
+    }
+    this.store.loadState(state.store);
+    this.rows.loadState(state.rows);
   }
 }
 

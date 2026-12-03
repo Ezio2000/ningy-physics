@@ -1,6 +1,6 @@
-import type { Entity } from "@ningy/physics-core";
+import { type Entity, ValidationError } from "@ningy/physics-core";
 import type { ComponentStorage, ComponentType } from "../../component/component-type.js";
-import { EntityRows } from "@ningy/physics-memory";
+import { EntityRows, type EntityRowsState } from "@ningy/physics-memory";
 
 /**
  * Component holding arbitrary JavaScript values in a dense array. Suitable
@@ -73,6 +73,20 @@ export class ObjectComponentStorage<T> implements ComponentStorage<T> {
 
   markChanged(row: number, tick: number): void {
     this.rows.markChanged(row, tick);
+  }
+
+  /** Copies rows and the value list; the values themselves are shared, not cloned. */
+  saveState(): { readonly rows: EntityRowsState; readonly values: readonly T[] } {
+    return { rows: this.rows.saveState(), values: [...this.values] };
+  }
+
+  loadState(state: { readonly rows: EntityRowsState; readonly values: readonly T[] }): void {
+    if (state.rows.entities.length !== state.values.length) {
+      throw new ValidationError("components", "entity and value counts differ");
+    }
+    this.rows.loadState(state.rows);
+    this.values.length = 0;
+    this.values.push(...state.values);
   }
 }
 

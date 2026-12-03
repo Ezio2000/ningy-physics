@@ -42,4 +42,14 @@ export class EventQueue<T> {
   clear(): void {
     this.events.length = 0;
   }
+
+  /** Copies the pending events (memento); the event objects are shared. */
+  saveState(): T[] {
+    return [...this.events];
+  }
+
+  loadState(events: readonly T[]): void {
+    this.events.length = 0;
+    this.events.push(...events);
+  }
 }

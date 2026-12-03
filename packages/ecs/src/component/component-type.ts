@@ -22,6 +22,14 @@ export interface ComponentStorage<Init = unknown> {
   /** World tick at which the entity's component was last inserted or marked changed. */
   changedTick(row: number): number;
   markChanged(row: number, tick: number): void;
+  /**
+   * Copies the storage's contents (memento) for `World.saveState`; the
+   * result must stay valid after later changes to the storage. Storages
+   * without it can only be saved while empty.
+   */
+  saveState?(): unknown;
+  /** Replaces the contents with a value from {@link saveState}; advances `version`. */
+  loadState?(state: unknown): void;
 }
 
 /** Value accepted by `World.add` for a storage. */

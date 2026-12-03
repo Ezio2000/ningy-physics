@@ -1,6 +1,6 @@
 import type { Entity } from "@ningy/physics-core";
 import type { ComponentStorage, ComponentType } from "../../component/component-type.js";
-import { EntityRows } from "@ningy/physics-memory";
+import { EntityRows, type EntityRowsState } from "@ningy/physics-memory";
 
 /** Data-less marker component; membership is the information. */
 export class TagStorage implements ComponentStorage<undefined> {
@@ -44,6 +44,14 @@ export class TagStorage implements ComponentStorage<undefined> {
 
   markChanged(row: number, tick: number): void {
     this.rows.markChanged(row, tick);
+  }
+
+  saveState(): EntityRowsState {
+    return this.rows.saveState();
+  }
+
+  loadState(state: EntityRowsState): void {
+    this.rows.loadState(state);
   }
 }
 

@@ -1,4 +1,10 @@
-import { ContractError, type Entity, HandleTable } from "@ningy/physics-core";
+import {
+  ContractError,
+  type Entity,
+  HandleTable,
+  type HandleTableState,
+  ValidationError,
+} from "@ningy/physics-core";
 import { CommandBuffer, type CommandTarget } from "../command/command-buffer.js";
 import type { ComponentStorage, ComponentType, InitOf } from "../component/component-type.js";
 import { EventQueue, type EventType } from "../event/event-queue.js";
@@ -7,6 +13,15 @@ import { Resources } from "../resource/resources.js";
 
 /** Optional initial value argument: required unless the storage accepts `undefined`. */
 export type InitArgs<S> = undefined extends InitOf<S> ? [init?: InitOf<S>] : [init: InitOf<S>];
+
+/** Plain copy of a {@link World} (see `saveState`). */
+export interface WorldState {
+  readonly tick: number;
+  readonly entities: HandleTableState;
+  /** Per component in registration order; `null` for an empty storage without memento support. */
+  readonly components: readonly { readonly name: string; readonly state: unknown }[];
+  readonly events: readonly { readonly name: string; readonly events: readonly unknown[] }[];
+}
 
 export interface WorldOptions {
   /** Entity slots reserved up front. */
@@ -149,6 +164,98 @@ export class World implements CommandTarget {
       this.eventQueues.set(type, queue);
     }
     return queue as EventQueue<T>;
+  }
+
+  /**
+   * Copies entities, component storages, pending events and the tick
+   * (memento). Resources, queries and systems are not part of the state.
+   * Requires an empty command buffer and unique component names; every
+   * non-empty storage must support `saveState`.
+   */
+  saveState(): WorldState {
+    if (this.commands.size > 0) {
+      throw new ContractError("Flush deferred commands before saving the world state");
+    }
+    const names = new Set<string>();
+    const components: { name: string; state: unknown }[] = [];
+    for (const [type, storage] of this.storages) {
+      if (names.has(type.name)) {
+        throw new ContractError(
+          `Two components are named "${type.name}"; names identify saved state`,
+        );
+      }
+      names.add(type.name);
+      if (storage.saveState !== undefined) {
+        components.push({ name: type.name, state: storage.saveState() });
+      } else if (storage.size === 0) {
+        components.push({ name: type.name, state: null });
+      } else {
+        throw new ContractError(`Component "${type.name}" does not support saving state`);
+      }
+    }
+    const events: { name: string; events: unknown[] }[] = [];
+    for (const [type, queue] of this.eventQueues) {
+      events.push({ name: type.name, events: queue.saveState() });
+    }
+    return { tick: this.currentTick, entities: this.entities.saveState(), components, events };
+  }
+
+  /**
+   * Replaces entities, storages, events and tick with `state` from
+   * {@link saveState}. Every component in `state` must be registered in
+   * this world (by name); registered components missing from `state` must
+   * be empty. Handles issued after the save become stale.
+   */
+  loadState(state: WorldState): void {
+    if (this.commands.size > 0) {
+      throw new ContractError("Flush deferred commands before loading a world state");
+    }
+    const byName = new Map<string, ComponentStorage>();
+    for (const [type, storage] of this.storages) byName.set(type.name, storage);
+    const saved = new Map(state.components.map((entry) => [entry.name, entry.state]));
+    for (const name of saved.keys()) {
+      if (!byName.has(name)) {
+        throw new ValidationError(
+          "components",
+          `component "${name}" is not registered in this world`,
+        );
+      }
+    }
+    for (const [name, storage] of byName) {
+      const entry = saved.get(name);
+      if (entry === undefined || entry === null) {
+        if (storage.size > 0 && storage.loadState === undefined) {
+          throw new ContractError(`Component "${name}" holds entities and cannot be reset`);
+        }
+      }
+    }
+    const queues = new Map<string, EventQueue<unknown>>();
+    for (const [type, queue] of this.eventQueues) queues.set(type.name, queue);
+    for (const entry of state.events) {
+      if (!queues.has(entry.name) && entry.events.length > 0) {
+        throw new ValidationError(
+          "events",
+          `event "${entry.name}" is not registered in this world`,
+        );
+      }
+    }
+    this.entities.loadState(state.entities);
+    for (const [name, storage] of byName) {
+      const entry = saved.get(name);
+      if (entry !== undefined && entry !== null) {
+        if (storage.loadState === undefined) {
+          throw new ContractError(`Component "${name}" does not support loading state`);
+        }
+        storage.loadState(entry);
+      } else if (storage.size > 0) {
+        // Registered after the save (or saved empty): empty it.
+        while (storage.size > 0) storage.remove(storage.entityAt(storage.size - 1));
+      }
+    }
+    for (const [name, queue] of queues) {
+      queue.loadState(state.events.find((entry) => entry.name === name)?.events ?? []);
+    }
+    this.currentTick = state.tick;
   }
 
   /** Applies deferred commands. */

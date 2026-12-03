@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContractError, SeededRandom } from "@ningy/physics-core";
+import { ContractError, SeededRandom, ValidationError } from "@ningy/physics-core";
 import {
   DependencyGraph,
   type Entity,
@@ -239,5 +239,93 @@ describe("scheduling", () => {
     expect(log).toEqual(["input", "step", "sync", "input", "step", "sync"]);
     expect(ticks[0]![1]).toBe(0);
     expect(ticks[1]![1]).toBe(ticks[0]![0]);
+  });
+});
+
+describe("world mementos", () => {
+  const Hit = defineEvent<{ readonly entity: Entity }>("Hit");
+
+  function populate(world: World): Entity[] {
+    const entities: Entity[] = [];
+    for (let i = 0; i < 4; i++) {
+      const e = world.spawn();
+      world.add(e, Position, { value: [i, 0, 0] });
+      world.add(e, Name, `e${i}`);
+      if (i % 2 === 0) world.add(e, Frozen);
+      entities.push(e);
+    }
+    world.events(Hit).send({ entity: entities[0]! });
+    return entities;
+  }
+
+  it("restores entities, components, events and tick, and invalidates cached queries", () => {
+    const world = new World();
+    const entities = populate(world);
+    world.advanceTick();
+    const query = world.query({ all: [Position, Frozen] });
+    expect(query.count).toBe(2);
+    const saved = world.saveState();
+    // Diverge: despawn, spawn, edit.
+    world.despawn(entities[0]!);
+    const late = world.spawn();
+    world.add(late, Position, { value: [9, 9, 9] });
+    world.add(late, Frozen);
+    world.storage(Position).columns.value[0] = 42;
+    world.events(Hit).clear();
+    world.advanceTick();
+    expect(query.count).toBe(2);
+    world.loadState(saved);
+    expect(world.tick).toBe(1);
+    expect(world.isAlive(entities[0]!)).toBe(true);
+    expect(world.isAlive(late)).toBe(false);
+    expect(world.storage(Name).get(entities[0]!)).toBe("e0");
+    expect(
+      world.storage(Position).columns.value[world.storage(Position).rowOf(entities[0]!) * 3],
+    ).toBe(0);
+    expect(query.count).toBe(2);
+    const matched = new Set<Entity>();
+    query.forEach((e) => matched.add(e));
+    expect(matched).toEqual(new Set([entities[0], entities[2]]));
+    expect(world.events(Hit).size).toBe(1);
+    // Allocation continues exactly as from the saved state.
+    const twin = new World();
+    twin.storage(Position);
+    twin.storage(Name);
+    twin.storage(Frozen);
+    twin.events(Hit);
+    twin.loadState(saved);
+    expect([world.spawn(), world.spawn()]).toEqual([twin.spawn(), twin.spawn()]);
+  });
+
+  it("loads into a fresh world with the same components", () => {
+    const source = new World();
+    const entities = populate(source);
+    const saved = source.saveState();
+    const target = new World();
+    target.storage(Position);
+    target.storage(Name);
+    target.storage(Frozen);
+    target.events(Hit);
+    target.loadState(saved);
+    expect(target.entityCount).toBe(4);
+    expect(target.has(entities[2]!, Frozen)).toBe(true);
+    expect(target.storage(Name).get(entities[3]!)).toBe("e3");
+    // A component missing from the target cannot hold the saved entities.
+    const partial = new World();
+    partial.storage(Position);
+    expect(() => partial.loadState(saved)).toThrow(ValidationError);
+  });
+
+  it("empties components registered after the save and refuses pending commands", () => {
+    const world = new World();
+    populate(world);
+    const saved = world.saveState();
+    const e = world.spawn();
+    world.add(e, Mass, { value: 2 });
+    world.loadState(saved);
+    expect(world.storage(Mass).size).toBe(0);
+    world.commands.despawn(e);
+    expect(() => world.saveState()).toThrow(ContractError);
+    expect(() => world.loadState(saved)).toThrow(ContractError);
   });
 });
