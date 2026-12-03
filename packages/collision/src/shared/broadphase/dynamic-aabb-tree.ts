@@ -182,10 +182,12 @@ export class DynamicAabbTree {
     const maxX = aabb[offset + 3]!;
     const maxY = aabb[offset + 4]!;
     const maxZ = aabb[offset + 5]!;
+    // `visit` may re-enter query/raycast on this tree; each traversal owns
+    // only the stack frame above `base` and truncates back to it on exit.
     const stack = this.stack;
-    stack.clear();
+    const base = stack.length;
     stack.push(this.rootNode);
-    while (stack.length > 0) {
+    while (stack.length > base) {
       const node = stack.pop();
       const k = node * 6;
       if (
@@ -199,12 +201,13 @@ export class DynamicAabbTree {
         continue;
       }
       if (n.child1[node] === NULL_NODE) {
-        if (!visit(node)) return;
+        if (!visit(node)) break;
       } else {
         stack.push(n.child1[node]!);
         stack.push(n.child2[node]!);
       }
     }
+    stack.resize(base);
   }
 
   /**
@@ -264,21 +267,24 @@ export class DynamicAabbTree {
       return tMin <= tMax ? tMin : Infinity;
     };
     let bound = maxT;
-    const stack = this.stack;
-    const entries = this.entries;
-    stack.clear();
-    entries.clear();
     const rootEntry = entry(this.rootNode, bound);
     if (rootEntry === Infinity) return;
+    // Re-entrant like `query`. `entries` moves in lockstep with `stack`
+    // here, but a nested `query` pushes only to `stack`, so each keeps its
+    // own base.
+    const stack = this.stack;
+    const entries = this.entries;
+    const base = stack.length;
+    const entriesBase = entries.length;
     stack.push(this.rootNode);
     entries.push(rootEntry);
-    while (stack.length > 0) {
+    while (stack.length > base) {
       const node = stack.pop();
       // Skip subtrees whose entry lies beyond a bound clipped after they were pushed.
       if (entries.pop() > bound) continue;
       if (n.child1[node] === NULL_NODE) {
         bound = visit(node, bound);
-        if (bound <= 0) return;
+        if (bound <= 0) break;
         continue;
       }
       const c1 = n.child1[node]!;
@@ -300,6 +306,8 @@ export class DynamicAabbTree {
         entries.push(nearT);
       }
     }
+    stack.resize(base);
+    entries.resize(entriesBase);
   }
 
   /** True when `proxy` is a live leaf carrying `userData`. */

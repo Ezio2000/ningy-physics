@@ -110,6 +110,41 @@ describe("DynamicAabbTree", () => {
     });
     expect(calls).toBe(1);
   });
+
+  it("resumes an outer traversal after a query or ray cast from its callback", () => {
+    const tree = new DynamicAabbTree();
+    const box = new Float64Array(6);
+    for (let i = 0; i < 4; i++) {
+      box.set([i * 3, -1, -1, i * 3 + 1, 1, 1]);
+      tree.createProxy(box, 0, 0, i);
+    }
+    const empty = new Float64Array([100, 100, 100, 101, 101, 101]);
+    const nested = () => {
+      tree.query(empty, 0, () => true);
+      tree.raycast(0, 50, 0, 1, 0, 0, 10, (_proxy, bound) => bound);
+    };
+    // A filter that rejects the nearest leaf and queries the tree from its
+    // callback must still reach the next one.
+    const rayHits: number[] = [];
+    tree.raycast(-5, 0, 0, 1, 0, 0, 1000, (proxy, bound) => {
+      const id = tree.userData(proxy);
+      rayHits.push(id);
+      if (id === 0) {
+        nested();
+        return bound;
+      }
+      return Math.min(bound, 5 + id * 3);
+    });
+    expect(rayHits).toEqual([0, 1]);
+    const all = new Float64Array([-10, -10, -10, 100, 10, 10]);
+    const found: number[] = [];
+    tree.query(all, 0, (proxy) => {
+      found.push(tree.userData(proxy));
+      nested();
+      return true;
+    });
+    expect(found.sort()).toEqual([0, 1, 2, 3]);
+  });
 });
 
 describe("TreeBroadPhase", () => {
