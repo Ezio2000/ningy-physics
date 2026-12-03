@@ -1,0 +1,65 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": ".cache/build.tsbuildinfo"
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../world/tsconfig.build.json"
+    },
+    {
+      "path": "../geometry/tsconfig.build.json"
+    },
+    {
+      "path": "../math/tsconfig.build.json"
+    },
+    {
+      "path": "../dynamics/tsconfig.build.json"
+    },
+    {
+      "path": "../collision/tsconfig.build.json"
+    },
+    {
+      "path": "../solver/tsconfig.build.json"
+    },
+    {
+      "path": "../config/tsconfig.build.json"
+    },
+    {
+      "path": "../particles/tsconfig.build.json"
+    },
+    {
+      "path": "../softbody/tsconfig.build.json"
+    },
+    {
+      "path": "../fluid/tsconfig.build.json"
+    },
+    {
+      "path": "../diagnostics/tsconfig.build.json"
+    },
+    {
+      "path": "../serialization/tsconfig.build.json"
+    },
+    {
+      "path": "../core/tsconfig.build.json"
+    },
+    {
+      "path": "../compute/tsconfig.build.json"
+    },
+    {
+      "path": "../articulation/tsconfig.build.json"
+    },
+    {
+      "path": "../character/tsconfig.build.json"
+    },
+    {
+      "path": "../vehicle/tsconfig.build.json"
+    },
+    {
+      "path": "../constraints/tsconfig.build.json"
+    }
+  ]
+}

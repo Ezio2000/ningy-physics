@@ -1,0 +1,32 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": ".cache/build.tsbuildinfo"
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../particles/tsconfig.build.json"
+    },
+    {
+      "path": "../constraints/tsconfig.build.json"
+    },
+    {
+      "path": "../solver/tsconfig.build.json"
+    },
+    {
+      "path": "../math/tsconfig.build.json"
+    },
+    {
+      "path": "../core/tsconfig.build.json"
+    },
+    {
+      "path": "../config/tsconfig.build.json"
+    },
+    {
+      "path": "../geometry/tsconfig.build.json"
+    }
+  ]
+}

@@ -11,8 +11,8 @@ jobs:
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: mkdir -p "$RUNNER_TEMP/packages" && pnpm -r --filter './packages/*' pack --pack-destination "$RUNNER_TEMP/packages"
+      - run: pnpm pack:release --output "$RUNNER_TEMP/packages"
       - uses: actions/upload-artifact@v4
         with:
           name: npm-packages
-          path: ${{ runner.temp }}/packages/*.tgz
+          path: ${{ runner.temp }}/packages/

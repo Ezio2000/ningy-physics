@@ -1,0 +1,29 @@
+{
+  "name": "@ningy/physics-articulation",
+  "version": "0.1.0-rc.2",
+  "description": "Reduced-coordinate articulated rigid bodies, spatial inertia and kinematic chains.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "test": "pnpm build && vitest run tests"
+  },
+  "dependencies": {
+    "@ningy/physics-core": "workspace:*",
+    "@ningy/physics-math": "workspace:*",
+    "@ningy/physics-dynamics": "workspace:*",
+    "@ningy/physics-geometry": "workspace:*"
+  }
+}

@@ -1,0 +1,292 @@
+{
+  "steps": {
+    "axisAligned": 128,
+    "perBodySweep": 8,
+    "rotatingSolids": 64,
+    "articulatedContact": 64,
+    "movingFluidWall": 64,
+    "coupledPlanar": 64
+  },
+  "results": [
+    {
+      "runtime": "Node v25.3.0",
+      "scenes": {
+        "perBodySweep": {
+          "hash": "4ee9-b9d6d9d5-222136f9",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "articulatedContact": {
+          "hash": "4085-ce6b068c-7608a0e0",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "movingFluidWall": {
+          "hash": "3e0d-d753aede-b990d2c2",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "axisAligned": {
+          "hash": "3664-eab6f9af-8765ff9b",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "42ef-9d8253c2-a4a14e76",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "coupledPlanar": {
+          "hash": "4c8b-1352b46b-fa0c7f57",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        }
+      }
+    },
+    {
+      "runtime": "Node v24.23.0",
+      "scenes": {
+        "perBodySweep": {
+          "hash": "4ee9-b9d6d9d5-222136f9",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "articulatedContact": {
+          "hash": "4085-ce6b068c-7608a0e0",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "movingFluidWall": {
+          "hash": "3e0d-d753aede-b990d2c2",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "axisAligned": {
+          "hash": "3664-eab6f9af-8765ff9b",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "42ef-9d8253c2-a4a14e76",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "coupledPlanar": {
+          "hash": "4c8b-1352b46b-fa0c7f57",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        }
+      }
+    },
+    {
+      "runtime": "Chromium 158.0.8127.91",
+      "scenes": {
+        "perBodySweep": {
+          "hash": "4ee9-b9d6d9d5-222136f9",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "articulatedContact": {
+          "hash": "4085-e3636890-ba4b965c",
+          "sameAsNode": false,
+          "maxAbsoluteError": 3.3306690738754696e-16
+        },
+        "movingFluidWall": {
+          "hash": "3e0d-d753aede-b990d2c2",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "axisAligned": {
+          "hash": "3664-eab6f9af-8765ff9b",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "42ef-9d8253c2-a4a14e76",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "coupledPlanar": {
+          "hash": "4c8b-1352b46b-fa0c7f57",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        }
+      }
+    },
+    {
+      "runtime": "WebKit 27.2",
+      "scenes": {
+        "perBodySweep": {
+          "hash": "4ee9-b9d6d9d5-222136f9",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "articulatedContact": {
+          "hash": "4085-aa0b14f6-67775aca",
+          "sameAsNode": false,
+          "maxAbsoluteError": 3.219646771412954e-15
+        },
+        "movingFluidWall": {
+          "hash": "3e0d-7ba0469e-f61c3592",
+          "sameAsNode": false,
+          "maxAbsoluteError": 5.4789506265251475e-14
+        },
+        "axisAligned": {
+          "hash": "3664-eab6f9af-8765ff9b",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "42ef-9c422841-2d5a266d",
+          "sameAsNode": false,
+          "maxAbsoluteError": 4.879722927814134e-16
+        },
+        "coupledPlanar": {
+          "hash": "4c8b-84797dee-a5ff82a2",
+          "sameAsNode": false,
+          "maxAbsoluteError": 2.220446049250313e-15
+        }
+      }
+    },
+    {
+      "runtime": "Android API 36 · com.android.chrome 133.0.6943.137",
+      "scenes": {
+        "perBodySweep": {
+          "hash": "4ee9-b9d6d9d5-222136f9",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "articulatedContact": {
+          "hash": "4085-e3636890-ba4b965c",
+          "sameAsNode": false,
+          "maxAbsoluteError": 3.3306690738754696e-16
+        },
+        "movingFluidWall": {
+          "hash": "3e0d-d753aede-b990d2c2",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "axisAligned": {
+          "hash": "3664-eab6f9af-8765ff9b",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "42ef-9d8253c2-a4a14e76",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "coupledPlanar": {
+          "hash": "4c8b-1352b46b-fa0c7f57",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        }
+      }
+    },
+    {
+      "runtime": "Android API 36 · org.chromium.chrome 159.0.8153.0",
+      "scenes": {
+        "perBodySweep": {
+          "hash": "4ee9-b9d6d9d5-222136f9",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "articulatedContact": {
+          "hash": "4085-e3636890-ba4b965c",
+          "sameAsNode": false,
+          "maxAbsoluteError": 3.3306690738754696e-16
+        },
+        "movingFluidWall": {
+          "hash": "3e0d-d753aede-b990d2c2",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "axisAligned": {
+          "hash": "3664-eab6f9af-8765ff9b",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "42ef-9d8253c2-a4a14e76",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "coupledPlanar": {
+          "hash": "4c8b-1352b46b-fa0c7f57",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        }
+      }
+    },
+    {
+      "runtime": "QuickJS 2020-03-16 · wx/tt canvas adapters",
+      "scenes": {
+        "perBodySweep": {
+          "hash": "4ee9-b9d6d9d5-222136f9",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "articulatedContact": {
+          "hash": "4085-5e7b3e07-c077e9bb",
+          "sameAsNode": false,
+          "maxAbsoluteError": 3.219646771412954e-15
+        },
+        "movingFluidWall": {
+          "hash": "3e0d-d753aede-b990d2c2",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "axisAligned": {
+          "hash": "3664-eab6f9af-8765ff9b",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "42ef-9d8253c2-a4a14e76",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "coupledPlanar": {
+          "hash": "4c8b-6e4ab0a9-e33b919d",
+          "sameAsNode": false,
+          "maxAbsoluteError": 5.551115123125783e-17
+        }
+      }
+    },
+    {
+      "runtime": "QuickJS 2021-03-27 · wx/tt canvas adapters",
+      "scenes": {
+        "perBodySweep": {
+          "hash": "4ee9-b9d6d9d5-222136f9",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "articulatedContact": {
+          "hash": "4085-9fe83626-6bcc9ec2",
+          "sameAsNode": false,
+          "maxAbsoluteError": 8.881784197001252e-16
+        },
+        "movingFluidWall": {
+          "hash": "3e0d-d753aede-b990d2c2",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "axisAligned": {
+          "hash": "3664-eab6f9af-8765ff9b",
+          "sameAsNode": true,
+          "maxAbsoluteError": 0
+        },
+        "rotatingSolids": {
+          "hash": "42ef-7b38efc7-b56c0b2b",
+          "sameAsNode": false,
+          "maxAbsoluteError": 1.0225381739253914e-15
+        },
+        "coupledPlanar": {
+          "hash": "4c8b-f1e22c1c-750d8e98",
+          "sameAsNode": false,
+          "maxAbsoluteError": 6.661338147750939e-16
+        }
+      }
+    }
+  ]
+}

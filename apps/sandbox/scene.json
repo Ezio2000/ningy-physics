@@ -1,0 +1,15 @@
+{
+  "dimension": 2,
+  "world": { "gravity": [0, -9.81], "timeStep": 0.008333333333333333, "ccdMode": "sweep" },
+  "bodies": [
+    { "name": "floor", "type": "static", "shape": { "kind": "half-space", "normal": [0, 1] } },
+    {
+      "name": "ball",
+      "mass": 1,
+      "shape": { "kind": "circle", "radius": 0.25 },
+      "position": [0, 2],
+      "collider": { "restitution": 0.65 }
+    }
+  ],
+  "actions": [{ "tick": 90, "kind": "impulse", "body": "ball", "value": [1.5, 2] }]
+}

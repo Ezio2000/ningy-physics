@@ -14,9 +14,69 @@ importers:
       '@eslint/js':
         specifier: 10.0.1
         version: 10.0.1(eslint@10.13.0(supports-color@7.2.0))
+      '@ningy/physics':
+        specifier: workspace:*
+        version: link:packages/physics
+      '@ningy/physics-articulation':
+        specifier: workspace:*
+        version: link:packages/articulation
+      '@ningy/physics-character':
+        specifier: workspace:*
+        version: link:packages/character
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:packages/collision
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:packages/compute
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:packages/config
+      '@ningy/physics-constraints':
+        specifier: workspace:*
+        version: link:packages/constraints
       '@ningy/physics-core':
         specifier: workspace:*
         version: link:packages/core
+      '@ningy/physics-diagnostics':
+        specifier: workspace:*
+        version: link:packages/diagnostics
+      '@ningy/physics-dynamics':
+        specifier: workspace:*
+        version: link:packages/dynamics
+      '@ningy/physics-ecs':
+        specifier: workspace:*
+        version: link:packages/ecs
+      '@ningy/physics-fluid':
+        specifier: workspace:*
+        version: link:packages/fluid
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:packages/geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:packages/math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:packages/memory
+      '@ningy/physics-particles':
+        specifier: workspace:*
+        version: link:packages/particles
+      '@ningy/physics-serialization':
+        specifier: workspace:*
+        version: link:packages/serialization
+      '@ningy/physics-softbody':
+        specifier: workspace:*
+        version: link:packages/softbody
+      '@ningy/physics-solver':
+        specifier: workspace:*
+        version: link:packages/solver
+      '@ningy/physics-vehicle':
+        specifier: workspace:*
+        version: link:packages/vehicle
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:packages/world
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
@@ -26,6 +86,9 @@ importers:
       globals:
         specifier: 16.5.0
         version: 16.5.0
+      playwright-core:
+        specifier: 1.65.1
+        version: 1.65.1
       prettier:
         specifier: 3.10.1
         version: 3.10.1
@@ -35,11 +98,412 @@ importers:
       typescript-eslint:
         specifier: 8.74.0
         version: 8.74.0(eslint@10.13.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
+      vite:
+        specifier: 8.4.0
+        version: 8.4.0(@types/node@24.19.4)
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4))
+      wabt:
+        specifier: 1.0.39
+        version: 1.0.39
+
+  apps/parameter-lab:
+    dependencies:
+      '@ningy/physics':
+        specifier: workspace:*
+        version: link:../../packages/physics
+
+  apps/playground:
+    dependencies:
+      '@ningy/physics':
+        specifier: workspace:*
+        version: link:../../packages/physics
+
+  apps/profiler:
+    dependencies:
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../../packages/compute
+
+  apps/sandbox:
+    dependencies:
+      '@ningy/physics':
+        specifier: workspace:*
+        version: link:../../packages/physics
+
+  packages/articulation:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-dynamics':
+        specifier: workspace:*
+        version: link:../dynamics
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+
+  packages/character:
+    dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
+
+  packages/collision:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+
+  packages/compute:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+
+  packages/config:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/constraints:
+    dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
 
   packages/core: {}
+
+  packages/diagnostics:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
+
+  packages/dynamics:
+    dependencies:
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+
+  packages/ecs:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+
+  packages/fluid:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@ningy/physics-particles':
+        specifier: workspace:*
+        version: link:../particles
+
+  packages/geometry:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+
+  packages/math: {}
+
+  packages/memory:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/particles:
+    dependencies:
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+
+  packages/physics:
+    dependencies:
+      '@ningy/physics-articulation':
+        specifier: workspace:*
+        version: link:../articulation
+      '@ningy/physics-character':
+        specifier: workspace:*
+        version: link:../character
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-constraints':
+        specifier: workspace:*
+        version: link:../constraints
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-diagnostics':
+        specifier: workspace:*
+        version: link:../diagnostics
+      '@ningy/physics-dynamics':
+        specifier: workspace:*
+        version: link:../dynamics
+      '@ningy/physics-fluid':
+        specifier: workspace:*
+        version: link:../fluid
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-particles':
+        specifier: workspace:*
+        version: link:../particles
+      '@ningy/physics-serialization':
+        specifier: workspace:*
+        version: link:../serialization
+      '@ningy/physics-softbody':
+        specifier: workspace:*
+        version: link:../softbody
+      '@ningy/physics-solver':
+        specifier: workspace:*
+        version: link:../solver
+      '@ningy/physics-vehicle':
+        specifier: workspace:*
+        version: link:../vehicle
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
+
+  packages/serialization:
+    dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-solver':
+        specifier: workspace:*
+        version: link:../solver
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
+
+  packages/softbody:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-constraints':
+        specifier: workspace:*
+        version: link:../constraints
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-particles':
+        specifier: workspace:*
+        version: link:../particles
+      '@ningy/physics-solver':
+        specifier: workspace:*
+        version: link:../solver
+
+  packages/solver:
+    dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-constraints':
+        specifier: workspace:*
+        version: link:../constraints
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-dynamics':
+        specifier: workspace:*
+        version: link:../dynamics
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+
+  packages/vehicle:
+    dependencies:
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
+
+  packages/world:
+    dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
+      '@ningy/physics-compute':
+        specifier: workspace:*
+        version: link:../compute
+      '@ningy/physics-config':
+        specifier: workspace:*
+        version: link:../config
+      '@ningy/physics-constraints':
+        specifier: workspace:*
+        version: link:../constraints
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-dynamics':
+        specifier: workspace:*
+        version: link:../dynamics
+      '@ningy/physics-ecs':
+        specifier: workspace:*
+        version: link:../ecs
+      '@ningy/physics-geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@ningy/physics-solver':
+        specifier: workspace:*
+        version: link:../solver
 
 packages:
 
@@ -948,6 +1412,11 @@ packages:
     resolution: {integrity: sha512-uB80kBFb/tfd68bVleG9T5GGsGPjJrLAUpR5PZIrhBnIaRTQRjqdJSsIKkOP6OAIFbj7GOrcudc5pNjZ+geV2g==}
     engines: {node: '>=6'}
 
+  playwright-core@1.65.1:
+    resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   postcss@8.5.34:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
@@ -1193,6 +1662,10 @@ packages:
         optional: true
       jsdom:
         optional: true
+
+  wabt@1.0.39:
+    resolution: {integrity: sha512-ba+dRL/75VQQY7RkU/CgriGbkoWAfS8TDyUlJfJhJ8KhtXgMl5dhNvoPNUcQ9IWRhW8u41glMSuZeTvsYq2rRg==}
+    hasBin: true
 
   which@2.0.2:
     resolution: {integrity: sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==}
@@ -2135,6 +2608,8 @@ snapshots:
 
   pify@4.0.1: {}
 
+  playwright-core@1.65.1: {}
+
   postcss@8.5.34:
     dependencies:
       nanoid: 3.3.20
@@ -2319,6 +2794,8 @@ snapshots:
       '@types/node': 24.19.4
     transitivePeerDependencies:
       - msw
+
+  wabt@1.0.39: {}
 
   which@2.0.2:
     dependencies:

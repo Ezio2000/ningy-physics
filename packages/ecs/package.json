@@ -1,0 +1,27 @@
+{
+  "name": "@ningy/physics-ecs",
+  "version": "0.1.0-rc.1",
+  "description": "Entity lifetimes, typed components, sparse queries and deferred structural changes.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "test": "pnpm build && vitest run tests"
+  },
+  "dependencies": {
+    "@ningy/physics-core": "workspace:*",
+    "@ningy/physics-memory": "workspace:*"
+  }
+}

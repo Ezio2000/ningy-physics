@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Ningy Physics · 物理演示台</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <span class="brand">Ningy Physics</span>
+      <h1>物理演示台</h1>
+    </header>
+    <main>
+      <section class="viewer" aria-label="实时模拟">
+        <div class="caption">
+          <h2 id="title"></h2>
+          <output id="clock">0.00 s</output>
+        </div>
+        <canvas id="scene" aria-label="世界坐标中的物理形状及调试几何"></canvas>
+        <div class="transport">
+          <button id="play" type="button">暂停</button><button id="step" type="button">单步</button
+          ><button id="reset" type="button">重置场景</button
+          ><button id="push" type="button">施加冲量</button>
+        </div>
+      </section>
+      <aside>
+        <label for="preset">实验场景</label
+        ><select id="preset">
+          <option value="stack">二维 · 刚体堆叠</option>
+          <option value="chain">二维 · 关节链</option>
+          <option value="terrain">三维 · 斜坡碰撞</option>
+          <option value="fluid">三维 · 流体边界</option>
+        </select>
+        <p id="description"></p>
+        <fieldset>
+          <legend>显示叠层</legend>
+          <label><input type="checkbox" value="bounds" />包围盒</label
+          ><label><input type="checkbox" value="contact" checked />接触法线</label
+          ><label><input type="checkbox" value="velocity" />速度</label
+          ><label><input type="checkbox" value="bvh" />空间索引</label>
+        </fieldset>
+        <h2>运行读数</h2>
+        <dl>
+          <div>
+            <dt>物理步</dt>
+            <dd id="ticks">0</dd>
+          </div>
+          <div>
+            <dt>刚体 / 粒子</dt>
+            <dd id="count">0 / 0</dd>
+          </div>
+          <div>
+            <dt>接触点</dt>
+            <dd id="contacts">0</dd>
+          </div>
+          <div>
+            <dt>最大穿透</dt>
+            <dd id="depth">0 mm</dd>
+          </div>
+          <div>
+            <dt>整步 P95</dt>
+            <dd id="ms">—</dd>
+          </div>
+        </dl>
+      </aside>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

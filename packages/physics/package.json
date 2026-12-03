@@ -1,0 +1,95 @@
+{
+  "name": "@ningy/physics",
+  "version": "0.1.0-rc.2",
+  "description": "Ningy Physics public API for two-dimensional and three-dimensional simulation.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./d2": {
+      "types": "./dist/d2/index.d.ts",
+      "import": "./dist/d2/index.js"
+    },
+    "./d3": {
+      "types": "./dist/d3/index.d.ts",
+      "import": "./dist/d3/index.js"
+    },
+    "./particles": {
+      "types": "./dist/particles/index.d.ts",
+      "import": "./dist/particles/index.js"
+    },
+    "./softbody": {
+      "types": "./dist/softbody/index.d.ts",
+      "import": "./dist/softbody/index.js"
+    },
+    "./fluid": {
+      "types": "./dist/fluid/index.d.ts",
+      "import": "./dist/fluid/index.js"
+    },
+    "./diagnostics": {
+      "types": "./dist/diagnostics/index.d.ts",
+      "import": "./dist/diagnostics/index.js"
+    },
+    "./configuration": {
+      "types": "./dist/configuration/index.d.ts",
+      "import": "./dist/configuration/index.js"
+    },
+    "./rigidbody": {
+      "types": "./dist/rigidbody/index.d.ts",
+      "import": "./dist/rigidbody/index.js"
+    },
+    "./serialization": {
+      "types": "./dist/serialization/index.d.ts",
+      "import": "./dist/serialization/index.js"
+    },
+    "./compute": {
+      "types": "./dist/compute/index.d.ts",
+      "import": "./dist/compute/index.js"
+    },
+    "./articulation": {
+      "types": "./dist/articulation/index.d.ts",
+      "import": "./dist/articulation/index.js"
+    },
+    "./character": {
+      "types": "./dist/character/index.d.ts",
+      "import": "./dist/character/index.js"
+    },
+    "./vehicle": {
+      "types": "./dist/vehicle/index.d.ts",
+      "import": "./dist/vehicle/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "test": "pnpm build && vitest run tests"
+  },
+  "dependencies": {
+    "@ningy/physics-world": "workspace:*",
+    "@ningy/physics-geometry": "workspace:*",
+    "@ningy/physics-math": "workspace:*",
+    "@ningy/physics-dynamics": "workspace:*",
+    "@ningy/physics-collision": "workspace:*",
+    "@ningy/physics-solver": "workspace:*",
+    "@ningy/physics-config": "workspace:*",
+    "@ningy/physics-particles": "workspace:*",
+    "@ningy/physics-softbody": "workspace:*",
+    "@ningy/physics-fluid": "workspace:*",
+    "@ningy/physics-diagnostics": "workspace:*",
+    "@ningy/physics-serialization": "workspace:*",
+    "@ningy/physics-core": "workspace:*",
+    "@ningy/physics-compute": "workspace:*",
+    "@ningy/physics-articulation": "workspace:*",
+    "@ningy/physics-character": "workspace:*",
+    "@ningy/physics-vehicle": "workspace:*",
+    "@ningy/physics-constraints": "workspace:*"
+  }
+}
