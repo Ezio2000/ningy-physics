@@ -16,6 +16,7 @@ collision (core, memory, math, geometry, config)┘
 constraints (core, memory, collision)
 solver (config, constraints)
 world (core, math, geometry, ecs, config, collision, dynamics, constraints, solver)
+diagnostics (core, math, ecs, config, collision, dynamics, constraints, world)
 physics (公共入口)
 ```
 
@@ -24,14 +25,15 @@ physics (公共入口)
 | core        | 代际句柄、稀疏集、队列、位集合、哈希、确定性随机数、契约错误          |
 | memory      | 对齐的 SoA 缓冲区、稠密表、块 / 线性 / 分块分配器、对象池、实体行索引 |
 | math        | 向量、矩阵、四元数、变换、特征分解、线性方程组、求根、积分器          |
-| geometry    | 包围盒、最近点、射线、支撑映射、质量属性                              |
+| geometry    | 包围盒、最近点、射线、支撑映射、质量属性、凸包、GJK / EPA、撞击时刻   |
 | ecs         | 实体、组件存储、缓存查询、系统调度、命令缓冲、资源、事件              |
 | config      | 参数 Schema、分层配置、事务、预设、快照                               |
 | dynamics    | 刚体存储、质量与惯性、积分内核、力场                                  |
 | collision   | 形状、碰撞体存储、Broad / Narrow Phase、持久接触、查询                |
-| constraints | 接触约束行（雅可比、有效质量、热启动数据）                            |
-| solver      | 接触求解策略（顺序冲量）                                              |
-| world       | 物理世界外观、模拟管线、固定步长、物理岛与休眠、运行时配置            |
+| constraints | 接触约束行与关节存储（雅可比、有效质量、软约束系数、热启动数据）      |
+| solver      | 接触求解策略（顺序冲量）与关节速度 / 位置内核                         |
+| world       | 物理世界外观、模拟管线、固定步长、物理岛与休眠、关节图、连续碰撞      |
+| diagnostics | 阶段剖析、误差与守恒指标、监视器、调试绘制、Parameter Lab             |
 | physics     | 统一入口、工厂、公共 API 聚合                                         |
 
 ## 多范式分工
@@ -45,7 +47,8 @@ physics (公共入口)
 
 - 刚体状态唯一属于 `RigidBodyStore3` / `RigidBodyStore2`，碰撞体状态唯一属于 `ColliderStore3` / `ColliderStore2`，二者均按实体键控、交换删除。存储的 `onRemove` 钩子保证无论通过物理 API 还是 ECS 删除，依赖状态（碰撞体、代理、接触、配置覆盖）都会被释放。
 - 接触由 `ContactManager3` / `ContactManager2`（共享泛型 `ContactManager`）持有，生命周期跟随 Broad Phase 的胖包围盒重叠；约束行每步重建，冲量写回接触用于热启动。
-- 外部代码只持有句柄（`BodyId`、`ColliderId` 均为实体句柄的品牌子类型），行号只在单步内使用。
+- 关节状态唯一属于 `JointStore2` / `JointStore3`（ECS 组件 `Joint2` / `Joint3`）；世界基类维护物体 → 关节列表，物体删除时级联删除关节。
+- 外部代码只持有句柄（`BodyId`、`ColliderId`、`JointId` 均为实体句柄的品牌子类型），行号只在单步内使用。
 
 ## 模拟管线
 
@@ -60,9 +63,12 @@ physics (公共入口)
 7. 约束准备
 8. 热启动、速度迭代、恢复系数、冲量写回
 9. 位置积分
-10. 位置迭代（非线性 Gauss–Seidel）
-11. 物理岛与休眠
-12. 收尾（清除力、统计）
+10. 位置迭代（非线性 Gauss–Seidel，关节与接触交错）
+11. 连续碰撞（快速物体对静态几何回退到撞击时刻）
+12. 物理岛与休眠（接触与关节合并）
+13. 收尾（清除力、统计）
+
+速度迭代同样先扫关节、再扫接触。诊断工具以调度观察者（`StageProfiler`）或扩展阶段（`WorldMonitor`，位于收尾之后）接入，不改变模拟。
 
 ## 配置
 

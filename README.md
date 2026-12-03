@@ -59,6 +59,7 @@ pnpm install --frozen-lockfile
 pnpm check       # 类型检查、Lint、格式检查与测试
 pnpm example     # 运行 3D 入门示例
 pnpm example:2d  # 运行 2D 金字塔示例
+pnpm lab         # Parameter Lab：比较预设下的堆叠误差与步长
 pnpm benchmark   # 性能基准
 ```
 
