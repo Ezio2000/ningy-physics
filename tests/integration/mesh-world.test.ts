@@ -132,3 +132,10 @@ it("grounds a capsule on rotated mesh geometry and couples discrete particles to
   for (let j = 0; j < 100; j++) v.step();
   expect(group.data.fields.y[group.row(i)]).toBeCloseTo(0.12, 5);
 });
+it("sweeps a sphere into a target separated by many orders of magnitude more than its radius", () => {
+  const w = createWorld3D({ timeStep: 1, gravity: [0, 0, 0], ccdMode: "sweep" });
+  w.createBody({ type: "static", shape: sphere(0.5), position: [1e8, 0, 0] });
+  const ball = w.createBody({ shape: sphere(0.5), velocity: [2e8, 0, 0] });
+  w.step();
+  expect(w.getBody(ball).position[0]).toBeLessThan(1e8);
+});

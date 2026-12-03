@@ -78,8 +78,12 @@ export function roundImpactTime(
   if (closing >= 0) return Infinity;
   const gap = dx * dx + dy * dy + dz * dz - r * r;
   if (gap <= 0) return 0;
-  const speed2 = vx * vx + vy * vy + vz * vz,
-    disc = closing * closing - speed2 * gap;
+  // closing² − v²·gap rewritten as v²r² − |d×v|² (Lagrange identity): the direct form cancels
+  // catastrophically when |d| ≫ r, rounding a head-on impact to a tangent miss.
+  const cx = dy * vz - dz * vy,
+    cy = dz * vx - dx * vz,
+    cz = dx * vy - dy * vx,
+    disc = (vx * vx + vy * vy + vz * vz) * r * r - (cx * cx + cy * cy + cz * cz);
   if (disc <= 0) return Infinity; // A tangent trajectory has no normal impulse.
   const t = gap / (-closing + Math.sqrt(disc));
   return t <= limit ? t : Infinity;
