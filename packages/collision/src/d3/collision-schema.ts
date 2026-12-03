@@ -1,6 +1,6 @@
-import { defineSchema, enumeration, float } from "@ningy/physics-config";
+import { boolean, defineSchema, enumeration, float } from "@ningy/physics-config";
 
-/** Broad- and narrow-phase tuning shared by all 3D colliders. */
+/** Broad-phase, narrow-phase and continuous-collision tuning (2D and 3D worlds). */
 export const collisionSchema = defineSchema("collision", {
   broadPhase: enumeration(["dynamic-aabb-tree"], {
     default: "dynamic-aabb-tree",
@@ -38,5 +38,17 @@ export const collisionSchema = defineSchema("collision", {
     unit: "m",
     description:
       "Box SAT bias: an edge axis replaces the best face axis only when it separates by more than this, keeping face manifolds stable.",
+  }),
+  continuous: boolean({
+    default: true,
+    description:
+      "Continuous collision: fast dynamic bodies are moved back to their first time of impact with static geometry so they cannot tunnel through it.",
+  }),
+  continuousThreshold: float({
+    default: 0.5,
+    min: 0,
+    recommended: [0.25, 1],
+    description:
+      "A body gets the continuous test when its motion in a step (translation plus rotation times its reach) exceeds this fraction of its smallest collider extent.",
   }),
 });

@@ -1,5 +1,6 @@
 import { ValidationError } from "@ningy/physics-core";
 import {
+  type ConvexProxy2,
   MassProperties2,
   capsule2MassProperties,
   circleMassProperties,
@@ -45,6 +46,8 @@ export interface Shape2 {
   computeMassProperties(density: number, out: MassProperties2): MassProperties2;
   /** Local-frame ray query; see `@ningy/physics-geometry` ray conventions. */
   raycast(origin: Vector2Like, direction: Vector2Like, maxT: number, normal?: Vector2): number;
+  /** The shape as core points plus a radius (local frame), for GJK and time of impact. */
+  readonly proxy: ConvexProxy2;
 }
 
 /**
@@ -113,10 +116,12 @@ export class CircleShape2 implements Shape2 {
   readonly type = SHAPE2_CIRCLE;
   readonly radius: number;
   readonly boundingRadius: number;
+  readonly proxy: ConvexProxy2;
 
   constructor(radius: number) {
     this.radius = requirePositive(radius, "radius");
     this.boundingRadius = radius;
+    this.proxy = { points: new Float64Array(2), count: 1, radius };
   }
 
   computeAabb(
@@ -149,6 +154,7 @@ export class CapsuleShape2 implements Shape2, RoundedPolygon2 {
   readonly boundingRadius: number;
   readonly vertices: Float64Array;
   readonly normals: Float64Array;
+  readonly proxy: ConvexProxy2;
   private readonly bottom: Vector2;
   private readonly top: Vector2;
 
@@ -161,6 +167,7 @@ export class CapsuleShape2 implements Shape2, RoundedPolygon2 {
     this.normals = new Float64Array([1, 0, -1, 0]);
     this.bottom = new Vector2(0, -halfHeight);
     this.top = new Vector2(0, halfHeight);
+    this.proxy = { points: this.vertices, count: 2, radius };
   }
 
   computeAabb(
@@ -191,6 +198,7 @@ export class PolygonShape2 implements Shape2, RoundedPolygon2 {
   readonly boundingRadius: number;
   readonly vertices: Float64Array;
   readonly normals: Float64Array;
+  readonly proxy: ConvexProxy2;
   /** Mass properties at unit density, scaled by density on request. */
   private readonly unitMass: MassProperties2;
 
@@ -231,6 +239,7 @@ export class PolygonShape2 implements Shape2, RoundedPolygon2 {
     }
     this.boundingRadius = boundingRadius;
     this.unitMass = polygonMassProperties(corners, 1, new MassProperties2());
+    this.proxy = { points: this.vertices, count: this.count, radius: 0 };
   }
 
   /** Axis-aligned box of half extents `hx`, `hy`, optionally centred at `center` and rotated by `angle`. */
