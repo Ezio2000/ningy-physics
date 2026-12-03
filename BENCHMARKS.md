@@ -145,3 +145,26 @@
 - 同进程的保存与加载（回滚的常见路径）在 1000 个刚体时合计约 1.4 ms。
 - 不可信加载包含一次备份保存、加载与一致性检查，约为可信加载的 3–4 倍。
 - `loadState` 的 `heap Δ` 为正（1000 个刚体 120 次约 28 MB），主要来自配置文档的解析与替换和映射重建，尚未优化。
+
+## 2026-12-03 计算后端（Phase 12）
+
+`pnpm benchmark compute`，同一次运行（4 核 Intel Xeon 2.1 GHz，Node 22），每步端到端时间（含 JavaScript 中的邻域构建、边界查询、碰撞与回写）：
+
+| case                                 | mean ms | p50 ms | 相对标量 |
+| ------------------------------------ | ------: | -----: | -------: |
+| dam break 4000 scalar                |   146.1 |  139.1 |    1.00× |
+| dam break 4000 wasm                  |   129.9 |  126.1 |    1.12× |
+| dam break 4000 wasm-simd             |    98.8 |   92.8 |    1.48× |
+| dam break 4000 wasm-workers3         |    89.2 |   88.0 |    1.64× |
+| dam break 4000 wasm-simd-workers3    |   101.2 |  101.3 |    1.44× |
+| settled pool 8000 scalar             |   174.6 |  166.0 |    1.00× |
+| settled pool 8000 wasm               |   142.4 |  138.0 |    1.23× |
+| settled pool 8000 wasm-simd          |    79.6 |   74.0 |    2.19× |
+| settled pool 8000 wasm-workers3      |    64.4 |   61.6 |    2.71× |
+| settled pool 8000 wasm-simd-workers3 |    47.2 |   42.2 |    3.70× |
+
+观察：
+
+- 静水中邻域很少重建，三个内核占主要时间，SIMD 与 Worker 的收益可以叠加。
+- 溃坝中邻域约每步重建 2–3 次（单线程 JavaScript，约 10 ms/次），Amdahl 定律限制了收益；SIMD + Worker 低于单独 Worker 的结果在本次测量中可重复性差（p95 波动大），需要更多样本判断。
+- 本机器在不同时间段的绝对时间波动明显（同一代码 4000 粒子溃坝 101–146 ms），后端对照只在同一次运行内比较。
