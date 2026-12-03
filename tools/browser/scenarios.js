@@ -16,6 +16,7 @@ import {
   createWasmFluidKernels,
 } from "@ningy/physics-fluid";
 import { detectCompute } from "@ningy/physics-compute";
+import { StrictMath } from "@ningy/physics-core";
 import { createWorld3D, Shapes3D } from "@ningy/physics";
 
 const clock = () => 0;
@@ -80,10 +81,54 @@ function fluidWorld(kernels) {
   return world;
 }
 
+/**
+ * Fingerprints of the Math functions the engine calls that ECMAScript does
+ * not require to be correctly rounded (unlike + − × ÷ and sqrt): hosts whose
+ * fingerprints differ cannot reproduce each other's simulations bit for bit
+ * unless the engine avoids those functions.
+ */
+async function mathFingerprints() {
+  const inputs = new Float64Array(4000);
+  let seed = 12345;
+  for (let i = 0; i < inputs.length; i++) {
+    seed = (Math.imul(seed, 1103515245) + 12345) | 0;
+    inputs[i] = ((seed >>> 8) / (1 << 24)) * 8 - 4;
+  }
+  const functions = {
+    hypot2: (x) => Math.hypot(x, x * 0.37 + 0.1),
+    hypot3: (x) => Math.hypot(x, x * 0.37 + 0.1, 1 - x),
+    sin: Math.sin,
+    cos: Math.cos,
+    atan2: (x) => Math.atan2(x, 1.3 - x),
+    acos: (x) => Math.acos(x / 4),
+    log: (x) => Math.log(Math.abs(x) + 1e-3),
+    pow: (x) => Math.abs(x) ** 9,
+    sqrt: (x) => Math.sqrt(Math.abs(x)),
+  };
+  // The engine's own replacements, which must agree everywhere.
+  Object.assign(functions, {
+    "strict.hypot3": (x) => StrictMath.hypot(x, x * 0.37 + 0.1, 1 - x),
+    "strict.sin": StrictMath.sin,
+    "strict.cos": StrictMath.cos,
+    "strict.atan2": (x) => StrictMath.atan2(x, 1.3 - x),
+    "strict.acos": (x) => StrictMath.acos(x / 4),
+    "strict.log": (x) => StrictMath.log(Math.abs(x) + 1e-3),
+    "strict.powInt": (x) => StrictMath.powInt(Math.abs(x), 9),
+  });
+  const out = {};
+  for (const [name, f] of Object.entries(functions)) {
+    const values = new Float64Array(inputs.length);
+    for (let i = 0; i < inputs.length; i++) values[i] = f(inputs[i]);
+    out[name] = (await sha256(values)).slice(0, 16);
+  }
+  return out;
+}
+
 /** Runs every scenario; `spawn` creates workers on this host. */
 export async function runScenarios(spawn) {
   const results = {};
   results.features = detectCompute();
+  results.math = await mathFingerprints();
 
   const w3 = pyramid3();
   for (let k = 0; k < 120; k++) w3.simulate();
@@ -107,14 +152,24 @@ export async function runScenarios(spawn) {
   ];
   results.snapshotContinuesExactly = ha === hb;
 
+  // Backends the host lacks are reported as "unsupported" rather than failing.
+  const features = results.features;
   const fluids = {};
   const backends = [
-    ["scalar", async () => new ScalarFluidKernels()],
-    ["wasm", () => createWasmFluidKernels()],
-    ["wasm-simd", () => createWasmFluidKernels({ simd: true })],
-    ["wasm-workers", () => createWasmFluidKernels({ workers: { count: 2, spawn } })],
+    ["scalar", true, async () => new ScalarFluidKernels()],
+    ["wasm", features.wasm, () => createWasmFluidKernels()],
+    ["wasm-simd", features.simd, () => createWasmFluidKernels({ simd: true })],
+    [
+      "wasm-workers",
+      features.sharedMemory,
+      () => createWasmFluidKernels({ workers: { count: 2, spawn } }),
+    ],
   ];
-  for (const [name, create] of backends) {
+  for (const [name, isSupported, create] of backends) {
+    if (!isSupported) {
+      fluids[name] = "unsupported";
+      continue;
+    }
     const kernels = await create();
     const world = fluidWorld(kernels);
     for (let k = 0; k < 30; k++) world.simulate();
@@ -122,7 +177,8 @@ export async function runScenarios(spawn) {
     kernels.dispose();
   }
   results.fluid = fluids;
-  results.fluidWasmMatchesScalar = fluids.wasm === fluids.scalar;
-  results.fluidWorkersMatchScalar = fluids["wasm-workers"] === fluids.scalar;
+  results.fluidWasmMatchesScalar = fluids.wasm === "unsupported" || fluids.wasm === fluids.scalar;
+  results.fluidWorkersMatchScalar =
+    fluids["wasm-workers"] === "unsupported" || fluids["wasm-workers"] === fluids.scalar;
   return results;
 }

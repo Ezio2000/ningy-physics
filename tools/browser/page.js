@@ -23,7 +23,8 @@ try {
   out.textContent = JSON.stringify(window.__results, null, 2);
   report = { results: window.__results };
 } catch (error) {
-  window.__error = String(error?.stack ?? error);
+  // JavaScriptCore's stack omits the message.
+  window.__error = `${error?.name}: ${error?.message}\n${error?.stack ?? error}`;
   out.textContent = window.__error;
   report = { error: window.__error };
 }

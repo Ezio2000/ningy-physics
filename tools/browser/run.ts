@@ -163,14 +163,37 @@ try {
     rows.push([`fluid ${name}`, hash, (web.fluid as Record<string, string> | undefined)?.[name]]);
   }
   rows.push(["features", JSON.stringify(node.features), JSON.stringify(web.features)]);
+  const math = Object.entries(node.math as Record<string, string>).map(
+    ([name, hash]) =>
+      `${name} ${hash === (web.math as Record<string, string>)[name] ? "same" : "DIFFERS"}`,
+  );
+  console.log(`Math fingerprints vs Node: ${math.join(", ")}\n`);
+  for (const [name, hash] of Object.entries(node.math as Record<string, string>)) {
+    if (name.startsWith("strict.") && hash !== (web.math as Record<string, string>)[name]) {
+      failed = true;
+    }
+  }
   rows.push(["crossOriginIsolated", "n/a", web.crossOriginIsolated]);
   console.log("| check | Node | browser | equal |\n| --- | --- | --- | --- |");
   for (const [name, a, b] of rows) {
     const short = (v: unknown) =>
       typeof v === "string" && v.length === 64 ? v.slice(0, 16) : String(v);
-    const equal = name === "crossOriginIsolated" ? b === true : a === b;
+    // Capabilities may differ by host; a backend the host lacks is skipped, not failed.
+    const isSkipped = b === "unsupported";
+    const isInformational = name === "features";
+    const equal =
+      name === "crossOriginIsolated" ? b === true : isSkipped || isInformational || a === b;
     if (!equal) failed = true;
-    console.log(`| ${name} | ${short(a)} | ${short(b)} | ${equal ? "yes" : "NO"} |`);
+    const verdict = isSkipped
+      ? "skipped"
+      : isInformational
+        ? a === b
+          ? "yes"
+          : "differs"
+        : equal
+          ? "yes"
+          : "NO";
+    console.log(`| ${name} | ${short(a)} | ${short(b)} | ${verdict} |`);
   }
   for (const flag of [
     "snapshotContinuesExactly",
