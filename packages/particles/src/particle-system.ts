@@ -189,11 +189,16 @@ export class ParticleSystem3 {
 
   /** Candidate particle pairs for this step (within their radii plus the margin). */
   private findPairs(p: ParticleColumns, n: number, margin: number): void {
+    this.pairCount = 0;
+    // A single non-zero phase (one rope or cloth) cannot collide with itself.
+    const first = p.phase[0]!;
+    let canCollide = first === 0;
+    for (let i = 1; i < n && !canCollide; i++) canCollide = p.phase[i] !== first;
+    if (!canCollide) return;
     let maxRadius = 0;
     for (let i = 0; i < n; i++) maxRadius = Math.max(maxRadius, p.radius[i]!);
     const reach = 2 * maxRadius + margin;
     this.hash.build(p.position, n, reach);
-    this.pairCount = 0;
     const x = p.position;
     for (let i = 0; i < n; i++) {
       const phase = p.phase[i]!;
