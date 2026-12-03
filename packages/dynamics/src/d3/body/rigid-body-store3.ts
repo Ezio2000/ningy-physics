@@ -382,21 +382,31 @@ const SCRATCH = new Vector3();
 const ORIGIN = new Vector3();
 const ANGULAR = new Vector3();
 
+/** Relative determinant tolerance of {@link invertWithLocks}. */
+const SINGULAR_TOLERANCE = 1e-12;
+
 /**
  * Inverse of the inertia restricted to the unlocked rotation axes: locked
- * rows and columns are removed (replaced by identity), the block inverted,
- * and the locked entries zeroed again. A singular tensor (zero inertia)
- * yields a zero inverse, i.e. no rotation.
+ * rows and columns are removed (replaced by a scaled identity), the block
+ * inverted, and the locked entries zeroed again. A singular tensor (zero
+ * inertia) yields a zero inverse, i.e. no rotation.
+ *
+ * Inertia scales with mass·length², so an absolute determinant tolerance
+ * would call a 1 cm sphere (det ≈ 5e-21) singular. The tolerance is relative
+ * to s³, where s is the largest diagonal entry; for a symmetric positive
+ * semi-definite tensor that bounds every entry. Locked axes are filled with s
+ * rather than 1 so they do not distort the determinant's scale.
  */
 function invertWithLocks(inertia: Matrix3, locks: number, out: Matrix3): void {
   out.copy(inertia);
+  const s = Math.max(Math.abs(out.m00), Math.abs(out.m11), Math.abs(out.m22));
   const lockX = (locks & LOCK_ROTATION_X) !== 0;
   const lockY = (locks & LOCK_ROTATION_Y) !== 0;
   const lockZ = (locks & LOCK_ROTATION_Z) !== 0;
-  if (lockX) out.set(1, 0, 0, 0, out.m11, out.m12, 0, out.m21, out.m22);
-  if (lockY) out.set(out.m00, 0, out.m02, 0, 1, 0, out.m20, 0, out.m22);
-  if (lockZ) out.set(out.m00, out.m01, 0, out.m10, out.m11, 0, 0, 0, 1);
-  if (!out.invert(1e-12)) {
+  if (lockX) out.set(s, 0, 0, 0, out.m11, out.m12, 0, out.m21, out.m22);
+  if (lockY) out.set(out.m00, 0, out.m02, 0, s, 0, out.m20, 0, out.m22);
+  if (lockZ) out.set(out.m00, out.m01, 0, out.m10, out.m11, 0, 0, 0, s);
+  if (!out.invert(SINGULAR_TOLERANCE * s * s * s)) {
     out.setZero();
     return;
   }

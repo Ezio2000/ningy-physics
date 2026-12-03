@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Entity } from "@ningy/physics-core";
-import { MassProperties3, boxMassProperties } from "@ningy/physics-geometry";
+import { MassProperties3, boxMassProperties, sphereMassProperties } from "@ningy/physics-geometry";
 import { Quaternion, Vector3 } from "@ningy/physics-math";
 import {
   BODY_DYNAMIC,
@@ -73,6 +73,22 @@ describe("RigidBodyStore3", () => {
     expect(s[0]).toBe(0);
     expect(s[2]).toBe(0);
     expect(s[1]).toBeCloseTo(1 / ((48 / 3) * (1 + 9)), 12);
+  });
+
+  it("inverts the inertia of small bodies", () => {
+    // A 1 cm sphere: diagonal ≈ 1.68e-7, determinant ≈ 4.7e-21.
+    const props = sphereMassProperties(0.01, 1000, new MassProperties3());
+    const inertia = props.inertia.m00;
+    const store = new RigidBodyStore3();
+    store.insert(entity(1), { type: BODY_DYNAMIC }, 0);
+    store.insert(entity(2), { type: BODY_DYNAMIC, locks: LOCK_ROTATION_X }, 0);
+    store.setMassProperties(0, props);
+    store.setMassProperties(1, props);
+    const s = store.columns.inverseInertiaLocal;
+    for (let i = 0; i < 3; i++) expect(s[i]! * inertia).toBeCloseTo(1, 12);
+    expect(s[6]).toBe(0);
+    expect(s[7]! * inertia).toBeCloseTo(1, 12);
+    expect(s[8]! * inertia).toBeCloseTo(1, 12);
   });
 });
 
