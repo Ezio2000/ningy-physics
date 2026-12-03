@@ -240,6 +240,12 @@ export class ParticleSystem3 {
   private pairs = new Int32Array(1024);
   private pairCount = 0;
   private candidates: number[] = [];
+  /** Region whose colliders are candidates this step (min xyz, max xyz). */
+  private readonly queried = new Float64Array(6);
+  /** Largest distance a collider swept during this step's rigid step. */
+  private sweep = 0;
+  /** Non-sensor colliders in the world this step. */
+  private solidCount = 0;
 
   constructor(options: ParticleSystemOptions = {}) {
     this.name = options.name ?? "particles";
@@ -385,6 +391,7 @@ export class ParticleSystem3 {
       this.attachments.solve(p, h, this.world);
       for (const set of this.extraSets) set.solve(p, h);
       if (this.particleCollision) this.solvePairs(p);
+      this.addEscapedColliders(p, n, dt - (s + 1) * h);
       if (this.candidates.length > 0) this.solveColliders(p, n, h);
       const inverseH = 1 / h;
       for (let i = 0; i < n; i++) {
@@ -561,21 +568,90 @@ export class ParticleSystem3 {
       this.attachments.markBodyRows(world, this.pinnedBody);
     }
     const colliders = world.colliders;
-    const b = world.bodies.columns;
     let sweep = 0;
+    let solidCount = 0;
     for (let row = 0; row < colliders.size; row++) {
-      if (!colliders.isSensor(row)) sweep = Math.max(sweep, this.sweepReach(row, dt));
+      if (colliders.isSensor(row)) continue;
+      solidCount++;
+      sweep = Math.max(sweep, this.sweepReach(row, dt));
     }
+    this.sweep = sweep;
+    this.solidCount = solidCount;
+    for (let axis = 0; axis < 3; axis++) {
+      this.queried[axis] = BOX[axis]! - sweep;
+      this.queried[3 + axis] = BOX[3 + axis]! + sweep;
+    }
+    this.addCandidates(this.queried, dt, false);
+  }
+
+  /**
+   * Constraints (distances, volumes, attachments, fluids) can move a
+   * particle beyond the motion margin the candidates were gathered with;
+   * colliders around such particles join the candidates before contacts
+   * are solved. `remaining` is the time left in the step after this sub-step.
+   */
+  private addEscapedColliders(p: ParticleColumns, n: number, remaining: number): void {
+    if (this.world === undefined || !this.colliderCollision) return;
+    // Every collider is a candidate already (the common small scene).
+    if (this.candidates.length === this.solidCount) return;
+    const queried = this.queried;
+    const x = p.position;
+    BOX.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
+    let hasEscaped = false;
+    for (let i = 0; i < n; i++) {
+      const r = p.radius[i]!;
+      for (let axis = 0; axis < 3; axis++) {
+        const value = x[i * 3 + axis]!;
+        if (value - r >= queried[axis]! && value + r <= queried[3 + axis]!) continue;
+        hasEscaped = true;
+        for (let a = 0; a < 3; a++) {
+          const v = x[i * 3 + a]!;
+          if (v - r < BOX[a]!) BOX[a] = v - r;
+          if (v + r > BOX[3 + a]!) BOX[3 + a] = v + r;
+        }
+        break;
+      }
+    }
+    if (!hasEscaped) return;
+    for (let axis = 0; axis < 3; axis++) {
+      BOX[axis] = BOX[axis]! - this.sweep;
+      BOX[3 + axis] = BOX[3 + axis]! + this.sweep;
+      queried[axis] = Math.min(queried[axis]!, BOX[axis]!);
+      queried[3 + axis] = Math.max(queried[3 + axis]!, BOX[3 + axis]!);
+    }
+    this.addCandidates(BOX, remaining, true);
+  }
+
+  /**
+   * Adds the non-sensor colliders overlapping `box` as candidates. A moving
+   * body's sub-step pose starts `remaining` seconds of motion before its
+   * end-of-step pose; `isLate` skips colliders already listed and sets up
+   * their sub-step poses at once.
+   */
+  private addCandidates(box: Float64Array, remaining: number, isLate: boolean): void {
+    const world = this.world!;
+    const colliders = world.colliders;
+    const b = world.bodies.columns;
     world.queryAabb(
-      { x: BOX[0]! - sweep, y: BOX[1]! - sweep, z: BOX[2]! - sweep },
-      { x: BOX[3]! + sweep, y: BOX[4]! + sweep, z: BOX[5]! + sweep },
+      { x: box[0]!, y: box[1]!, z: box[2]! },
+      { x: box[3]!, y: box[4]!, z: box[5]! },
       (collider) => {
         const row = colliders.rowOf(collider);
         if (colliders.isSensor(row)) return true;
+        if (isLate && this.candidates.includes(row)) return true;
         colliders.updatePose(row, b);
+        const k = this.candidates.length;
         this.candidates.push(row);
         const body = colliders.columns.bodyRow[row]!;
-        this.candidateMover.push(b.type[body] === BODY_STATIC ? -1 : this.moverOf(body, dt));
+        this.candidateMover.push(b.type[body] === BODY_STATIC ? -1 : this.moverOf(body, remaining));
+        if (isLate) {
+          if (this.poses.length < this.candidates.length * POSE_STRIDE) {
+            const grown = new Float64Array(this.candidates.length * 2 * POSE_STRIDE);
+            grown.set(this.poses);
+            this.poses = grown;
+          }
+          this.updateCandidatePose(k);
+        }
         return true;
       },
     );
@@ -615,8 +691,12 @@ export class ParticleSystem3 {
     return (linear + angular * arm) * dt;
   }
 
-  /** Index of the mover record of body row `body`, creating it at the start-of-step pose. */
-  private moverOf(body: number, dt: number): number {
+  /**
+   * Index of the mover record of body row `body`, creating it `remaining`
+   * seconds of motion before its end-of-step pose (the whole step for
+   * candidates found at its start).
+   */
+  private moverOf(body: number, remaining: number): number {
     for (let k = 0; k < this.moverCount; k++) if (this.movers[k * 7] === body) return k;
     if (this.movers.length < (this.moverCount + 1) * 7) {
       const grown = new Float64Array(Math.max(16, this.movers.length * 2) * 7);
@@ -628,8 +708,8 @@ export class ParticleSystem3 {
     const o = k * 7;
     this.movers[o] = body;
     for (let axis = 0; axis < 3; axis++) {
-      this.movers[o + 1 + axis] = -b.linearVelocity[body * 3 + axis]! * dt;
-      this.movers[o + 4 + axis] = -b.angularVelocity[body * 3 + axis]! * dt;
+      this.movers[o + 1 + axis] = -b.linearVelocity[body * 3 + axis]! * remaining;
+      this.movers[o + 4 + axis] = -b.angularVelocity[body * 3 + axis]! * remaining;
     }
     return k;
   }

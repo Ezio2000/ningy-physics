@@ -126,6 +126,21 @@ describe("XPBD particle system", () => {
     expect(p.position[onRock * 3 + 1]).toBeCloseTo(1.1, 2);
   });
 
+  it("collides with colliders that constraints moved particles into", () => {
+    // A rigid link pushes the particle 0.55 m down, away from its anchor,
+    // in one sub-step: far beyond its zero-velocity motion margin and into
+    // a floor at y = 0 that the step's query box did not reach.
+    const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock, collision: { aabbMargin: 0 } });
+    const floor = world.createBody({ type: "static", position: [0, -0.5, 0] });
+    world.createCollider(floor, { shape: new BoxShape({ x: 5, y: 0.5, z: 5 }) });
+    const system = new ParticleSystem3({ gravity: [0, 0, 0], substeps: 1 }).attach(world);
+    const anchor = system.particles.add({ position: [0, 1, 0], mass: Infinity, radius: 0.05 });
+    const bob = system.particles.add({ position: [0, 0.5, 0], mass: 1, radius: 0.05 });
+    system.distances.add(system.particles.columns, anchor, bob, 0, 1.05);
+    world.simulate();
+    expect(system.particles.columns.position[bob * 3 + 1]).toBeGreaterThanOrEqual(0.05 - 1e-9);
+  });
+
   it("separates particles whose centres coincide", () => {
     const system = new ParticleSystem3({ gravity: [0, 0, 0] });
     const a = system.particles.add({ position: [0, 0, 0], mass: 1, radius: 0.1 });
