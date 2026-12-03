@@ -124,6 +124,16 @@ export class CharacterController {
   private readonly groundNormal = new Vector3();
   private grounded = false;
   private readonly hit: Hit = { t: 1, normal: new Vector3(), point: new Vector3(), collider: -1 };
+  /**
+   * Hit scratch of the step attempt, separate from `hit` so that a failed
+   * step leaves the slide's obstacle intact.
+   */
+  private readonly stepHit: Hit = {
+    t: 1,
+    normal: new Vector3(),
+    point: new Vector3(),
+    collider: -1,
+  };
   /** Raycast filter skipping the character's own collider. */
   private readonly isOther = (collider: unknown): boolean => collider !== this.collider;
   /** Height (along up) of the feet at the start of the current move. */
@@ -227,9 +237,9 @@ export class CharacterController {
     this.grounded = false;
     this.groundNormal.setZero();
     if (wasGrounded && rise <= this.skin && delta.dot(this.up) <= 0) {
-      this.snapDown(this.stepHeight);
+      this.snapDown(this.stepHeight, this.hit);
     }
-    if (!this.grounded) this.snapDown(2 * this.skin);
+    if (!this.grounded) this.snapDown(2 * this.skin, this.hit);
     if (this.grounded) collisions |= COLLIDED_BELOW;
     this.depenetrate();
     // The world step carries the kinematic body from `start` to the target.
@@ -253,15 +263,15 @@ export class CharacterController {
    * short ray down just inside the contact finds a gentle top face on a
    * step but the steep face on a slope.
    */
-  private isWalkable(): boolean {
-    const height = this.hit.point.dot(this.up) - this.startFeet;
+  private isWalkable(hit: Hit): boolean {
+    const height = hit.point.dot(this.up) - this.startFeet;
     if (height > this.stepHeight + this.skin) return false;
-    const n = this.hit.normal;
+    const n = hit.normal;
     if (n.dot(this.up) >= this.cosMaxSlope) return true;
     // Horizontal direction into the obstacle.
     const inward = PROBE_DIRECTION.copy(n).addScaled(this.up, -n.dot(this.up)).negate();
     if (inward.normalize() === 0) return false;
-    const origin = PROBE_ORIGIN.copy(this.hit.point)
+    const origin = PROBE_ORIGIN.copy(hit.point)
       .addScaled(inward, 2 * this.skin)
       .addScaled(this.up, this.stepHeight);
     const down = PROBE_DOWN.copy(this.up).negate();
@@ -280,13 +290,13 @@ export class CharacterController {
     let collisions = 0;
     const remaining = REMAINING.copy(delta);
     for (let iteration = 0; iteration < 5 && remaining.lengthSquared() > 1e-12; iteration++) {
-      if (!this.sweep(remaining)) {
+      if (!this.sweep(remaining, this.hit)) {
         this.position.add(remaining);
         break;
       }
       const n = this.hit.normal;
       const along = n.dot(this.up);
-      const isWalkable = this.isWalkable();
+      const isWalkable = this.isWalkable(this.hit);
       const isCeiling = along <= -this.cosMaxSlope;
       if (isWalkable) collisions |= COLLIDED_BELOW;
       else if (isCeiling) collisions |= COLLIDED_ABOVE;
@@ -323,21 +333,22 @@ export class CharacterController {
     if (this.stepHeight === 0) return false;
     const saved = BEFORE_STEP.copy(this.position);
     const lift = STEP.copy(this.up).scale(this.stepHeight);
-    if (this.sweep(lift)) return this.restore(saved);
+    const hit = this.stepHit;
+    if (this.sweep(lift, hit)) return this.restore(saved);
     this.position.add(lift);
     const horizontal = HORIZONTAL.copy(remaining).addScaled(this.up, -remaining.dot(this.up));
     if (horizontal.lengthSquared() < 1e-12) return this.restore(saved);
-    if (this.sweep(horizontal)) {
+    if (this.sweep(horizontal, hit)) {
       // Must make real progress over the step, not just touch its riser.
-      if (this.hit.t < 0.5) return this.restore(saved);
-      this.position.addScaled(horizontal, this.hit.t);
+      if (hit.t < 0.5) return this.restore(saved);
+      this.position.addScaled(horizontal, hit.t);
     } else {
       this.position.add(horizontal);
     }
     // `grounded` still holds the previous move's state: reset it so only
     // this landing counts.
     this.grounded = false;
-    this.snapDown(this.stepHeight + 2 * this.skin);
+    this.snapDown(this.stepHeight + 2 * this.skin, hit);
     if (!this.grounded) return this.restore(saved);
     remaining.setZero();
     return true;
@@ -349,21 +360,24 @@ export class CharacterController {
     return false;
   }
 
-  /** Moves down by up to `distance` onto walkable ground, setting the grounded state. */
-  private snapDown(distance: number): void {
+  /**
+   * Moves down by up to `distance` onto walkable ground, setting the grounded
+   * state; `hit` is the scratch the sweep writes.
+   */
+  private snapDown(distance: number, hit: Hit): void {
     const down = STEP.copy(this.up).scale(-distance);
-    if (!this.sweep(down) || !this.isWalkable()) return;
-    this.position.addScaled(down, this.hit.t);
+    if (!this.sweep(down, hit) || !this.isWalkable(hit)) return;
+    this.position.addScaled(down, hit.t);
     this.grounded = true;
-    this.groundNormal.copy(this.hit.normal);
+    this.groundNormal.copy(hit.normal);
   }
 
   /**
    * Earliest hit of the capsule moving by `motion` from the current
-   * position; fills `this.hit` (t ∈ [0, 1], normal pointing towards the
+   * position; fills `hit` (t ∈ [0, 1], normal pointing towards the
    * capsule). Contacts at t = 0 that the motion leaves are ignored.
    */
-  private sweep(motion: Vector3): boolean {
+  private sweep(motion: Vector3, hit: Hit): boolean {
     const world = this.world;
     const colliders = world.colliders;
     const c = colliders.columns;
@@ -384,7 +398,6 @@ export class CharacterController {
     ]);
     this.orientation.toArray(sweepA.q0, 0);
     this.orientation.toArray(sweepA.q1, 0);
-    const hit = this.hit;
     hit.t = Infinity;
     world.queryAabb(
       { x: BOX[0]!, y: BOX[1]!, z: BOX[2]! },

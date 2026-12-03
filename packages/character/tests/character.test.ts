@@ -182,6 +182,19 @@ describe("character controller", () => {
       ValidationError,
     );
   });
+
+  it("stays blocked by a wall when a low ceiling stops the step attempt", () => {
+    const world = level();
+    staticBox(world, [1, 0.95, 0], [0.1, 0.95, 5]);
+    // Ceiling underside at y = 1.9, just above the capsule top (1.81).
+    staticBox(world, [0, 2, 0], [5, 0.1, 5]);
+    const character = createCharacter(world, { position: [0, 0.91, 0], radius: 0.3, height: 1.8 });
+    character.move([0, -0.01, 0], DT);
+    expect(character.isGrounded).toBe(true);
+    const result = character.move([5, 0, 0], DT);
+    expect(result.collisions & COLLIDED_SIDES).toBe(COLLIDED_SIDES);
+    expect(character.getPosition().x).toBeLessThan(0.6 + 1e-3);
+  });
 });
 
 describe("character state", () => {
