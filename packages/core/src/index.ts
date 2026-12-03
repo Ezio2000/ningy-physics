@@ -36,3 +36,4 @@ export {
   type StateCodecExtension,
 } from "./serialization/state-codec.js";
 export { encodeUtf8, decodeUtf8 } from "./serialization/utf8.js";
+export { StrictMath } from "./math/strict-math.js";

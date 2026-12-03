@@ -1,3 +1,4 @@
+import { StrictMath } from "../math/strict-math.js";
 /** splitmix32 step; expands one seed word into well-distributed state words. */
 function splitMix32(state: { value: number }): number {
   state.value = (state.value + 0x9e3779b9) | 0;
@@ -61,11 +62,14 @@ export class SeededRandom {
     return min + Math.floor(this.nextFloat() * (maxExclusive - min));
   }
 
-  /** Standard normal sample via the Box–Muller transform. */
+  /**
+   * Standard normal sample via the Box–Muller transform, with StrictMath so
+   * the sequence is the same on every JavaScript engine.
+   */
   gaussian(): number {
     const u = 1 - this.nextFloat();
     const v = this.nextFloat();
-    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    return Math.sqrt(-2 * StrictMath.log(u)) * StrictMath.cos(2 * Math.PI * v);
   }
 
   /** Copies the generator state into `out` (length >= 4). */
