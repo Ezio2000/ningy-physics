@@ -18,6 +18,7 @@
     "example:2d": "pnpm build && node examples/getting-started/pyramid-2d.ts",
     "lab": "pnpm build && node examples/parameter-lab/stacking.ts",
     "benchmark": "pnpm build && node tools/benchmark/run.ts",
+    "test:browser": "pnpm build && node tools/browser/run.ts",
     "api:report": "pnpm build && node tools/api/surface.ts",
     "api:check": "pnpm build && node tools/api/surface.ts --check"
   },
