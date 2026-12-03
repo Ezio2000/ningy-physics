@@ -262,8 +262,9 @@ const SEPARATION = new Float64Array(1);
  * 1. SAT over both polygons' edge normals; beyond the speculative distance
  *    plus both radii there is no contact.
  * 2. B's edge becomes the reference only if it separates more by 0.1·slop.
- * 3. Separated shapes: the closest features of the reference and incident
- *    edges decide. Vertex–vertex closest points give a single contact along
+ * 3. Separated shapes, or two segments (capsule cores) whose SAT cannot see
+ *    a gap along their common line: the closest features of the reference
+ *    and incident edges decide. Vertex–vertex closest points give a single contact along
  *    the vertex direction (rounded corners); anything else is an edge case.
  * 4. Edge case: the incident edge is clipped to the reference edge's extent,
  *    giving up to two points whose separations account for both radii.
@@ -315,7 +316,11 @@ export function collidePolygons2(
   const i12 = edgeA + 1 < countA ? edgeA + 1 : 0;
   const i21 = edgeB;
   const i22 = edgeB + 1 < countB ? edgeB + 1 : 0;
-  if (Math.max(separationA, separationB) > 0.1 * LINEAR_SLOP2) {
+  // SAT over edge normals is complete unless both shapes are segments
+  // (capsule cores): those have no normal along their length, so collinear
+  // disjoint cores report zero separation and the core distance decides.
+  const isSegmentPair = countA === 2 && countB === 2;
+  if (isSegmentPair || Math.max(separationA, separationB) > 0.1 * LINEAR_SLOP2) {
     V11.set(vA[2 * i11]!, vA[2 * i11 + 1]!);
     V12.set(vA[2 * i12]!, vA[2 * i12 + 1]!);
     V21.set(vB[2 * i21]!, vB[2 * i21 + 1]!);
@@ -323,7 +328,14 @@ export function collidePolygons2(
     const result = segmentDistance2(V11, V12, V21, V22, SEGMENTS);
     const f1 = result.fraction1;
     const f2 = result.fraction2;
-    if ((f1 === 0 || f1 === 1) && (f2 === 0 || f2 === 1)) {
+    // The slop keeps the vertex direction normalizable; separated SAT
+    // results always exceed it.
+    const minDistance = 0.1 * LINEAR_SLOP2;
+    if (
+      (f1 === 0 || f1 === 1) &&
+      (f2 === 0 || f2 === 1) &&
+      result.distanceSquared > minDistance * minDistance
+    ) {
       // Vertex–vertex: the rounded corners touch along the vertex direction.
       const pa = f1 === 0 ? V11 : V12;
       const pb = f2 === 0 ? V21 : V22;

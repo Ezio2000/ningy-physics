@@ -127,6 +127,29 @@ describe("2D contact generation", () => {
     expect(circle.normal.equals(up, 1e-12)).toBe(true);
   });
 
+  it("collides collinear capsules end to end through their caps", () => {
+    const capsule = new CapsuleShape2(1, 0.25);
+    // Cores [−1, 1] and [1.6, 3.6]: a 0.1 gap, beyond the speculative distance.
+    expect(collide(capsule, pose(0, 0), capsule, pose(0, 2.6)).count).toBe(0);
+    const touching = collide(capsule, pose(0, 0), capsule, pose(0, 2.49));
+    expect(touching.count).toBe(1);
+    expect(touching.normal.equals(up, 1e-12)).toBe(true);
+    expect(touching.separation[0]).toBeCloseTo(-0.01, 12);
+    expectConsistent(touching);
+    // The same along a tilted common line.
+    const angle = 0.3;
+    const dir = new Vector2(-Math.sin(angle), Math.cos(angle));
+    const tilted = collide(
+      capsule,
+      pose(0, 0, angle),
+      capsule,
+      pose(dir.x * 2.49, dir.y * 2.49, angle),
+    );
+    expect(tilted.count).toBe(1);
+    expect(tilted.normal.equals(dir, 1e-9)).toBe(true);
+    expect(tilted.separation[0]).toBeCloseTo(-0.01, 9);
+  });
+
   it("rejects degenerate polygons and builds hulls", () => {
     expect(
       () => new PolygonShape2([new Vector2(), new Vector2(1, 0), new Vector2(2, 0)]),
