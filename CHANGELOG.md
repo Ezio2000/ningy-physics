@@ -19,3 +19,6 @@
 - `@ningy/physics` 的材质类型由 `Material3` 改名为 `Material`（两个维度共用）。
 - 性能：2D 速度求解在局部变量中保存行内刚体速度，2D 世界单步提速约 3 倍。
 - 基准测试工具与基线数据（含 2D 世界与 2D 窄相场景）。
+- 关节（ADR-0005）：2D 距离、铰链、滑动、焊接、鼠标；3D 球铰、铰链、滑动、固定、距离、鼠标；限制、马达、弹簧、相连物体碰撞过滤、物理岛与唤醒、随物体级联删除；`createJoint`、`setJointLimits` / `setJointMotor` / `setJointSpring`、角度 / 位移 / 反力查询。求解器新增 `angularSlop`、`maxAngularCorrection`，接触求解器提供单次扫描接口。
+- 凸包与连续碰撞（ADR-0006）：`ConvexHull3`、`ConvexHullShape`、`Shapes3D.convexHull`；GJK、EPA、保守推进 TOI（2D 与 3D）；凸包 SAT 接触与球 / 胶囊–凸包接触；`collideConvexGjk`；世界的 `physics.continuous` 阶段（`collision.continuous`、`collision.continuousThreshold`、`statistics.continuousBodyCount`）。
+- 形状提供凸代理 `proxy`；刚体存储提供 `massVersion`。

@@ -16,6 +16,31 @@ world.configure({ solver: { velocityIterations: 12 } }); // 运行时调参
 world.applyPreset("stable-stacking");
 ```
 
+关节、凸包与连续碰撞：
+
+```ts
+const hinge = world.createJoint({
+  type: "revolute",
+  bodyA: ground,
+  bodyB: ball,
+  anchor: [0, 6, 0],
+  axis: [0, 0, 1],
+  limits: { lower: -Math.PI / 4, upper: Math.PI / 4 },
+  motor: { speed: 1, maxForce: 50 },
+});
+const rock = world.createBody({ position: [2, 3, 0] });
+world.createCollider(rock, {
+  shape: Shapes3D.convexHull([
+    [0.4, 0, 0],
+    [-0.3, 0.1, 0.1],
+    [0, 0.3, 0],
+    [0, -0.2, 0.3],
+    [0.1, 0, -0.3],
+  ]),
+});
+world.configure({ collision: { continuous: true } }); // 默认开启：高速物体不穿透静态几何
+```
+
 2D 世界使用同一套配置、事件与生命周期：
 
 ```ts
