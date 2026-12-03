@@ -4,6 +4,17 @@
   "description": "Collision shapes, colliders, broad phase, contact generation, persistent manifolds and ray queries.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/collision"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -26,5 +37,8 @@
     "@ningy/physics-geometry": "workspace:*",
     "@ningy/physics-math": "workspace:*",
     "@ningy/physics-memory": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

@@ -4,6 +4,17 @@
   "description": "Vectors, matrices, quaternions, transforms and small numerical solvers.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/math"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -19,5 +30,8 @@
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "test": "pnpm build && vitest run tests"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

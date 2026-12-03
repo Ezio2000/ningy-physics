@@ -1,9 +1,22 @@
 {
   "name": "@ningy/physics-world",
   "version": "0.0.0",
-  "description": "Physics world facade: simulation pipeline, fixed time stepping, islands, sleeping and runtime configuration.",
+  "description": "Physics world facade: simulation pipeline, fixed time stepping, islands, sleeping, joints, continuous collision, runtime configuration, state snapshots, rollback and replay.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/world"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript",
+    "ecs",
+    "rigid-body"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -30,5 +43,8 @@
     "@ningy/physics-geometry": "workspace:*",
     "@ningy/physics-math": "workspace:*",
     "@ningy/physics-solver": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

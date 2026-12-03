@@ -4,6 +4,17 @@
   "description": "Deformable bodies for Ningy Physics built on particles: ropes, cloth and soft volumes.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/softbody"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -25,5 +36,8 @@
     "@ningy/physics-math": "workspace:*",
     "@ningy/physics-particles": "workspace:*",
     "@ningy/physics-world": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

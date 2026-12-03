@@ -1,9 +1,20 @@
 {
   "name": "@ningy/physics-core",
   "version": "0.0.0",
-  "description": "Generational handles, dense containers, bit sets, hashing and deterministic random numbers.",
+  "description": "Generational handles, dense containers, bit sets, hashing, deterministic random numbers and a binary state codec.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/core"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -19,5 +30,8 @@
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "test": "pnpm build && vitest run tests"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

@@ -1,9 +1,20 @@
 {
   "name": "@ningy/physics-fluid",
   "version": "0.0.0",
-  "description": "Position based fluids for Ningy Physics on the particle system, with two-way coupling to rigid bodies.",
+  "description": "Position based fluids for Ningy Physics on the particle system, with two-way coupling to rigid bodies and WebAssembly, SIMD and worker compute backends.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/fluid"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -24,5 +35,8 @@
     "@ningy/physics-compute": "workspace:*",
     "@ningy/physics-core": "workspace:*",
     "@ningy/physics-particles": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

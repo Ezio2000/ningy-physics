@@ -1,9 +1,22 @@
 {
   "name": "@ningy/physics",
   "version": "0.0.0",
-  "description": "Ningy Physics: a modular TypeScript physics engine with ECS, data-oriented kernels and layered configuration.",
+  "description": "Ningy Physics: a modular TypeScript physics engine with ECS, data-oriented kernels, layered configuration and deterministic state snapshots.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/physics"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript",
+    "ecs",
+    "rigid-body"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -41,5 +54,8 @@
     "@ningy/physics-math": "workspace:*",
     "@ningy/physics-solver": "workspace:*",
     "@ningy/physics-world": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

@@ -1,9 +1,20 @@
 {
   "name": "@ningy/physics-particles",
   "version": "0.0.0",
-  "description": "Particle systems for Ningy Physics: XPBD constraints, spatial hashing and collision with world colliders.",
+  "description": "Particle systems for Ningy Physics: XPBD constraints, spatial hashing and two-way collision with world colliders.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/particles"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -30,5 +41,8 @@
     "@ningy/physics-math": "workspace:*",
     "@ningy/physics-memory": "workspace:*",
     "@ningy/physics-world": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

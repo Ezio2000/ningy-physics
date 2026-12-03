@@ -4,6 +4,17 @@
   "description": "Articulated structures for Ningy Physics: jointed chains and ragdolls built from bodies, colliders and joints.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/articulation"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -26,5 +37,8 @@
     "@ningy/physics-dynamics": "workspace:*",
     "@ningy/physics-math": "workspace:*",
     "@ningy/physics-world": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

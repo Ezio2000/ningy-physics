@@ -4,6 +4,17 @@
   "description": "Entity component system: generational entities, SoA and object storages, cached queries, scheduling and deferred commands.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/ecs"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -23,5 +34,8 @@
   "dependencies": {
     "@ningy/physics-core": "workspace:*",
     "@ningy/physics-memory": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

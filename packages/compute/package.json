@@ -4,6 +4,17 @@
   "description": "Compute backends for Ningy Physics: a WebAssembly module builder (scalar and SIMD), linear-memory arenas, feature detection and a worker pool over shared memory.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/compute"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -22,5 +33,8 @@
   },
   "dependencies": {
     "@ningy/physics-core": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

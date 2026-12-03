@@ -4,6 +4,17 @@
   "description": "Diagnostics for Ningy Physics worlds: stage profiler, error and conservation metrics, debug draw data and the Parameter Lab.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezio2000/ningy-physics.git",
+    "directory": "packages/diagnostics"
+  },
+  "keywords": [
+    "physics",
+    "physics-engine",
+    "game-engine",
+    "typescript"
+  ],
   "sideEffects": false,
   "files": [
     "dist",
@@ -29,5 +40,8 @@
     "@ningy/physics-ecs": "workspace:*",
     "@ningy/physics-math": "workspace:*",
     "@ningy/physics-world": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }
