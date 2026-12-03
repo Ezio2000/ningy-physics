@@ -111,6 +111,26 @@ describe("position based fluid", () => {
     expect(world.getPosition(heavy).y).toBeLessThan(0.1 + SPACING);
   });
 
+  it("keeps fluids created before any particle apart", () => {
+    const system = new ParticleSystem3({ gravity: [0, 0, 0], substeps: 8 });
+    const left = new PositionBasedFluid(system, { spacing: SPACING });
+    const right = new PositionBasedFluid(system, { spacing: SPACING });
+    expect(left.phase).not.toBe(right.phase);
+    left.addBlock([-0.3, 0, 0], [-0.1, 0.1, 0.1]);
+    right.addBlock([0.1, 0, 0], [0.3, 0.1, 0.1]);
+    const v = system.particles.columns.velocity;
+    for (let k = 0; k < left.size; k++) v[left.particleAt(k) * 3] = 2;
+    for (let k = 0; k < right.size; k++) v[right.particleAt(k) * 3] = -2;
+    for (let k = 0; k < 30; k++) system.step(1 / 60);
+    // Different phases collide: the two slabs bounce instead of passing through.
+    const x = system.particles.columns.position;
+    let leftMax = -Infinity;
+    let rightMin = Infinity;
+    for (let k = 0; k < left.size; k++) leftMax = Math.max(leftMax, x[left.particleAt(k) * 3]!);
+    for (let k = 0; k < right.size; k++) rightMin = Math.min(rightMin, x[right.particleAt(k) * 3]!);
+    expect(leftMax).toBeLessThan(rightMin);
+  });
+
   it("validates options", () => {
     const system = new ParticleSystem3();
     expect(() => new PositionBasedFluid(system, { spacing: 0 })).toThrow(ValidationError);

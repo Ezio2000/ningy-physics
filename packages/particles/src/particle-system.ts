@@ -38,6 +38,8 @@ export interface ParticleSystemState {
   readonly attachments: readonly AttachmentState[];
   /** State of each added constraint set, in order. */
   readonly sets: readonly unknown[];
+  /** Magnitude of the next phase {@link ParticleSystem3.allocatePhase} returns. */
+  readonly nextPhase: number;
 }
 
 export interface ParticleSystemOptions {
@@ -66,6 +68,8 @@ const BOX = new Float64Array(6);
 const POSE_P = new Float64Array(3);
 /** Cached sub-step pose per candidate: position (3), orientation (4), centre shift (3), rotation slack (1). */
 const POSE_STRIDE = 11;
+/** Largest phase magnitude the i32 phase column holds as a negative value. */
+const PHASE_LIMIT = 0x80000000;
 const ROTATION_Q = new Float64Array(4);
 const DELTA = new Float64Array(6);
 const PRODUCT = new Float64Array(4);
@@ -208,6 +212,8 @@ export class ParticleSystem3 {
   readonly colliderCollision: boolean;
   readonly twoWayCoupling: boolean;
   private readonly extraSets: ParticleConstraintSet[] = [];
+  /** Magnitude of the next allocated phase; allocated phases are −1, −2, … */
+  private nextPhase = 1;
   /**
    * Moving bodies under candidate colliders this step: body row, then the
    * pose offset (translation T, rotation vector θ) of the body's sub-step
@@ -256,6 +262,16 @@ export class ParticleSystem3 {
   }
 
   /**
+   * Reserves a collision phase no other structure of this system uses (a
+   * rope, cloth, soft body or fluid whose particles must not collide with
+   * each other). Allocated phases are negative; phases chosen by hand
+   * should be positive so they never coincide.
+   */
+  allocatePhase(): number {
+    return -this.nextPhase++;
+  }
+
+  /**
    * Copies particles, constraints, attachments and added constraint sets
    * (memento). Between steps nothing else carries over: pairs, collider
    * candidates and coupling offsets are rebuilt each step.
@@ -273,6 +289,7 @@ export class ParticleSystem3 {
       volumes: this.volumes.saveState(),
       attachments: this.attachments.saveState(),
       sets,
+      nextPhase: this.nextPhase,
     };
   }
 
@@ -284,11 +301,15 @@ export class ParticleSystem3 {
       state === null ||
       !Array.isArray(s.attachments) ||
       !Array.isArray(s.sets) ||
-      s.sets.length !== this.extraSets.length
+      s.sets.length !== this.extraSets.length ||
+      !Number.isInteger(s.nextPhase) ||
+      s.nextPhase < 1 ||
+      s.nextPhase > PHASE_LIMIT
     ) {
       throw new ValidationError("particles", "malformed particle system state");
     }
     this.particles.loadState(s.particles);
+    this.nextPhase = s.nextPhase;
     const count = this.particles.size;
     this.distances.loadState(s.distances, count);
     this.volumes.loadState(s.volumes, count);

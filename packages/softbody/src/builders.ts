@@ -24,11 +24,6 @@ function count(value: number, path: string, min: number): number {
   return value;
 }
 
-/** Collision phase of a deformable: −(first particle + 1), unique per structure. */
-function phaseOf(system: ParticleSystem3): number {
-  return -(system.particles.size + 1);
-}
-
 export interface RopeDescriptor {
   readonly start: Vec3;
   readonly end: Vec3;
@@ -54,7 +49,7 @@ export function createRope(system: ParticleSystem3, d: RopeDescriptor): Deformab
   const segments = count(d.segments, "segments", 1);
   const mass = positive(d.mass, "mass");
   const radius = positive(d.radius, "radius");
-  const phase = phaseOf(system);
+  const phase = system.allocatePhase();
   const particles: number[] = [];
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
@@ -113,7 +108,7 @@ export function createCloth(system: ParticleSystem3, d: ClothDescriptor): Deform
   const nv = count(d.resolutionV, "resolutionV", 2);
   const mass = positive(d.mass, "mass");
   const radius = positive(d.radius, "radius");
-  const phase = phaseOf(system);
+  const phase = system.allocatePhase();
   const pinned = new Set((d.pinned ?? []).map(([u, v]) => v * nu + u));
   const particles: number[] = [];
   for (let v = 0; v < nv; v++) {
@@ -183,7 +178,7 @@ export function createSoftBlock(system: ParticleSystem3, d: SoftBlockDescriptor)
   const mass = positive(d.mass, "mass");
   const radius = positive(d.radius, "radius");
   for (const [i, h] of d.halfExtents.entries()) positive(h, `halfExtents[${i}]`);
-  const phase = phaseOf(system);
+  const phase = system.allocatePhase();
   const particles: number[] = [];
   const total = (rx + 1) * (ry + 1) * (rz + 1);
   const index = (i: number, j: number, k: number) => particles[(k * (ry + 1) + j) * (rx + 1) + i]!;

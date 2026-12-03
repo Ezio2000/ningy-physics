@@ -16,6 +16,8 @@ export const PARTICLE_SCHEMA = {
   /**
    * Collision phase: particles sharing a non-zero phase do not collide with
    * each other (the inside of a rope or cloth); phase 0 collides with all.
+   * `ParticleSystem3.allocatePhase` hands out negative phases; hand-chosen
+   * ones should be positive.
    */
   phase: "i32",
   /**

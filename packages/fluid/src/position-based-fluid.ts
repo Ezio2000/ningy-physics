@@ -154,8 +154,7 @@ export class PositionBasedFluid implements ParticleConstraintSet {
     if (!(relaxation >= 0))
       throw new ValidationError("relaxation", "expected a non-negative number");
     this.particleMass = this.restDensity * StrictMath.powInt(this.spacing, 3);
-    // Fluid phase: unique per fluid, derived from the first particle index.
-    this.phase = -(0x40000000 + system.particles.size);
+    this.phase = system.allocatePhase();
     this.poly6 = 315 / (64 * Math.PI * StrictMath.powInt(this.h, 9));
     this.spikyGradient = -45 / (Math.PI * StrictMath.powInt(this.h, 6));
     const reach = Math.ceil(this.h / this.spacing);

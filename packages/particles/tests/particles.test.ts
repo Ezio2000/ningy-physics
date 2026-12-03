@@ -239,6 +239,22 @@ describe("XPBD particle system", () => {
     expect(tetraVolume(x, 0, 1, 2, 3)).toBeCloseTo(1 / 6, 15);
   });
 
+  it("allocates unique collision phases that survive save and load", () => {
+    const a = new ParticleSystem3();
+    const first = a.allocatePhase();
+    const second = a.allocatePhase();
+    expect(first).not.toBe(second);
+    expect(first).toBeLessThan(0);
+    expect(second).toBeLessThan(0);
+    const saved = a.saveState();
+    const b = new ParticleSystem3();
+    b.loadState(saved);
+    const next = b.allocatePhase();
+    expect(next).toBe(a.allocatePhase());
+    expect([first, second]).not.toContain(next);
+    expect(() => b.loadState({ ...saved, nextPhase: 0 })).toThrow(ValidationError);
+  });
+
   it("grows an empty neighbour buffer", () => {
     const points = new Float64Array([0, 0, 0, 0.1, 0, 0]);
     const hash = new SpatialHash3();
