@@ -1,8 +1,9 @@
 /**
  * @ningy/physics — unified entry point.
  *
- * Re-exports the 3D and 2D world APIs with factories, the configuration API
- * and the common math value types. The `./d3` and `./d2` subpaths expose one
+ * Re-exports the 3D and 2D world APIs with factories, the configuration API,
+ * world state (snapshots, encoding, rollback and replay) and the common math
+ * value types. The `./d3` and `./d2` subpaths expose one
  * dimension each. Sub-packages (`@ningy/physics-ecs`, `@ningy/physics-math`,
  * …) remain individually installable for finer control.
  */
@@ -17,3 +18,13 @@ export {
   defineTag,
 } from "@ningy/physics-ecs";
 export { ContractError, ValidationError } from "@ningy/physics-core";
+export {
+  type PhysicsWorldState,
+  type WorldStateExtension,
+  encodeWorldState,
+  decodeWorldState,
+  RollbackSession,
+  replay,
+  type RollbackOptions,
+  type ApplyInput,
+} from "@ningy/physics-world";

@@ -5,6 +5,8 @@ import {
   ValidationError,
   createWorld2D,
   createWorld3D,
+  decodeWorldState,
+  encodeWorldState,
   material,
   solverSchema,
 } from "@ningy/physics";
@@ -51,5 +53,26 @@ describe("@ningy/physics entry", () => {
     expect(() => Shapes2D.box([1, Number.NaN])).toThrow(ValidationError);
     expect(() => Shapes2D.polygon([[0, 0], { x: 1, y: Infinity }])).toThrow(ValidationError);
     expect(fromSubpath2).toBe(createWorld2D);
+  });
+
+  it("saves, encodes and restores world state", () => {
+    const world = createWorld3D({ gravity: [0, -10, 0] });
+    const body = world.createBody({ position: [0, 2, 0] });
+    world.createCollider(body, {
+      shape: Shapes3D.convexHull([
+        [0, 0, 0],
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ]),
+    });
+    world.simulate();
+    const bytes = encodeWorldState(world.saveState());
+    for (let i = 0; i < 10; i++) world.simulate();
+    const y = world.getPosition(body).y;
+    const copy = createWorld3D();
+    copy.loadState(decodeWorldState(bytes, 3));
+    for (let i = 0; i < 10; i++) copy.simulate();
+    expect(copy.getPosition(body).y).toBe(y);
   });
 });
