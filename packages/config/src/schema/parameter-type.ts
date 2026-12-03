@@ -97,8 +97,15 @@ function define<T extends ParameterValue>(
   parse: (value: unknown, path: string) => T,
   extra: { readonly options?: readonly string[]; readonly length?: number } = {},
 ): ParameterDefinition<T> {
-  const definition: ParameterDefinition<T> = { ...meta, ...extra, kind, parse };
-  definition.parse(meta.default, "default");
+  // Store the parsed default: `parse` returns the canonical frozen copy, so the
+  // definition does not alias an array the caller can still mutate.
+  const definition: ParameterDefinition<T> = {
+    ...meta,
+    ...extra,
+    kind,
+    default: parse(meta.default, "default"),
+    parse,
+  };
   return Object.freeze(definition);
 }
 

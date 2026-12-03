@@ -98,6 +98,15 @@ describe("parameter definitions", () => {
     expect(evaluateCurve(world.parameters.falloff.default, 20)).toBe(0);
   });
 
+  it("stores the canonical frozen default instead of the caller's array", () => {
+    const callerDefault = [0, -9.81, 0];
+    const gravity = vector(3, { default: callerDefault, description: "Gravity" });
+    expect(gravity.default).not.toBe(callerDefault);
+    expect(Object.isFrozen(gravity.default)).toBe(true);
+    callerDefault[1] = 42;
+    expect(gravity.default).toEqual([0, -9.81, 0]);
+  });
+
   it("rejects schemas with invalid defaults", () => {
     expect(() =>
       defineSchema("bad", { x: float({ default: -1, min: 0, description: "x" }) }),
