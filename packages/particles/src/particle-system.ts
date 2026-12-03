@@ -1,5 +1,6 @@
+import { type CombineMode, combineMaterialValues, materialSchema } from "@ningy/physics-collision";
 import { ValidationError } from "@ningy/physics-core";
-import { BODY_STATIC } from "@ningy/physics-dynamics";
+import { BODY_DYNAMIC, BODY_STATIC } from "@ningy/physics-dynamics";
 import type { SystemContext } from "@ningy/physics-ecs";
 import { type PhysicsWorld3D, STAGE, worldSchema } from "@ningy/physics-world";
 import { ParticleStore, type ParticleColumns } from "./particle-store.js";
@@ -9,9 +10,19 @@ import { Attachments } from "./constraints/attachments.js";
 import { SpatialHash3 } from "./collision/spatial-hash.js";
 import { type SurfaceDistance, pointShapeDistance } from "./collision/shape-distance.js";
 
+/**
+ * Receives a collider surface near a point (see
+ * {@link ParticleSystem3.forEachSurface}): the signed distance (negative
+ * inside) and the outward unit normal.
+ */
+export type SurfaceVisitor = (distance: number, nx: number, ny: number, nz: number) => void;
+
 /** A set of particle constraints solved once per sub-step (Strategy). */
 export interface ParticleConstraintSet {
+  /** Projects the constraints once in each sub-step of length h. */
   solve(particles: ParticleColumns, h: number): void;
+  /** Called after velocities are derived in each sub-step (e.g. viscosity filters). */
+  updateVelocities?(particles: ParticleColumns, h: number): void;
 }
 
 export interface ParticleSystemOptions {
@@ -27,10 +38,127 @@ export interface ParticleSystemOptions {
   readonly particleCollision?: boolean;
   /** Particles collide with world colliders. Default true. */
   readonly colliderCollision?: boolean;
+  /**
+   * Dynamic bodies receive the reaction of particle contacts (the opposite
+   * of the impulse each particle gets), so momentum is exchanged both ways.
+   * Default true.
+   */
+  readonly twoWayCoupling?: boolean;
 }
 
 const SURFACE: SurfaceDistance = { distance: 0, nx: 0, ny: 0, nz: 0 };
 const BOX = new Float64Array(6);
+const POSE_P = new Float64Array(3);
+/** Cached sub-step pose per candidate: position (3), orientation (4), centre shift (3), rotation slack (1). */
+const POSE_STRIDE = 11;
+const ROTATION_Q = new Float64Array(4);
+const DELTA = new Float64Array(6);
+const PRODUCT = new Float64Array(4);
+
+/** Unit quaternion of the rotation vector (x, y, z) into out. */
+function rotationQuaternion(x: number, y: number, z: number, out: Float64Array): void {
+  const angle = Math.sqrt(x * x + y * y + z * z);
+  if (angle < 1e-12) {
+    out[0] = 0.5 * x;
+    out[1] = 0.5 * y;
+    out[2] = 0.5 * z;
+    out[3] = 1;
+  } else {
+    const s = Math.sin(angle / 2) / angle;
+    out[0] = x * s;
+    out[1] = y * s;
+    out[2] = z * s;
+    out[3] = Math.cos(angle / 2);
+  }
+}
+
+/** target[o..o+3] ← normalize(q · target[o..o+3]). */
+function multiplyInto(q: Float64Array, target: Float64Array, o: number): void {
+  const ax = q[0]!;
+  const ay = q[1]!;
+  const az = q[2]!;
+  const aw = q[3]!;
+  const bx = target[o]!;
+  const by = target[o + 1]!;
+  const bz = target[o + 2]!;
+  const bw = target[o + 3]!;
+  PRODUCT[0] = aw * bx + ax * bw + ay * bz - az * by;
+  PRODUCT[1] = aw * by - ax * bz + ay * bw + az * bx;
+  PRODUCT[2] = aw * bz + ax * by - ay * bx + az * bw;
+  PRODUCT[3] = aw * bw - ax * bx - ay * by - az * bz;
+  const inverseLength = 1 / Math.hypot(PRODUCT[0], PRODUCT[1], PRODUCT[2], PRODUCT[3]);
+  for (let i = 0; i < 4; i++) target[o + i] = PRODUCT[i]! * inverseLength;
+}
+
+/** out[0..2] ← R(q)·(x, y, z). */
+function rotate(q: Float64Array, x: number, y: number, z: number, out: Float64Array): void {
+  const qx = q[0]!;
+  const qy = q[1]!;
+  const qz = q[2]!;
+  const qw = q[3]!;
+  const tx = 2 * (qy * z - qz * y);
+  const ty = 2 * (qz * x - qx * z);
+  const tz = 2 * (qx * y - qy * x);
+  out[0] = x + qw * tx + qy * tz - qz * ty;
+  out[1] = y + qw * ty + qz * tx - qx * tz;
+  out[2] = z + qw * tz + qx * ty - qy * tx;
+}
+
+interface BodyVelocityColumns {
+  readonly linearVelocity: Float64Array;
+  readonly angularVelocity: Float64Array;
+  readonly inverseMass: Float64Array;
+  readonly inverseInertiaWorld: Float64Array;
+}
+
+/** 1/M + (a × n)·I⁻¹(a × n) of body row `body` at lever arm a. */
+function effectiveInverseMass(
+  b: BodyVelocityColumns,
+  body: number,
+  ax: number,
+  ay: number,
+  az: number,
+  nx: number,
+  ny: number,
+  nz: number,
+): number {
+  const ux = ay * nz - az * ny;
+  const uy = az * nx - ax * nz;
+  const uz = ax * ny - ay * nx;
+  const s = b.inverseInertiaWorld;
+  const k = body * 6;
+  return (
+    b.inverseMass[body]! +
+    (s[k]! * ux + s[k + 3]! * uy + s[k + 4]! * uz) * ux +
+    (s[k + 3]! * ux + s[k + 1]! * uy + s[k + 5]! * uz) * uy +
+    (s[k + 4]! * ux + s[k + 5]! * uy + s[k + 2]! * uz) * uz
+  );
+}
+
+/** DELTA ← (Δv, Δω) of body row `body` for impulse J at lever arm a. */
+function impulseResponse(
+  b: BodyVelocityColumns,
+  body: number,
+  ax: number,
+  ay: number,
+  az: number,
+  jx: number,
+  jy: number,
+  jz: number,
+): void {
+  const m = b.inverseMass[body]!;
+  DELTA[0] = m * jx;
+  DELTA[1] = m * jy;
+  DELTA[2] = m * jz;
+  const tx = ay * jz - az * jy;
+  const ty = az * jx - ax * jz;
+  const tz = ax * jy - ay * jx;
+  const s = b.inverseInertiaWorld;
+  const k = body * 6;
+  DELTA[3] = s[k]! * tx + s[k + 3]! * ty + s[k + 4]! * tz;
+  DELTA[4] = s[k + 3]! * tx + s[k + 1]! * ty + s[k + 5]! * tz;
+  DELTA[5] = s[k + 4]! * tx + s[k + 5]! * ty + s[k + 2]! * tz;
+}
 
 /**
  * XPBD particle system (Macklin et al., "Small Steps in Physics
@@ -43,9 +171,16 @@ const BOX = new Float64Array(6);
  * iteration-count dependence.
  *
  * Attached to a world, the system runs as the stage `name` after
- * continuous collision, using the world's gravity and colliders. Colliders
- * act as infinitely heavy (one-way coupling); attachments with `twoWay`
- * pass their reactions to rigid bodies.
+ * continuous collision, using the world's gravity and colliders. Moving
+ * colliders are placed at their sub-step pose (the rigid step's end pose
+ * moved back along the body's velocity), so they sweep through particles
+ * at their real speed. With `twoWayCoupling` (default) each contact with a
+ * dynamic body is split by effective inverse mass and the body takes the
+ * opposite of the particle's impulse m·Δx/h (friction included) on its
+ * velocity at once (Gauss–Seidel coupling), so momentum is exchanged
+ * exactly; the body's pose is reconciled with its new velocity history at
+ * the end of the step. Static and kinematic colliders act as infinitely
+ * heavy. Attachments with `twoWay` apply their reactions after the step.
  */
 export class ParticleSystem3 {
   readonly particles = new ParticleStore();
@@ -56,7 +191,27 @@ export class ParticleSystem3 {
   readonly damping: number;
   readonly particleCollision: boolean;
   readonly colliderCollision: boolean;
+  readonly twoWayCoupling: boolean;
   private readonly extraSets: ParticleConstraintSet[] = [];
+  /**
+   * Moving bodies under candidate colliders this step: body row, then the
+   * pose offset (translation T, rotation vector θ) of the body's sub-step
+   * pose relative to its end-of-step pose. T starts at −v·dt (the start of
+   * the step) and advances by the body's current velocity each sub-step.
+   */
+  private movers = new Float64Array(0);
+  private moverCount = 0;
+  /** Per candidate: index into `movers`, or −1 for static colliders. */
+  private candidateMover: number[] = [];
+  /** Per particle: row of the body it is attached to, or −1 (valid while `hasBodyPins`). */
+  private pinnedBody = new Int32Array(0);
+  private hasBodyPins = false;
+  /** Sub-step length of the running step. */
+  private subStepTime = 0;
+  /** The world's friction combine rule for the running step. */
+  private frictionCombine: CombineMode = "geometric-mean";
+  /** Sub-step poses of the candidate colliders (see `POSE_STRIDE`). */
+  private poses = new Float64Array(0);
   private readonly name: string;
   private readonly fixedGravity: readonly [number, number, number] | undefined;
   private world: PhysicsWorld3D | undefined;
@@ -77,6 +232,7 @@ export class ParticleSystem3 {
     this.fixedGravity = options.gravity;
     this.particleCollision = options.particleCollision ?? true;
     this.colliderCollision = options.colliderCollision ?? true;
+    this.twoWayCoupling = options.twoWayCoupling ?? true;
   }
 
   /** Adds a custom constraint set solved after the built-in ones each sub-step. */
@@ -109,9 +265,10 @@ export class ParticleSystem3 {
     const p = this.particles.columns;
     const g = this.gravity();
     const h = dt / this.substeps;
+    this.subStepTime = h;
     const margin = this.motionMargin(p, n, dt, g);
     if (this.particleCollision) this.findPairs(p, n, margin);
-    this.findColliders(p, n, margin);
+    this.findColliders(p, n, margin, dt);
     const x = p.position;
     const previous = p.previous;
     const v = p.velocity;
@@ -131,6 +288,10 @@ export class ParticleSystem3 {
         x[o + 1] = x[o + 1]! + v[o + 1]! * h;
         x[o + 2] = x[o + 2]! + v[o + 2]! * h;
       }
+      if (this.candidates.length > 0) {
+        this.advanceMovers(h);
+        this.updateCandidatePoses();
+      }
       this.distances.solve(p, h);
       this.volumes.solve(p, h);
       this.attachments.solve(p, h, this.world);
@@ -148,8 +309,10 @@ export class ParticleSystem3 {
         v[o + 1] = (x[o + 1]! - previous[o + 1]!) * inverseH * keep;
         v[o + 2] = (x[o + 2]! - previous[o + 2]!) * inverseH * keep;
       }
+      for (const set of this.extraSets) set.updateVelocities?.(p, h);
     }
     this.attachments.applyReactions(this.world);
+    this.finishMovers();
   }
 
   /** Kinetic energy Σ ½mv² of the free particles. */
@@ -251,8 +414,10 @@ export class ParticleSystem3 {
   }
 
   /** World colliders near the particles this step, with their poses refreshed. */
-  private findColliders(p: ParticleColumns, n: number, margin: number): void {
+  private findColliders(p: ParticleColumns, n: number, margin: number, dt: number): void {
     this.candidates.length = 0;
+    this.candidateMover.length = 0;
+    this.moverCount = 0;
     const world = this.world;
     if (world === undefined || !this.colliderCollision) return;
     BOX.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
@@ -263,25 +428,237 @@ export class ParticleSystem3 {
         if (value + margin > BOX[3 + axis]!) BOX[3 + axis] = value + margin;
       }
     }
+    this.frictionCombine = world.configuration.resolve(materialSchema).frictionCombine;
+    this.hasBodyPins = this.attachments.size > 0;
+    if (this.hasBodyPins) {
+      if (this.pinnedBody.length < n) this.pinnedBody = new Int32Array(p.position.length / 3);
+      this.pinnedBody.fill(-1, 0, n);
+      this.attachments.markBodyRows(world, this.pinnedBody);
+    }
     const colliders = world.colliders;
+    const b = world.bodies.columns;
     world.queryAabb(
       { x: BOX[0]!, y: BOX[1]!, z: BOX[2]! },
       { x: BOX[3]!, y: BOX[4]!, z: BOX[5]! },
       (collider) => {
         const row = colliders.rowOf(collider);
         if (colliders.isSensor(row)) return true;
-        colliders.updatePose(row, world.bodies.columns);
+        colliders.updatePose(row, b);
         this.candidates.push(row);
+        const body = colliders.columns.bodyRow[row]!;
+        this.candidateMover.push(b.type[body] === BODY_STATIC ? -1 : this.moverOf(body, dt));
         return true;
       },
     );
+  }
+
+  /** Index of the mover record of body row `body`, creating it at the start-of-step pose. */
+  private moverOf(body: number, dt: number): number {
+    for (let k = 0; k < this.moverCount; k++) if (this.movers[k * 7] === body) return k;
+    if (this.movers.length < (this.moverCount + 1) * 7) {
+      const grown = new Float64Array(Math.max(16, this.movers.length * 2) * 7);
+      grown.set(this.movers);
+      this.movers = grown;
+    }
+    const b = this.world!.bodies.columns;
+    const k = this.moverCount++;
+    const o = k * 7;
+    this.movers[o] = body;
+    for (let axis = 0; axis < 3; axis++) {
+      this.movers[o + 1 + axis] = -b.linearVelocity[body * 3 + axis]! * dt;
+      this.movers[o + 4 + axis] = -b.angularVelocity[body * 3 + axis]! * dt;
+    }
+    return k;
+  }
+
+  /** Advances every mover's sub-step pose by its current velocity. */
+  private advanceMovers(h: number): void {
+    const b = this.world!.bodies.columns;
+    for (let k = 0; k < this.moverCount; k++) {
+      const o = k * 7;
+      const body = this.movers[o]!;
+      for (let axis = 0; axis < 3; axis++) {
+        this.movers[o + 1 + axis] =
+          this.movers[o + 1 + axis]! + b.linearVelocity[body * 3 + axis]! * h;
+        this.movers[o + 4 + axis] =
+          this.movers[o + 4 + axis]! + b.angularVelocity[body * 3 + axis]! * h;
+      }
+    }
+  }
+
+  /**
+   * Bodies whose velocity the particles changed end the step away from the
+   * pose the rigid step gave them: move them by the remaining offset so the
+   * pose matches the velocity history, refresh inertia and wake them.
+   */
+  private finishMovers(): void {
+    const world = this.world;
+    if (world === undefined) return;
+    const bodies = world.bodies;
+    const b = bodies.columns;
+    for (let k = 0; k < this.moverCount; k++) {
+      const o = k * 7;
+      const body = this.movers[o]!;
+      if (b.type[body] !== BODY_DYNAMIC) continue;
+      const tx = this.movers[o + 1]!;
+      const ty = this.movers[o + 2]!;
+      const tz = this.movers[o + 3]!;
+      const rx = this.movers[o + 4]!;
+      const ry = this.movers[o + 5]!;
+      const rz = this.movers[o + 6]!;
+      if (tx === 0 && ty === 0 && tz === 0 && rx === 0 && ry === 0 && rz === 0) continue;
+      bodies.setAwake(body, true);
+      b.position[body * 3] = b.position[body * 3]! + tx;
+      b.position[body * 3 + 1] = b.position[body * 3 + 1]! + ty;
+      b.position[body * 3 + 2] = b.position[body * 3 + 2]! + tz;
+      rotationQuaternion(rx, ry, rz, ROTATION_Q);
+      multiplyInto(ROTATION_Q, b.orientation, body * 4);
+      bodies.updateWorldInertia(body);
+    }
+    this.moverCount = 0;
+  }
+
+  /**
+   * Caches every candidate collider's sub-step pose: its end-of-step pose
+   * moved by the body's offset (rotation θ about the body's centre of mass,
+   * then translation T). Also caches the bounds test data: the translation
+   * of the collider's centre and a slack |θ|·boundingRadius for rotation.
+   */
+  private updateCandidatePoses(): void {
+    if (this.poses.length < this.candidates.length * POSE_STRIDE) {
+      this.poses = new Float64Array(this.candidates.length * 2 * POSE_STRIDE);
+    }
+    for (let k = 0; k < this.candidates.length; k++) this.updateCandidatePose(k);
+  }
+
+  private updateCandidatePose(k: number): void {
+    const world = this.world!;
+    const colliders = world.colliders;
+    const c = colliders.columns;
+    const centers = world.bodies.columns.position;
+    const poses = this.poses;
+    const row = this.candidates[k]!;
+    const o = k * POSE_STRIDE;
+    const px = c.position[row * 3]!;
+    const py = c.position[row * 3 + 1]!;
+    const pz = c.position[row * 3 + 2]!;
+    for (let i = 0; i < 4; i++) poses[o + 3 + i] = c.orientation[row * 4 + i]!;
+    const mover = this.candidateMover[k]!;
+    if (mover < 0) {
+      poses[o] = px;
+      poses[o + 1] = py;
+      poses[o + 2] = pz;
+      poses[o + 7] = poses[o + 8] = poses[o + 9] = poses[o + 10] = 0;
+      return;
+    }
+    const m = mover * 7;
+    const body = this.movers[m]!;
+    const rx = this.movers[m + 4]!;
+    const ry = this.movers[m + 5]!;
+    const rz = this.movers[m + 6]!;
+    rotationQuaternion(rx, ry, rz, ROTATION_Q);
+    const cx = centers[body * 3]!;
+    const cy = centers[body * 3 + 1]!;
+    const cz = centers[body * 3 + 2]!;
+    rotate(ROTATION_Q, px - cx, py - cy, pz - cz, POSE_P);
+    poses[o] = POSE_P[0]! + cx + this.movers[m + 1]!;
+    poses[o + 1] = POSE_P[1]! + cy + this.movers[m + 2]!;
+    poses[o + 2] = POSE_P[2]! + cz + this.movers[m + 3]!;
+    multiplyInto(ROTATION_Q, poses, o + 3);
+    poses[o + 7] = poses[o]! - px;
+    poses[o + 8] = poses[o + 1]! - py;
+    poses[o + 9] = poses[o + 2]! - pz;
+    poses[o + 10] = Math.sqrt(rx * rx + ry * ry + rz * rz) * colliders.shape(row).boundingRadius;
+  }
+
+  /** True when the sphere (x, y, z, r) overlaps the sub-step bounds of candidate k. */
+  private isNearCandidate(k: number, x: number, y: number, z: number, r: number): boolean {
+    const aabb = this.world!.colliders.columns.aabb;
+    const box = this.candidates[k]! * 6;
+    const o = k * POSE_STRIDE;
+    const poses = this.poses;
+    const reach = r + poses[o + 10]!;
+    return !(
+      x + reach < aabb[box]! + poses[o + 7]! ||
+      x - reach > aabb[box + 3]! + poses[o + 7]! ||
+      y + reach < aabb[box + 1]! + poses[o + 8]! ||
+      y - reach > aabb[box + 4]! + poses[o + 8]! ||
+      z + reach < aabb[box + 2]! + poses[o + 9]! ||
+      z - reach > aabb[box + 5]! + poses[o + 9]!
+    );
+  }
+
+  /**
+   * Gauss–Seidel coupling: applies impulse J at lever arm a to the dynamic
+   * body of candidate `surface`, changing its velocity and moving its
+   * sub-step pose by (Δv·h, Δω·h) at once (the XPBD position correction
+   * that matches the velocity change), so later corrections in the same
+   * sub-step see the moved body instead of all acting on the old pose.
+   */
+  private pushBody(
+    surface: number,
+    ax: number,
+    ay: number,
+    az: number,
+    jx: number,
+    jy: number,
+    jz: number,
+  ): void {
+    const b = this.world!.bodies.columns;
+    const mover = this.candidateMover[surface]!;
+    const o = mover * 7;
+    const body = this.movers[o]!;
+    impulseResponse(b, body, ax, ay, az, jx, jy, jz);
+    const h = this.subStepTime;
+    for (let axis = 0; axis < 3; axis++) {
+      b.linearVelocity[body * 3 + axis] = b.linearVelocity[body * 3 + axis]! + DELTA[axis]!;
+      b.angularVelocity[body * 3 + axis] = b.angularVelocity[body * 3 + axis]! + DELTA[3 + axis]!;
+      this.movers[o + 1 + axis] = this.movers[o + 1 + axis]! + DELTA[axis]! * h;
+      this.movers[o + 4 + axis] = this.movers[o + 4 + axis]! + DELTA[3 + axis]! * h;
+    }
+    for (let k = 0; k < this.candidates.length; k++) {
+      if (this.candidateMover[k] === mover) this.updateCandidatePose(k);
+    }
+  }
+
+  /**
+   * For constraint sets during a sub-step: calls `visit(distance, nx, ny,
+   * nz)` for every world collider near the particles whose surface lies
+   * within `reach` of the point (x, y, z), at its sub-step pose.
+   */
+  forEachSurface(x: number, y: number, z: number, reach: number, visit: SurfaceVisitor): void {
+    const world = this.world;
+    if (world === undefined) return;
+    const colliders = world.colliders;
+    for (let k = 0; k < this.candidates.length; k++) {
+      if (!this.isNearCandidate(k, x, y, z, reach)) continue;
+      const o = k * POSE_STRIDE;
+      pointShapeDistance(
+        colliders.shape(this.candidates[k]!),
+        this.poses,
+        o,
+        this.poses,
+        o + 3,
+        x,
+        y,
+        z,
+        SURFACE,
+      );
+      if (SURFACE.distance < reach) visit(SURFACE.distance, SURFACE.nx, SURFACE.ny, SURFACE.nz);
+    }
   }
 
   /**
    * Pushes particles out of colliders and applies position-based friction
    * (Macklin et al. 2014): the tangential displacement relative to the
    * collider surface is removed when below μ·penetration, else reduced by
-   * μ·penetration.
+   * μ·penetration. Moving colliders are placed at their sub-step pose, so a
+   * collider sweeps through the particles at its real speed. With two-way
+   * coupling a dynamic body shares each correction by effective inverse
+   * mass (particle w_p, body w_b = 1/M + (r × n)·I⁻¹(r × n)) and takes the
+   * opposite impulse on its velocity immediately (Gauss–Seidel coupling, so
+   * later contacts see the slowed body); linear momentum is conserved
+   * exactly.
    */
   private solveColliders(p: ParticleColumns, n: number, h: number): void {
     const world = this.world!;
@@ -290,70 +667,97 @@ export class ParticleSystem3 {
     const b = world.bodies.columns;
     const x = p.position;
     const previous = p.previous;
-    for (const row of this.candidates) {
+    for (let candidate = 0; candidate < this.candidates.length; candidate++) {
+      const row = this.candidates[candidate]!;
       const shape = colliders.shape(row);
-      const box = row * 6;
-      const friction = c.friction[row]!;
+      const colliderFriction = c.friction[row]!;
       const body = c.bodyRow[row]!;
+      const isMoving = b.type[body] !== BODY_STATIC;
+      const isCoupled = this.twoWayCoupling && b.type[body] === BODY_DYNAMIC;
+      const pose = candidate * POSE_STRIDE;
       for (let i = 0; i < n; i++) {
-        if (p.inverseMass[i] === 0) continue;
+        const wp = p.inverseMass[i]!;
+        if (wp === 0 || (this.hasBodyPins && this.pinnedBody[i] === body)) continue;
         const o = i * 3;
-        const r = p.radius[i]!;
-        if (
-          x[o]! + r < c.aabb[box]! ||
-          x[o]! - r > c.aabb[box + 3]! ||
-          x[o + 1]! + r < c.aabb[box + 1]! ||
-          x[o + 1]! - r > c.aabb[box + 4]! ||
-          x[o + 2]! + r < c.aabb[box + 2]! ||
-          x[o + 2]! - r > c.aabb[box + 5]!
-        ) {
-          continue;
-        }
+        if (!this.isNearCandidate(candidate, x[o]!, x[o + 1]!, x[o + 2]!, p.radius[i]!)) continue;
         pointShapeDistance(
           shape,
-          c.position,
-          row * 3,
-          c.orientation,
-          row * 4,
+          this.poses,
+          pose,
+          this.poses,
+          pose + 3,
           x[o]!,
           x[o + 1]!,
           x[o + 2]!,
           SURFACE,
         );
-        const depth = r - SURFACE.distance;
+        const depth = p.radius[i]! - SURFACE.distance;
         if (depth <= 0) continue;
         const nx = SURFACE.nx;
         const ny = SURFACE.ny;
         const nz = SURFACE.nz;
-        x[o] = x[o]! + nx * depth;
-        x[o + 1] = x[o + 1]! + ny * depth;
-        x[o + 2] = x[o + 2]! + nz * depth;
+        // Lever arm from the body's sub-step centre of mass to the contact.
+        let wb = 0;
+        let ax = 0;
+        let ay = 0;
+        let az = 0;
+        if (isMoving) {
+          const mover = this.candidateMover[candidate]! * 7;
+          ax = x[o]! - (b.position[body * 3]! + this.movers[mover + 1]!);
+          ay = x[o + 1]! - (b.position[body * 3 + 1]! + this.movers[mover + 2]!);
+          az = x[o + 2]! - (b.position[body * 3 + 2]! + this.movers[mover + 3]!);
+        }
+        if (isCoupled) wb = effectiveInverseMass(b, body, ax, ay, az, nx, ny, nz);
+        const share = wp / (wp + wb);
+        const startX = x[o]!;
+        const startY = x[o + 1]!;
+        const startZ = x[o + 2]!;
+        x[o] = x[o]! + nx * depth * share;
+        x[o + 1] = x[o + 1]! + ny * depth * share;
+        x[o + 2] = x[o + 2]! + nz * depth * share;
         // Displacement relative to the collider surface over the sub-step.
         let dx = x[o]! - previous[o]!;
         let dy = x[o + 1]! - previous[o + 1]!;
         let dz = x[o + 2]! - previous[o + 2]!;
-        if (b.type[body] !== BODY_STATIC) {
-          // Surface velocity v + ω × (p − c) of a moving collider.
-          const rx = x[o]! - b.position[body * 3]!;
-          const ry = x[o + 1]! - b.position[body * 3 + 1]!;
-          const rz = x[o + 2]! - b.position[body * 3 + 2]!;
+        if (isMoving) {
           const wx = b.angularVelocity[body * 3]!;
           const wy = b.angularVelocity[body * 3 + 1]!;
           const wz = b.angularVelocity[body * 3 + 2]!;
-          dx -= (b.linearVelocity[body * 3]! + wy * rz - wz * ry) * h;
-          dy -= (b.linearVelocity[body * 3 + 1]! + wz * rx - wx * rz) * h;
-          dz -= (b.linearVelocity[body * 3 + 2]! + wx * ry - wy * rx) * h;
+          dx -= (b.linearVelocity[body * 3]! + wy * az - wz * ay) * h;
+          dy -= (b.linearVelocity[body * 3 + 1]! + wz * ax - wx * az) * h;
+          dz -= (b.linearVelocity[body * 3 + 2]! + wx * ay - wy * ax) * h;
         }
         const along = dx * nx + dy * ny + dz * nz;
         const tx = dx - along * nx;
         const ty = dy - along * ny;
         const tz = dz - along * nz;
         const tangential = Math.sqrt(tx * tx + ty * ty + tz * tz);
-        if (tangential < 1e-12) continue;
-        const scale = tangential < friction * depth ? 1 : (friction * depth) / tangential;
-        x[o] = x[o]! - tx * scale;
-        x[o + 1] = x[o + 1]! - ty * scale;
-        x[o + 2] = x[o + 2]! - tz * scale;
+        if (tangential >= 1e-12) {
+          // Coulomb on the relative motion (static: remove it, else by μ·depth), split like the normal.
+          const friction = combineMaterialValues(
+            p.friction[i]!,
+            colliderFriction,
+            this.frictionCombine,
+          );
+          const limit = friction * depth;
+          const scale = (tangential < limit ? 1 : limit / tangential) * share;
+          x[o] = x[o]! - tx * scale;
+          x[o + 1] = x[o + 1]! - ty * scale;
+          x[o + 2] = x[o + 2]! - tz * scale;
+        }
+        if (isCoupled) {
+          // The particle gained m·Δx/h; the body takes the opposite now.
+          const k = -1 / (wp * h);
+          this.pushBody(
+            candidate,
+            ax,
+            ay,
+            az,
+            (x[o]! - startX) * k,
+            (x[o + 1]! - startY) * k,
+            (x[o + 2]! - startZ) * k,
+          );
+        }
       }
     }
   }

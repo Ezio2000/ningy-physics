@@ -90,6 +90,7 @@ describe("XPBD particle system", () => {
       velocity: [4, 0, 0],
       mass: 1,
       radius: 0.1,
+      friction: 0.5,
     });
     const onBall = system.particles.add({ position: [3, 2, 0], mass: 1, radius: 0.1 });
     const onRock = system.particles.add({ position: [-3, 1.5, 0], mass: 1, radius: 0.1 });
@@ -133,6 +134,25 @@ describe("XPBD particle system", () => {
     // The box hangs instead of falling (it would be ≈ 80 m lower in free fall).
     expect(world.getPosition(box).y).toBeGreaterThan(3.6);
     expect(world.getPosition(box).y).toBeLessThan(3.8);
+  });
+
+  it("sweeps particles with fast kinematic colliders at their sub-step pose", () => {
+    // A 2 cm plate moving 0.2 m per step would jump over a 10 cm particle if
+    // it were only tested at its end-of-step pose.
+    const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock });
+    const plate = world.createBody({
+      type: "kinematic",
+      position: [-0.5, 0, 0],
+      linearVelocity: [12, 0, 0],
+    });
+    world.createCollider(plate, { shape: new BoxShape({ x: 0.01, y: 0.5, z: 0.5 }), friction: 0 });
+    const system = new ParticleSystem3({ substeps: 8 }).attach(world);
+    const i = system.particles.add({ position: [0, 0, 0], mass: 1, radius: 0.05 });
+    for (let k = 0; k < 15; k++) world.simulate();
+    const p = system.particles.columns;
+    // Pushed ahead of the plate (front face + radius) at the plate's speed.
+    expect(p.position[i * 3]).toBeGreaterThanOrEqual(world.getPosition(plate).x + 0.06 - 1e-9);
+    expect(p.velocity[i * 3]).toBeCloseTo(12, 6);
   });
 
   it("validates input and indexes neighbours with the spatial hash", () => {

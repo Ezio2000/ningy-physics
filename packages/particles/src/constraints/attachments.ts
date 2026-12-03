@@ -76,6 +76,18 @@ export class Attachments {
     return this.push(particle, local, body, options.compliance ?? 0, options.twoWay === true);
   }
 
+  /**
+   * Writes, for every particle attached to a body of `world`, that body's
+   * row into `rows` (other entries untouched). Such particles skip contacts
+   * with the body they hang from, which would fight the attachment.
+   */
+  markBodyRows(world: PhysicsWorld3D, rows: Int32Array): void {
+    for (const a of this.list) {
+      if (a.body !== undefined && world.hasBody(a.body))
+        rows[a.particle] = world.bodies.rowOf(a.body);
+    }
+  }
+
   /** One XPBD sweep; `world` resolves body targets. */
   solve(particles: ParticleColumns, h: number, world: PhysicsWorld3D | undefined): void {
     const x = particles.position;

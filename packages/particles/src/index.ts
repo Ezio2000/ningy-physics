@@ -13,4 +13,5 @@ export {
   ParticleSystem3,
   type ParticleSystemOptions,
   type ParticleConstraintSet,
+  type SurfaceVisitor,
 } from "./particle-system.js";

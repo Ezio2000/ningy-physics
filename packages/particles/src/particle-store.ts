@@ -1,3 +1,4 @@
+import { materialSchema } from "@ningy/physics-collision";
 import { ValidationError } from "@ningy/physics-core";
 import { type SoaColumns, SoaStore } from "@ningy/physics-memory";
 
@@ -17,6 +18,11 @@ export const PARTICLE_SCHEMA = {
    * each other (the inside of a rope or cloth); phase 0 collides with all.
    */
   phase: "i32",
+  /**
+   * Coulomb friction of the particle's surface, combined with a collider's
+   * by the world's `material.frictionCombine` rule.
+   */
+  friction: "f64",
 } as const;
 
 export type ParticleColumns = SoaColumns<typeof PARTICLE_SCHEMA>;
@@ -28,6 +34,8 @@ export interface ParticleInit {
   readonly mass: number;
   readonly radius: number;
   readonly phase?: number;
+  /** Surface friction coefficient. Default: the material default (0.6). */
+  readonly friction?: number;
 }
 
 /**
@@ -54,6 +62,10 @@ export class ParticleStore {
     if (!(init.radius > 0) || !Number.isFinite(init.radius)) {
       throw new ValidationError("radius", "expected a positive finite radius");
     }
+    const friction = init.friction ?? materialSchema.defaults.friction;
+    if (!(friction >= 0) || !Number.isFinite(friction)) {
+      throw new ValidationError("friction", "expected a non-negative finite number");
+    }
     for (const value of [...init.position, ...(init.velocity ?? [0, 0, 0])]) {
       if (!Number.isFinite(value)) throw new ValidationError("position", "expected finite values");
     }
@@ -65,6 +77,7 @@ export class ParticleStore {
     c.inverseMass[i] = Number.isFinite(mass) ? 1 / mass : 0;
     c.radius[i] = init.radius;
     c.phase[i] = init.phase ?? 0;
+    c.friction[i] = friction;
     return i;
   }
 
