@@ -126,6 +126,33 @@ describe("XPBD particle system", () => {
     expect(p.position[onRock * 3 + 1]).toBeCloseTo(1.1, 2);
   });
 
+  it("does not create energy when friction drags a body's end", () => {
+    // A particle sliding along the end of a long box: the box's angular
+    // term along the tangent is much larger than along the normal.
+    const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock });
+    const box = world.createBody({ position: [0, 0, 0] });
+    world.createCollider(box, {
+      shape: new BoxShape({ x: 1, y: 0.1, z: 0.1 }),
+      density: 1 / 0.08,
+      friction: 1e6,
+    });
+    const system = new ParticleSystem3({ gravity: [0, 0, 0], substeps: 1 }).attach(world);
+    const i = system.particles.add({
+      position: [1.099, 0, 0],
+      velocity: [0, 0, 1],
+      mass: 1,
+      radius: 0.1,
+      friction: 1e6,
+    });
+    world.simulate();
+    const vp = system.particles.columns.velocity[i * 3 + 2]!;
+    const vb = world.getLinearVelocity(box).z;
+    const wy = world.getAngularVelocity(box).y;
+    const inertia = (1 / 12) * (4 + 0.04);
+    const energy = 0.5 * vp * vp + 0.5 * vb * vb + 0.5 * inertia * wy * wy;
+    expect(energy).toBeLessThanOrEqual(0.5 + 1e-9);
+  });
+
   it("pins particles to points and to moving bodies, and pulls bodies with two-way attachments", () => {
     const world = new PhysicsWorld3D({ gravity: [0, -10, 0], clock });
     const carrier = world.createBody({

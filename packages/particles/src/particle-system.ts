@@ -886,7 +886,13 @@ export class ParticleSystem3 {
             this.frictionCombine,
           );
           const limit = friction * depth;
-          const scale = (tangential < limit ? 1 : limit / tangential) * share;
+          // The body's angular term differs along the tangent, so its share
+          // is recomputed there; the normal's share overshoots and injects energy.
+          const inverse = 1 / tangential;
+          const wt = isCoupled
+            ? effectiveInverseMass(b, body, ax, ay, az, tx * inverse, ty * inverse, tz * inverse)
+            : 0;
+          const scale = ((tangential < limit ? 1 : limit / tangential) * wp) / (wp + wt);
           x[o] = x[o]! - tx * scale;
           x[o + 1] = x[o + 1]! - ty * scale;
           x[o + 2] = x[o + 2]! - tz * scale;
