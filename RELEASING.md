@@ -6,7 +6,7 @@
 
 - **许可**：当前为 `UNLICENSED`（LICENSE：保留所有权利），`publishConfig.access` 为 `restricted`。公开发布前需要维护者选择许可并同步修改 LICENSE、各包 `license` 与 `publishConfig`。
 - **注册表与作用域**：`@ningy` 作用域需要在目标注册表上存在并有发布权限。
-- **平台验证**：微信 / 抖音小游戏、Firefox、Safari 尚未验证（见 README 的平台表）。浏览器用 `pnpm test:browser -- --command "<浏览器命令> {url}"` 运行与 Node 的逐位对照；页面通过 POST 回报结果，不需要自动化协议。
+- **平台验证**：Firefox 与 WebKitGTK 已通过（见 README 的平台表）；微信 / 抖音小游戏需要用 `pnpm minigame:build` 生成的项目在开发者工具与真机上确认显示 PASS，Safari 本身未直接验证。浏览器用 `pnpm test:browser -- --command "<浏览器命令> {url}"` 运行与 Node 的逐位对照；页面通过 POST 回报结果，不需要自动化协议。
 
 ## 步骤
 

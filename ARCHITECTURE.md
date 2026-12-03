@@ -53,6 +53,7 @@ physics (公共入口)
 - `@ningy/physics` 是精选的公共入口；各子包导出自己的构建块（存储、内核、Schema），供高级用法与扩展使用。`docs/api/SURFACE.md` 记录全部导出，`pnpm api:check` 防止无意的 API 变更。
 - 命名：世界外观与工厂带 `3D` / `2D`（`PhysicsWorld3D`、`createWorld2D`）；维度相关的构建块带 `3` / `2`（`RigidBodyStore3`、`ParticleSystem3`、`CircleShape2`）；没有 2D 对应物的 3D 形状不带后缀。
 - 包内部的框架类型（世界基类与其存储接口、并查集、固定步长累加器）不导出。
+- 模拟路径中的超越函数一律使用 core 的 `StrictMath`，不使用 `Math.sin` 等与 `**`：后者在不同引擎之间结果不同（ADR-0012）。
 
 ## 多范式分工
 

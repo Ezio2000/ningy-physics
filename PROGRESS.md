@@ -18,14 +18,14 @@
 | 11 状态管理      | 逐层备忘录（句柄表 → SoA 存储 → ECS → 物理存储、AABB 树、接触 → 世界）、二进制状态编码（形状编码器、不可信输入检查与原子回退）、`RollbackSession` 回滚与 `replay` 重放；粒子、流体、车辆、角色加入快照，见 ADR-0010 | 保存后继续与加载后继续（原地、从字节到新世界）的快照字节相同；回滚修正等于真实输入的运行；损坏状态被拒绝且世界不变 |
 | 12 计算优化      | compute（运行时生成 WebAssembly、SIMD、共享内存 Worker 池）；流体内核策略：JavaScript 基线、WebAssembly 标量（逐位相同）、f64x2 SIMD、Worker 并行，见 ADR-0011                                                      | 内核输出与世界快照对基线逐位相同（标量与 Worker）、SIMD 误差 ≤ 1e-12；同一次运行对照：8000 粒子静水 175 → 47 ms    |
 
-测试总数：311（`pnpm test`）。基准数据见 [BENCHMARKS.md](BENCHMARKS.md)。
+测试总数：314（`pnpm test`）。基准数据见 [BENCHMARKS.md](BENCHMARKS.md)。
 
 ## 进行中 / 下一步
 
 Phase 13（发布）进行中，验收标准为"真实平台验证、公共 API 审核与授权发布"：
 
-- 已完成：公共 API 审核（`pnpm api:report` / `api:check`，移除未被包外使用的内部导出）；无头 Chromium 158 与 Node 22 的逐位对照（`pnpm test:browser`，3D / 2D / 快照 / 流体四种后端的世界状态哈希相同）；包元数据与 `pnpm release:check`（干净构建、打包检查、离线安装与导入 20 个包）；RELEASING.md 与待发布的 0.1.0 变更说明。
-- 未完成：Firefox、Safari 与微信 / 抖音小游戏的验证（本环境没有这些运行时，安装浏览器的操作未获许可；可在本地用 `pnpm test:browser -- --command "<浏览器命令> {url}"` 运行同一对照）；许可与访问级别的决定以及 npm 发布（需要维护者授权）。
+- 已完成：公共 API 审核（`pnpm api:check`）；跨引擎确定性（`StrictMath`，ADR-0012），Chromium 158、Firefox 153.8 ESR、WebKitGTK 2.52 与 Node 22 的世界状态指纹全部相同；包元数据与 `pnpm release:check`；小游戏冒烟测试项目与受限 VM 检查；RELEASING.md 与待发布的 0.1.0 变更说明。
+- 未完成：微信 / 抖音小游戏的真机或开发者工具验证（需要维护者的设备）；npm 发布（维护者决定暂缓，许可保持 UNLICENSED）。
 
 ## 已知限制与技术债务
 
