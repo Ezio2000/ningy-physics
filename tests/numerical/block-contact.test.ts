@@ -39,3 +39,23 @@ it("assigns zero normal impulse to lifting features in a partially supported imp
   expect(points[0]!.normalImpulse + points[1]!.normalImpulse).toBeGreaterThan(0);
   expect(points[2]!.normalImpulse + points[3]!.normalImpulse).toBeCloseTo(0, 13);
 });
+it("solves the solid rows of a manifold whose other rows a hook turned into sensors", () => {
+  function fall(blockSolving: boolean): number {
+    const w = createWorld3D(
+      { timeStep: 1 / 60, gravity: [0, 0, 0], solver: { blockSolving } },
+      { collisionHooks: { modify: (c) => void (c.rax < 0 && c.raz < 0 && (c.sensor = true)) } },
+    );
+    w.createBody({ type: "static", shape: halfSpace3D([0, 1, 0]) });
+    const box = w.createBody({
+      shape: box3D([0.5, 0.5, 0.5]),
+      position: [0, 0.49, 0],
+      velocity: [0, -2, 0],
+      collider: { friction: 0 },
+    });
+    w.step();
+    expect(w.getContacts().filter((p) => p.normalImpulse > 0)).toHaveLength(3);
+    return w.getBody(box).velocity[1];
+  }
+  expect(fall(true)).toBeGreaterThan(-1);
+  expect(fall(true)).toBeCloseTo(fall(false), 6);
+});

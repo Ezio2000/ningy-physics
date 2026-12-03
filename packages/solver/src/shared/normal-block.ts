@@ -53,16 +53,25 @@ export function solveNormalComplementarity(block: NormalBlock): boolean {
   }
   return false;
 }
+/**
+ * Assembles each manifold's Gram matrix and elects its leader row. A manifold containing an inactive
+ * row (sensor, zero normal mass) gets leader −1: its solid rows fall back to scalar projection.
+ */
 export function prepareNormalBlocks(
   batch: ContactBatch,
   gram: (i: number, j: number) => number,
 ): void {
+  const mass = batch.data.fields.normalMass;
   for (let i = 0; i < batch.size; i++) {
     const block = batch.blockAt(i);
     if (!block || block.rows[0] !== i) continue;
     const rows = block.rows;
     block.leader = i;
     for (let r = 0; r < rows.length; r++) {
+      if (!mass[rows[r]!]) {
+        block.leader = -1;
+        break;
+      }
       block.leader = Math.min(block.leader, rows[r]!);
       for (let t = 0; t <= r; t++) {
         const value = gram(rows[r]!, rows[t]!);

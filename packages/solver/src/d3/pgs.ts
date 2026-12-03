@@ -267,7 +267,7 @@ export function solveContacts3D(
         nz = c.nz[i]!,
         old = c.normalImpulse[i]!;
       const block = s.blockSolving ? batch.blockAt(i) : undefined;
-      if (block) {
+      if (block && block.leader >= 0) {
         if (block.leader === i) solveBlockNormals(block, c, normalSpeed, applyNormal);
       } else {
         const next = Math.max(0, old + (c.targetVelocity[i]! - normalSpeed(i)) * c.normalMass[i]!);
