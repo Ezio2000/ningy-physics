@@ -155,3 +155,13 @@ it("partitions a closed concave L-prism into convex solids while preserving its 
   expect(convexHull2D(footprint).vertices.length).toBe(5);
   expect(boundsOf(vertices).maxX).toBe(2);
 });
+it("tests both cells beside a heightfield grid line that an axis-parallel ray lies on", () => {
+  const h = new HeightField(3, 3, new Array(9).fill(0)),
+    down = p(0, -1, 0),
+    lowerCell = (id: number) => id < 2;
+  // Vertical rays on the interior line x = 1 and on the interior vertex (1, 1).
+  expect(h.raycast(p(1, 1, 0.5), down, Infinity, lowerCell)?.distance).toBe(1);
+  expect(h.raycast(p(1, 1, 1), down, Infinity, lowerCell)?.distance).toBe(1);
+  // Oblique in z, still on x = 1: lands on the edge triangle 5 (cell 0,1) shares with cell 1,1.
+  expect(h.raycast(p(1, 1, 0.5), p(0, -1, 1), Infinity, (id) => id === 5)?.triangle).toBe(5);
+});

@@ -83,33 +83,41 @@ export class HeightField implements TriangleSurface {
     const p = Vector3.add(origin, Vector3.scale(d, start)),
       [sx, sz] = this.spacing,
       stepX = Math.sign(d[0]),
-      stepZ = Math.sign(d[2]);
-    let x = Math.max(0, Math.min(this.columns - 2, Math.floor(p[0] / sx))),
-      z = Math.max(0, Math.min(this.rows - 2, Math.floor(p[2] / sz)));
+      stepZ = Math.sign(d[2]),
+      u = p[0] / sx,
+      w = p[2] / sz;
+    let x = Math.max(0, Math.min(this.columns - 2, Math.floor(u))),
+      z = Math.max(0, Math.min(this.rows - 2, Math.floor(w)));
+    // The DDA never crosses a grid line parallel to the ray, so a ray lying on an interior line
+    // must also test the cell on its lower side.
+    const spanX = !stepX && x > 0 && u === x ? 1 : 0,
+      spanZ = !stepZ && z > 0 && w === z ? 1 : 0;
     const tdx = stepX ? sx / Math.abs(d[0]) : Infinity,
       tdz = stepZ ? sz / Math.abs(d[2]) : Infinity;
     let tx = stepX ? ((x + Number(stepX > 0)) * sx - origin[0]) / d[0] : Infinity,
       tz = stepZ ? ((z + Number(stepZ > 0)) * sz - origin[2]) / d[2] : Infinity,
       hit: SurfaceRayHit | undefined;
     while (x >= 0 && x < this.columns - 1 && z >= 0 && z < this.rows - 1) {
-      for (let j = 0; j < 2; j++) {
-        const id = 2 * (z * (this.columns - 1) + x) + j,
-          tri = this.triangle(id),
-          dist =
-            !accept || accept(id)
-              ? rayTriangle(origin, d, ...tri, hit?.distance ?? limit)
-              : undefined;
-        if (
-          dist !== undefined &&
-          (!hit || dist < hit.distance || (id < hit.triangle && dist === hit.distance))
-        )
-          hit = {
-            triangle: id,
-            distance: dist,
-            point: Vector3.add(origin, Vector3.scale(d, dist)),
-            normal: triangleNormal(tri),
-          };
-      }
+      for (let cz = z - spanZ; cz <= z; cz++)
+        for (let cx = x - spanX; cx <= x; cx++)
+          for (let j = 0; j < 2; j++) {
+            const id = 2 * (cz * (this.columns - 1) + cx) + j,
+              tri = this.triangle(id),
+              dist =
+                !accept || accept(id)
+                  ? rayTriangle(origin, d, ...tri, hit?.distance ?? limit)
+                  : undefined;
+            if (
+              dist !== undefined &&
+              (!hit || dist < hit.distance || (id < hit.triangle && dist === hit.distance))
+            )
+              hit = {
+                triangle: id,
+                distance: dist,
+                point: Vector3.add(origin, Vector3.scale(d, dist)),
+                normal: triangleNormal(tri),
+              };
+          }
       const next = Math.min(tx, tz);
       if (next === Infinity || next > (hit?.distance ?? limit)) break;
       if (tx <= next) {
