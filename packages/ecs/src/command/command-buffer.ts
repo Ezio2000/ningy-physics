@@ -67,6 +67,23 @@ export class CommandBuffer {
 
   /** Replays and clears all commands in recording order. */
   apply(target: CommandTarget): void {
+    // A throwing command still clears the buffer: replaying it (and the
+    // commands before it) on every later flush would repeat the failure.
+    try {
+      this.replay(target);
+    } finally {
+      this.clear();
+    }
+  }
+
+  clear(): void {
+    this.ops.length = 0;
+    this.entities.length = 0;
+    this.types.length = 0;
+    this.payloads.length = 0;
+  }
+
+  private replay(target: CommandTarget): void {
     // Commands recorded during replay (by `run` actions) are applied in the same pass.
     for (let i = 0; i < this.ops.length; i++) {
       const entity = this.entities[i]!;
@@ -85,14 +102,6 @@ export class CommandBuffer {
           break;
       }
     }
-    this.clear();
-  }
-
-  clear(): void {
-    this.ops.length = 0;
-    this.entities.length = 0;
-    this.types.length = 0;
-    this.payloads.length = 0;
   }
 
   private record(op: Op, entity: Entity, type: ComponentType | undefined, payload: unknown): void {

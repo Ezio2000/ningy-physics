@@ -149,6 +149,19 @@ describe("CommandBuffer", () => {
     world.commands.add(e, Frozen);
     expect(() => world.flush()).toThrow(RangeError);
   });
+
+  it("drops the commands of a failed flush instead of replaying them", () => {
+    const world = new World();
+    const dead = world.spawn();
+    world.despawn(dead);
+    let runs = 0;
+    world.commands.run(() => runs++);
+    world.commands.add(dead, Frozen);
+    expect(() => world.flush()).toThrow(RangeError);
+    expect(world.commands.size).toBe(0);
+    world.flush();
+    expect(runs).toBe(1);
+  });
 });
 
 describe("resources and events", () => {
