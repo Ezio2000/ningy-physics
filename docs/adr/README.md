@@ -11,3 +11,4 @@
 | [0005](0005-joint-solver.md)                             | 关节求解策略                             | 已接受 |
 | [0006](0006-convex-collision-and-continuous.md)          | 凸包碰撞、GJK / EPA 与连续碰撞           | 已接受 |
 | [0007](0007-physics-applications.md)                     | 物理应用层（铰接结构、车辆、角色控制器） | 已接受 |
+| [0008](0008-xpbd-deformables.md)                         | XPBD 可变形体                            | 已接受 |
