@@ -1,0 +1,31 @@
+{
+  "name": "@ningy/physics-vehicle",
+  "version": "0.0.0",
+  "description": "Raycast vehicle for Ningy Physics 3D worlds: suspension, tyre friction, engine, brakes and steering.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "test": "pnpm build && vitest run tests"
+  },
+  "dependencies": {
+    "@ningy/physics-collision": "workspace:*",
+    "@ningy/physics-core": "workspace:*",
+    "@ningy/physics-dynamics": "workspace:*",
+    "@ningy/physics-ecs": "workspace:*",
+    "@ningy/physics-math": "workspace:*",
+    "@ningy/physics-world": "workspace:*"
+  }
+}

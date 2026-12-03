@@ -41,6 +41,9 @@
       "path": "./packages/articulation/tsconfig.build.json"
     },
     {
+      "path": "./packages/vehicle/tsconfig.build.json"
+    },
+    {
       "path": "./packages/physics/tsconfig.build.json"
     }
   ]
