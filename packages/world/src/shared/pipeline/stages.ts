@@ -15,6 +15,7 @@ export const STAGE = {
   solveVelocities: "physics.solve-velocities",
   integratePositions: "physics.integrate-positions",
   solvePositions: "physics.solve-positions",
+  continuous: "physics.continuous",
   sleep: "physics.sleep",
   finalize: "physics.finalize",
 } as const;

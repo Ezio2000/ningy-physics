@@ -49,6 +49,8 @@ import {
   warmStartJoints2,
 } from "@ningy/physics-solver";
 import { jointFeatureValues, validateSpring } from "../shared/joint-options.js";
+import type { ContinuousSettings } from "../shared/continuous-settings.js";
+import { ContinuousSolver2 } from "./continuous2.js";
 import {
   type ColliderId,
   type JointId,
@@ -108,6 +110,8 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
     maxLinearCorrection: 0,
     maxAngularCorrection: 0,
   };
+  private readonly continuous = new ContinuousSolver2();
+  private readonly continuousSettings: ContinuousSettings = { threshold: 0, target: 0 };
   /** Bodies the solver moves this step: awake dynamic bodies. */
   private readonly isSimulated = (row: number): boolean => {
     const b = this.bodies.columns;
@@ -468,7 +472,19 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
   }
 
   protected integratePositions(): void {
+    if (this.collision.continuous) this.continuous.saveStartPoses(this.bodies);
     integratePositions2(this.bodies, this.dt);
+  }
+
+  protected solveContinuous(): number {
+    return this.continuous.solve(
+      this.bodies,
+      this.colliders,
+      this.bodyColliders,
+      this.broadPhase,
+      this.canCollideContinuous,
+      this.continuousSettings,
+    );
   }
 
   protected solvePositions(): void {
@@ -546,6 +562,8 @@ export class PhysicsWorld2D extends PhysicsWorldBase<
     joint.angularSlop = s.angularSlop;
     joint.maxLinearCorrection = s.maxCorrection;
     joint.maxAngularCorrection = s.maxAngularCorrection;
+    this.continuousSettings.threshold = this.collision.continuousThreshold;
+    this.continuousSettings.target = s.penetrationSlop;
   }
 
   protected jointFeatures(type: number): number {

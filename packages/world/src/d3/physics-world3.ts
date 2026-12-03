@@ -56,6 +56,8 @@ import {
 } from "@ningy/physics-solver";
 import { jointFeatureValues, validateSpring } from "../shared/joint-options.js";
 import { requireFinite } from "../shared/validation.js";
+import type { ContinuousSettings } from "../shared/continuous-settings.js";
+import { ContinuousSolver3 } from "./continuous3.js";
 import {
   type ColliderId,
   type ConfigurableSystem,
@@ -120,6 +122,8 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
     maxLinearCorrection: 0,
     maxAngularCorrection: 0,
   };
+  private readonly continuous = new ContinuousSolver3();
+  private readonly continuousSettings: ContinuousSettings = { threshold: 0, target: 0 };
   /** Bodies the solver moves this step: awake dynamic bodies. */
   private readonly isSimulated = (row: number): boolean => {
     const b = this.bodies.columns;
@@ -470,6 +474,7 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
   }
 
   protected integratePositions(): void {
+    if (this.collision.continuous) this.continuous.saveStartPoses(this.bodies);
     integratePositions3(this.bodies, this.dt);
   }
 
@@ -488,6 +493,17 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
       if (areJointsSolved && minSeparation >= -3 * s.penetrationSlop) break;
     }
     updateWorldInertias3(this.bodies);
+  }
+
+  protected solveContinuous(): number {
+    return this.continuous.solve(
+      this.bodies,
+      this.colliders,
+      this.bodyColliders,
+      this.broadPhase,
+      this.canCollideContinuous,
+      this.continuousSettings,
+    );
   }
 
   protected clearForces(): void {
@@ -530,6 +546,8 @@ export class PhysicsWorld3D extends PhysicsWorldBase<
     joint.angularSlop = s.angularSlop;
     joint.maxLinearCorrection = s.maxCorrection;
     joint.maxAngularCorrection = s.maxAngularCorrection;
+    this.continuousSettings.threshold = this.collision.continuousThreshold;
+    this.continuousSettings.target = s.penetrationSlop;
   }
 
   protected jointFeatures(type: number): number {

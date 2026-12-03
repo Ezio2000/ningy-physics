@@ -181,6 +181,8 @@ export interface WorldStatistics {
   touchingContactCount: number;
   constraintCount: number;
   islandCount: number;
+  /** Bodies moved back to a time of impact by continuous collision in the last sub-step. */
+  continuousBodyCount: number;
   stepCount: number;
   /** Wall time of the last simulation step in milliseconds. */
   stepTime: number;
@@ -277,6 +279,7 @@ export abstract class PhysicsWorldBase<
     touchingContactCount: 0,
     constraintCount: 0,
     islandCount: 0,
+    continuousBodyCount: 0,
     stepCount: 0,
     stepTime: 0,
   };
@@ -599,6 +602,11 @@ export abstract class PhysicsWorldBase<
   protected abstract solveVelocities(): void;
   protected abstract integratePositions(): void;
   protected abstract solvePositions(): void;
+  /**
+   * Continuous collision after the position solve (only called while
+   * `collision.continuous` is on); returns the number of bodies moved back.
+   */
+  protected abstract solveContinuous(): number;
   protected abstract clearForces(): void;
   /** True when body `row` moves slower than the sleep thresholds (squared speeds given). */
   protected abstract isResting(
@@ -812,7 +820,14 @@ export abstract class PhysicsWorldBase<
         stage(STAGE.integratePositions, [STAGE.solveVelocities], () => this.integratePositions()),
       )
       .add(stage(STAGE.solvePositions, [STAGE.integratePositions], () => this.solvePositions()))
-      .add(stage(STAGE.sleep, [STAGE.solvePositions], () => this.stageSleep()))
+      .add(
+        stage(STAGE.continuous, [STAGE.solvePositions], () => {
+          this.statistics.continuousBodyCount = this.collision.continuous
+            ? this.solveContinuous()
+            : 0;
+        }),
+      )
+      .add(stage(STAGE.sleep, [STAGE.continuous], () => this.stageSleep()))
       .add(stage(STAGE.finalize, [STAGE.sleep], () => this.stageFinalize()));
   }
 
@@ -993,6 +1008,24 @@ export abstract class PhysicsWorldBase<
       );
     }
   }
+
+  /**
+   * Collider filter of continuous collision: both colliders solid, their
+   * layers, masks and groups accept each other, and no joint excludes the
+   * pair. Arguments are collider rows.
+   */
+  protected readonly canCollideContinuous = (a: number, b: number): boolean => {
+    const c = this.colliders.columns;
+    if (this.colliders.isSensor(a) || this.colliders.isSensor(b)) return false;
+    if (
+      !shouldCollide(c.layer[a]!, c.mask[a]!, c.group[a]!, c.layer[b]!, c.mask[b]!, c.group[b]!)
+    ) {
+      return false;
+    }
+    return (
+      this.joints.size === 0 || !this.isJointExcluded(c.body[a]! as Entity, c.body[b]! as Entity)
+    );
+  };
 
   /**
    * True when a joint without `collideConnected` connects the two bodies.
