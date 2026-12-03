@@ -239,7 +239,8 @@ export class CharacterController {
     if (wasGrounded && rise <= this.skin && delta.dot(this.up) <= 0) {
       this.snapDown(this.stepHeight, this.hit);
     }
-    if (!this.grounded) this.snapDown(2 * this.skin, this.hit);
+    // Not while rising: the snap would cancel a jump smaller than the skin.
+    if (!this.grounded && delta.dot(this.up) <= 0) this.snapDown(2 * this.skin, this.hit);
     if (this.grounded) collisions |= COLLIDED_BELOW;
     this.depenetrate();
     // The world step carries the kinematic body from `start` to the target.

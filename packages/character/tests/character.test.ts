@@ -71,6 +71,18 @@ describe("character controller", () => {
     expect(world.getPosition(character.body).x).toBeCloseTo(character.getPosition().x, 6);
   });
 
+  it("starts a jump smaller than the skin width instead of snapping back", () => {
+    const world = new PhysicsWorld3D({ gravity: [0, -G, 0], clock, timeStep: 1 / 240 });
+    const ground = world.createBody({ type: "static", position: [0, -0.5, 0] });
+    world.createCollider(ground, { shape: new BoxShape({ x: 50, y: 0.5, z: 50 }) });
+    const character = createCharacter(world, { position: [0, 0.91, 0], radius: 0.3, height: 1.8 });
+    const result = character.move([0, 4 / 240, 0], 1 / 240);
+    world.simulate();
+    expect(result.isGrounded).toBe(false);
+    expect(character.getPosition().y).toBeCloseTo(0.91 + 4 / 240, 9);
+    expect(world.getPosition(character.body).y).toBeCloseTo(0.91 + 4 / 240, 9);
+  });
+
   it("stops at walls and slides along them", () => {
     const world = level();
     staticBox(world, [3, 1, 0], [0.5, 1, 5]);
