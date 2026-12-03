@@ -415,7 +415,12 @@ export abstract class PhysicsWorldBase<
   /** Puts a dynamic body to sleep immediately; it wakes again when disturbed. */
   putToSleep(body: BodyId): void {
     const row = this.requireBody(body);
-    if (this.bodies.isDynamic(row)) this.bodies.setAwake(row, false);
+    if (!this.bodies.isDynamic(row)) return;
+    this.bodies.setAwake(row, false);
+    // Rested long enough by the sleep test's standard, or the next step's
+    // island test would wake it again.
+    const sleepTime = this.bodies.columns.sleepTime;
+    sleepTime[row] = Math.max(sleepTime[row]!, this.sleep.timeToSleep);
   }
 
   /** Moves a body into a configuration group (or out of all groups with `undefined`). */

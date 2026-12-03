@@ -274,6 +274,18 @@ describe("lifecycle", () => {
   });
 });
 
+describe("sleep", () => {
+  it("keeps an explicitly sleeping body asleep until disturbed", () => {
+    const world = new PhysicsWorld3D({ gravity: [0, -10, 0], clock: fixedClock });
+    const body = world.createBody({ position: [0, 5, 0] });
+    world.createCollider(body, { shape: new SphereShape(0.5) });
+    world.putToSleep(body);
+    for (let i = 0; i < 10; i++) world.simulate();
+    expect(world.isAwake(body)).toBe(false);
+    expect(world.getPosition(body).y).toBe(5);
+  });
+});
+
 describe("sleeping bodies losing support", () => {
   function sleepingOnGround() {
     const world = new PhysicsWorld3D({ gravity: [0, -10, 0], clock: fixedClock });
