@@ -17,6 +17,9 @@ importers:
       '@ningy/physics':
         specifier: workspace:*
         version: link:packages/physics
+      '@ningy/physics-articulation':
+        specifier: workspace:*
+        version: link:packages/articulation
       '@ningy/physics-collision':
         specifier: workspace:*
         version: link:packages/collision
@@ -74,6 +77,24 @@ importers:
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4))
+
+  packages/articulation:
+    dependencies:
+      '@ningy/physics-collision':
+        specifier: workspace:*
+        version: link:../collision
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-dynamics':
+        specifier: workspace:*
+        version: link:../dynamics
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
 
   packages/collision:
     dependencies:

@@ -1,0 +1,30 @@
+{
+  "name": "@ningy/physics-articulation",
+  "version": "0.0.0",
+  "description": "Articulated structures for Ningy Physics: jointed chains and ragdolls built from bodies, colliders and joints.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "test": "pnpm build && vitest run tests"
+  },
+  "dependencies": {
+    "@ningy/physics-collision": "workspace:*",
+    "@ningy/physics-core": "workspace:*",
+    "@ningy/physics-dynamics": "workspace:*",
+    "@ningy/physics-math": "workspace:*",
+    "@ningy/physics-world": "workspace:*"
+  }
+}
