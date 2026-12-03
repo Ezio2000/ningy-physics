@@ -56,6 +56,9 @@ importers:
       '@ningy/physics-particles':
         specifier: workspace:*
         version: link:packages/particles
+      '@ningy/physics-softbody':
+        specifier: workspace:*
+        version: link:packages/softbody
       '@ningy/physics-solver':
         specifier: workspace:*
         version: link:packages/solver
@@ -285,6 +288,21 @@ importers:
       '@ningy/physics-solver':
         specifier: workspace:*
         version: link:../solver
+      '@ningy/physics-world':
+        specifier: workspace:*
+        version: link:../world
+
+  packages/softbody:
+    dependencies:
+      '@ningy/physics-core':
+        specifier: workspace:*
+        version: link:../core
+      '@ningy/physics-math':
+        specifier: workspace:*
+        version: link:../math
+      '@ningy/physics-particles':
+        specifier: workspace:*
+        version: link:../particles
       '@ningy/physics-world':
         specifier: workspace:*
         version: link:../world
