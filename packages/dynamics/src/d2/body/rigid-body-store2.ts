@@ -66,6 +66,7 @@ export interface RigidBodyInit2 {
  */
 export class RigidBodyStore2 {
   onRemove: ((row: number, entity: Entity) => void) | undefined;
+  private massRevision = 0;
   private readonly rows: EntityRows;
   private readonly store: SoaStore<typeof RIGID_BODY_SCHEMA2>;
 
@@ -84,6 +85,11 @@ export class RigidBodyStore2 {
 
   get version(): number {
     return this.rows.version;
+  }
+
+  /** Incremented whenever mass properties (and so the centre of mass) of any body change. */
+  get massVersion(): number {
+    return this.massRevision;
   }
 
   has(entity: Entity): boolean {
@@ -209,6 +215,7 @@ export class RigidBodyStore2 {
    * bodies without mass get unit mass and no rotation.
    */
   setMassProperties(row: number, properties: MassProperties2): void {
+    this.massRevision++;
     const c = this.store.columns;
     const isDynamic = c.type[row] === BODY_DYNAMIC;
     const origin = this.getOrigin(row, ORIGIN);

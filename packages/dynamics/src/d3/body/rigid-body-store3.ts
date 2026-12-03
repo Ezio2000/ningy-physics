@@ -78,6 +78,7 @@ export class RigidBodyStore3 {
    * the body's colliders.
    */
   onRemove: ((row: number, entity: Entity) => void) | undefined;
+  private massRevision = 0;
   private readonly rows: EntityRows;
   private readonly store: SoaStore<typeof RIGID_BODY_SCHEMA3>;
 
@@ -97,6 +98,11 @@ export class RigidBodyStore3 {
 
   get version(): number {
     return this.rows.version;
+  }
+
+  /** Incremented whenever mass properties (and so the centre of mass) of any body change. */
+  get massVersion(): number {
+    return this.massRevision;
   }
 
   get byteLength(): number {
@@ -228,6 +234,7 @@ export class RigidBodyStore3 {
    * so they still fall and collide predictably.
    */
   setMassProperties(row: number, properties: MassProperties3): void {
+    this.massRevision++;
     const c = this.store.columns;
     const isDynamic = c.type[row] === BODY_DYNAMIC;
     const origin = this.getOrigin(row, ORIGIN);
