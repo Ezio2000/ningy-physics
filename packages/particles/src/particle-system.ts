@@ -1,12 +1,13 @@
 import { type CombineMode, combineMaterialValues, materialSchema } from "@ningy/physics-collision";
-import { ValidationError } from "@ningy/physics-core";
+import { ContractError, ValidationError } from "@ningy/physics-core";
+import type { SoaStoreState } from "@ningy/physics-memory";
 import { BODY_DYNAMIC, BODY_STATIC } from "@ningy/physics-dynamics";
 import type { SystemContext } from "@ningy/physics-ecs";
 import { type PhysicsWorld3D, STAGE, worldSchema } from "@ningy/physics-world";
 import { ParticleStore, type ParticleColumns } from "./particle-store.js";
 import { DistanceConstraints } from "./constraints/distance-constraints.js";
 import { VolumeConstraints } from "./constraints/volume-constraints.js";
-import { Attachments } from "./constraints/attachments.js";
+import { type AttachmentState, Attachments } from "./constraints/attachments.js";
 import { SpatialHash3 } from "./collision/spatial-hash.js";
 import { type SurfaceDistance, pointShapeDistance } from "./collision/shape-distance.js";
 
@@ -23,6 +24,20 @@ export interface ParticleConstraintSet {
   solve(particles: ParticleColumns, h: number): void;
   /** Called after velocities are derived in each sub-step (e.g. viscosity filters). */
   updateVelocities?(particles: ParticleColumns, h: number): void;
+  /** Copies the set's simulation state; sets without it cannot be saved. */
+  saveState?(): unknown;
+  /** Replaces the set's state; `state` may come from untrusted data. */
+  loadState?(state: unknown, particles: ParticleColumns, particleCount: number): void;
+}
+
+/** Plain copy of a {@link ParticleSystem3} (see `saveState`). */
+export interface ParticleSystemState {
+  readonly particles: SoaStoreState;
+  readonly distances: SoaStoreState;
+  readonly volumes: SoaStoreState;
+  readonly attachments: readonly AttachmentState[];
+  /** State of each added constraint set, in order. */
+  readonly sets: readonly unknown[];
 }
 
 export interface ParticleSystemOptions {
@@ -240,8 +255,59 @@ export class ParticleSystem3 {
     this.extraSets.push(set);
   }
 
-  /** Runs as a stage of `world` (after continuous collision) until {@link detach}. */
+  /**
+   * Copies particles, constraints, attachments and added constraint sets
+   * (memento). Between steps nothing else carries over: pairs, collider
+   * candidates and coupling offsets are rebuilt each step.
+   */
+  saveState(): ParticleSystemState {
+    const sets = this.extraSets.map((set) => {
+      if (set.saveState === undefined) {
+        throw new ContractError("A constraint set of this particle system cannot save its state");
+      }
+      return set.saveState();
+    });
+    return {
+      particles: this.particles.saveState(),
+      distances: this.distances.saveState(),
+      volumes: this.volumes.saveState(),
+      attachments: this.attachments.saveState(),
+      sets,
+    };
+  }
+
+  /** Replaces the state with `state` from {@link saveState} (it may be untrusted). */
+  loadState(state: unknown): void {
+    const s = state as ParticleSystemState;
+    if (
+      typeof state !== "object" ||
+      state === null ||
+      !Array.isArray(s.attachments) ||
+      !Array.isArray(s.sets) ||
+      s.sets.length !== this.extraSets.length
+    ) {
+      throw new ValidationError("particles", "malformed particle system state");
+    }
+    this.particles.loadState(s.particles);
+    const count = this.particles.size;
+    this.distances.loadState(s.distances, count);
+    this.volumes.loadState(s.volumes, count);
+    this.attachments.loadState(s.attachments, count);
+    this.extraSets.forEach((set, i) => {
+      if (set.loadState === undefined) {
+        throw new ContractError("A constraint set of this particle system cannot load state");
+      }
+      set.loadState(s.sets[i], this.particles.columns, count);
+    });
+  }
+
+  /**
+   * Runs as a stage of `world` (after continuous collision) until
+   * {@link detach}, and joins the world's saved state as the extension
+   * "particles:<name>".
+   */
   attach(world: PhysicsWorld3D): this {
+    world.registerStateExtension(`particles:${this.name}`, this);
     this.world = world;
     world.pipeline.add({
       name: this.name,
@@ -255,6 +321,7 @@ export class ParticleSystem3 {
   detach(): void {
     if (this.world === undefined) return;
     this.world.pipeline.remove(this.name);
+    this.world.unregisterStateExtension(`particles:${this.name}`);
     this.world = undefined;
   }
 

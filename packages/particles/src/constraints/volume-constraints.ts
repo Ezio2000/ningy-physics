@@ -1,5 +1,5 @@
 import { ValidationError } from "@ningy/physics-core";
-import { SoaStore } from "@ningy/physics-memory";
+import { SoaStore, type SoaStoreState } from "@ningy/physics-memory";
 import type { ParticleColumns } from "../particle-store.js";
 
 const SCHEMA = {
@@ -60,6 +60,10 @@ function move(x: Float64Array, particle: number, scale: number, o: number): void
  * volume stiffness and shear stiffness are set separately. Gradients:
  * ∇_b V = (c − a) × (d − a) / 6 and cyclic, ∇_a V = −(∇_b + ∇_c + ∇_d).
  */
+function isIndex(value: number | undefined, count: number): boolean {
+  return value !== undefined && Number.isInteger(value) && value >= 0 && value < count;
+}
+
 export class VolumeConstraints {
   private readonly store = new SoaStore(SCHEMA, { initialCapacity: 128 });
 
@@ -90,6 +94,27 @@ export class VolumeConstraints {
     s.restVolume[i] = volume;
     s.compliance[i] = compliance;
     return i;
+  }
+
+  /** Copies the constraints (memento). */
+  saveState(): SoaStoreState {
+    return this.store.saveState();
+  }
+
+  /** Replaces the constraints; every particle index must be below `particleCount`. */
+  loadState(state: SoaStoreState, particleCount: number): void {
+    const rows = state.rows as Record<string, Int32Array | undefined>;
+    for (let i = 0; i < state.size; i++) {
+      if (
+        !isIndex(rows.a![i]!, particleCount) ||
+        !isIndex(rows.b![i]!, particleCount) ||
+        !isIndex(rows.c![i]!, particleCount) ||
+        !isIndex(rows.d![i]!, particleCount)
+      ) {
+        throw new ValidationError("volumes", "particle index out of range");
+      }
+    }
+    this.store.loadState(state);
   }
 
   solve(particles: ParticleColumns, h: number): void {

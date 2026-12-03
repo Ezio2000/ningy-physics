@@ -1,5 +1,5 @@
 import { ValidationError } from "@ningy/physics-core";
-import { SoaStore } from "@ningy/physics-memory";
+import { SoaStore, type SoaStoreState } from "@ningy/physics-memory";
 import type { ParticleColumns } from "../particle-store.js";
 
 const SCHEMA = {
@@ -17,6 +17,10 @@ const SCHEMA = {
  * order (Gauss–Seidel); the solver uses one iteration per sub-step, so the
  * Lagrange multiplier needs no accumulation across iterations.
  */
+function isIndex(value: number | undefined, count: number): boolean {
+  return value !== undefined && Number.isInteger(value) && value >= 0 && value < count;
+}
+
 export class DistanceConstraints {
   private readonly store = new SoaStore(SCHEMA, { initialCapacity: 256 });
 
@@ -57,6 +61,22 @@ export class DistanceConstraints {
   }
 
   /** One XPBD sweep with sub-step `h`. */
+  /** Copies the constraints (memento). */
+  saveState(): SoaStoreState {
+    return this.store.saveState();
+  }
+
+  /** Replaces the constraints; every particle index must be below `particleCount`. */
+  loadState(state: SoaStoreState, particleCount: number): void {
+    const rows = state.rows as Record<string, Int32Array | undefined>;
+    for (let i = 0; i < state.size; i++) {
+      if (!isIndex(rows.a![i]!, particleCount) || !isIndex(rows.b![i]!, particleCount)) {
+        throw new ValidationError("distances", "particle index out of range");
+      }
+    }
+    this.store.loadState(state);
+  }
+
   solve(particles: ParticleColumns, h: number): void {
     const c = this.store.columns;
     const x = particles.position;

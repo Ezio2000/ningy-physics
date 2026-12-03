@@ -1,6 +1,6 @@
 import { materialSchema } from "@ningy/physics-collision";
 import { ValidationError } from "@ningy/physics-core";
-import { type SoaColumns, SoaStore } from "@ningy/physics-memory";
+import { type SoaColumns, SoaStore, type SoaStoreState } from "@ningy/physics-memory";
 
 /**
  * Particle columns. `previous` holds the position at the start of the
@@ -94,6 +94,16 @@ export class ParticleStore {
     c.position[i] = c.previous[i] = x;
     c.position[i + 1] = c.previous[i + 1] = y;
     c.position[i + 2] = c.previous[i + 2] = z;
+  }
+
+  /** Copies all particles (memento). */
+  saveState(): SoaStoreState {
+    return this.store.saveState();
+  }
+
+  /** Replaces all particles with `state` from {@link saveState}. */
+  loadState(state: SoaStoreState): void {
+    this.store.loadState(state);
   }
 
   dispose(): void {

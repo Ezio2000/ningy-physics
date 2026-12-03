@@ -16,6 +16,16 @@ interface Attachment {
 
 const TARGET = new Float64Array(3);
 
+/** Plain copy of one attachment (see {@link Attachments.saveState}). */
+export interface AttachmentState {
+  readonly particle: number;
+  readonly point: readonly [number, number, number];
+  /** Body handle, or `null` for a world point. */
+  readonly body: number | null;
+  readonly compliance: number;
+  readonly isTwoWay: boolean;
+}
+
 /**
  * Pins particles to world points or to points on rigid bodies (XPBD point
  * constraint with compliance). Body targets follow the body pose each
@@ -86,6 +96,45 @@ export class Attachments {
       if (a.body !== undefined && world.hasBody(a.body))
         rows[a.particle] = world.bodies.rowOf(a.body);
     }
+  }
+
+  /** Copies the attachments (memento); reaction impulses are empty between steps. */
+  saveState(): AttachmentState[] {
+    return this.list.map((a) => ({
+      particle: a.particle,
+      point: [a.point[0], a.point[1], a.point[2]],
+      body: a.body ?? null,
+      compliance: a.compliance,
+      isTwoWay: a.isTwoWay,
+    }));
+  }
+
+  /** Replaces the attachments; particle indices must be below `particleCount`. */
+  loadState(state: readonly AttachmentState[], particleCount: number): void {
+    const list: Attachment[] = [];
+    for (const a of state) {
+      const isValid =
+        Number.isInteger(a.particle) &&
+        a.particle >= 0 &&
+        a.particle < particleCount &&
+        Array.isArray(a.point) &&
+        a.point.length === 3 &&
+        a.point.every((v) => Number.isFinite(v)) &&
+        (a.body === null || Number.isInteger(a.body)) &&
+        a.compliance >= 0 &&
+        typeof a.isTwoWay === "boolean";
+      if (!isValid) throw new ValidationError("attachments", "malformed attachment");
+      list.push({
+        particle: a.particle,
+        point: [a.point[0], a.point[1], a.point[2]],
+        body: a.body === null ? undefined : (a.body as BodyId),
+        compliance: a.compliance,
+        isTwoWay: a.isTwoWay,
+      });
+    }
+    this.list.length = 0;
+    this.list.push(...list);
+    this.impulses.fill(0);
   }
 
   /** One XPBD sweep; `world` resolves body targets. */
