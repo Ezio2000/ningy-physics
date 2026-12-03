@@ -17,24 +17,28 @@ constraints (core, memory, collision)
 solver (config, constraints)
 world (core, math, geometry, ecs, config, collision, dynamics, constraints, solver)
 diagnostics (core, math, ecs, config, collision, dynamics, constraints, world)
+articulation / vehicle / character (world 及其下层包的公开 API)
 physics (公共入口)
 ```
 
-| 包          | 职责                                                                  |
-| ----------- | --------------------------------------------------------------------- |
-| core        | 代际句柄、稀疏集、队列、位集合、哈希、确定性随机数、契约错误          |
-| memory      | 对齐的 SoA 缓冲区、稠密表、块 / 线性 / 分块分配器、对象池、实体行索引 |
-| math        | 向量、矩阵、四元数、变换、特征分解、线性方程组、求根、积分器          |
-| geometry    | 包围盒、最近点、射线、支撑映射、质量属性、凸包、GJK / EPA、撞击时刻   |
-| ecs         | 实体、组件存储、缓存查询、系统调度、命令缓冲、资源、事件              |
-| config      | 参数 Schema、分层配置、事务、预设、快照                               |
-| dynamics    | 刚体存储、质量与惯性、积分内核、力场                                  |
-| collision   | 形状、碰撞体存储、Broad / Narrow Phase、持久接触、查询                |
-| constraints | 接触约束行与关节存储（雅可比、有效质量、软约束系数、热启动数据）      |
-| solver      | 接触求解策略（顺序冲量）与关节速度 / 位置内核                         |
-| world       | 物理世界外观、模拟管线、固定步长、物理岛与休眠、关节图、连续碰撞      |
-| diagnostics | 阶段剖析、误差与守恒指标、监视器、调试绘制、Parameter Lab             |
-| physics     | 统一入口、工厂、公共 API 聚合                                         |
+| 包           | 职责                                                                  |
+| ------------ | --------------------------------------------------------------------- |
+| core         | 代际句柄、稀疏集、队列、位集合、哈希、确定性随机数、契约错误          |
+| memory       | 对齐的 SoA 缓冲区、稠密表、块 / 线性 / 分块分配器、对象池、实体行索引 |
+| math         | 向量、矩阵、四元数、变换、特征分解、线性方程组、求根、积分器          |
+| geometry     | 包围盒、最近点、射线、支撑映射、质量属性、凸包、GJK / EPA、撞击时刻   |
+| ecs          | 实体、组件存储、缓存查询、系统调度、命令缓冲、资源、事件              |
+| config       | 参数 Schema、分层配置、事务、预设、快照                               |
+| dynamics     | 刚体存储、质量与惯性、积分内核、力场                                  |
+| collision    | 形状、碰撞体存储、Broad / Narrow Phase、持久接触、查询                |
+| constraints  | 接触约束行与关节存储（雅可比、有效质量、软约束系数、热启动数据）      |
+| solver       | 接触求解策略（顺序冲量）与关节速度 / 位置内核                         |
+| world        | 物理世界外观、模拟管线、固定步长、物理岛与休眠、关节图、连续碰撞      |
+| diagnostics  | 阶段剖析、误差与守恒指标、监视器、调试绘制、Parameter Lab             |
+| articulation | 链条与布娃娃构建器                                                    |
+| vehicle      | 射线车辆（悬挂、轮胎摩擦圆、发动机、制动、转向）                      |
+| character    | 运动学胶囊角色控制器（collide and slide、台阶、斜坡、贴地）           |
+| physics      | 统一入口、工厂、公共 API 聚合                                         |
 
 ## 多范式分工
 
