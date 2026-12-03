@@ -1,6 +1,15 @@
-import { DenseArray } from "@ningy/physics-core";
+import { DenseArray, ValidationError } from "@ningy/physics-core";
 import type { SoaColumns, SoaSchema } from "../layout/soa-layout.js";
-import { SoaBuffer, type SoaBufferOptions } from "../buffer/soa-buffer.js";
+import { SoaBuffer, type SoaBufferOptions, type SoaRows } from "../buffer/soa-buffer.js";
+
+/** Plain copy of a {@link BlockAllocator}: blocks below the high-water mark. */
+export interface BlockAllocatorState {
+  /** 1 for allocated blocks. */
+  readonly allocated: Uint8Array;
+  /** Free list; the last entry is reused first. */
+  readonly freeBlocks: Int32Array;
+  readonly rows: SoaRows;
+}
 
 /**
  * Fixed-size records with stable indices. Freed blocks are recycled LIFO and
@@ -64,6 +73,36 @@ export class BlockAllocator<S extends SoaSchema> {
     this.allocated[index] = 0;
     this.freeBlocks.push(index);
     this.liveCount--;
+  }
+
+  /** Copies the blocks below the high-water mark and the free list (memento). */
+  saveState(): BlockAllocatorState {
+    return {
+      allocated: this.allocated.slice(0, this.highWater),
+      freeBlocks: this.freeBlocks.saveState(),
+      rows: this.storage.saveRows(this.highWater),
+    };
+  }
+
+  /** Replaces all blocks with `state` from {@link saveState}; indices are preserved. */
+  loadState(state: BlockAllocatorState): void {
+    const count = state.allocated.length;
+    for (const block of state.freeBlocks) {
+      if (!(block >= 0 && block < count) || state.allocated[block] !== 0) {
+        throw new ValidationError("blocks", "free block out of range or allocated");
+      }
+    }
+    this.storage.loadRows(state.rows, count);
+    if (this.allocated.length < this.storage.capacity) {
+      this.allocated = new Uint8Array(this.storage.capacity);
+    }
+    this.allocated.fill(0);
+    this.allocated.set(state.allocated);
+    this.freeBlocks.loadState(state.freeBlocks);
+    this.highWater = count;
+    let live = 0;
+    for (let i = 0; i < count; i++) live += state.allocated[i] === 1 ? 1 : 0;
+    this.liveCount = live;
   }
 
   clear(): void {

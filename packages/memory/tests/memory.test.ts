@@ -3,6 +3,7 @@ import {
   ArenaAllocator,
   BlockAllocator,
   COLUMN_ALIGNMENT,
+  EntityRows,
   LinearAllocator,
   MemoryStatistics,
   ObjectPool,
@@ -10,6 +11,7 @@ import {
   describeFields,
   soaByteLength,
 } from "@ningy/physics-memory";
+import { type Entity, ValidationError } from "@ningy/physics-core";
 
 const bodySchema = {
   position: { type: "f64", components: 3 },
@@ -136,5 +138,71 @@ describe("ObjectPool", () => {
     expect(again.value).toBe(0);
     pool.acquire();
     expect(created).toBe(2);
+  });
+});
+
+describe("mementos", () => {
+  const SCHEMA = { position: { type: "f64", components: 3 }, flags: "u8" } as const;
+
+  it("restores SoA store rows and rejects mismatched columns", () => {
+    const store = new SoaStore(SCHEMA, { initialCapacity: 2 });
+    for (let i = 0; i < 3; i++) {
+      const row = store.push();
+      store.columns.position.set([i, i + 0.5, -i - 1], row * 3);
+      store.columns.flags[row] = i + 1;
+    }
+    const saved = store.saveState();
+    store.swapRemove(0);
+    store.columns.position[0] = 99;
+    const restored = new SoaStore(SCHEMA, { initialCapacity: 1 });
+    for (const target of [store, restored]) {
+      target.loadState(saved);
+      expect(target.size).toBe(3);
+      expect([...target.columns.position.subarray(0, 9)]).toEqual([
+        0, 0.5, -1, 1, 1.5, -2, 2, 2.5, -3,
+      ]);
+      expect([...target.columns.flags.subarray(0, 3)]).toEqual([1, 2, 3]);
+    }
+    expect(() => store.loadState({ size: 3, rows: { position: new Float64Array(9) } })).toThrow(
+      ValidationError,
+    );
+    expect(() =>
+      store.loadState({
+        size: 3,
+        rows: { position: new Float32Array(9), flags: new Uint8Array(3) },
+      }),
+    ).toThrow(ValidationError);
+  });
+
+  it("restores entity rows and advances their version", () => {
+    const rows = new EntityRows(2);
+    rows.insert(10 as Entity, 1);
+    rows.insert(20 as Entity, 2);
+    const saved = rows.saveState();
+    rows.remove(10 as Entity);
+    const version = rows.version;
+    rows.loadState(saved);
+    expect(rows.version).toBeGreaterThan(version);
+    expect(rows.entityAt(0)).toBe(10);
+    expect(rows.changedTick(1)).toBe(2);
+  });
+
+  it("restores block allocators with their indices and free list", () => {
+    const blocks = new BlockAllocator(SCHEMA, { initialCapacity: 1 });
+    const a = blocks.allocate();
+    const b = blocks.allocate();
+    blocks.allocate();
+    blocks.columns.flags[a] = 7;
+    blocks.free(b);
+    const saved = blocks.saveState();
+    blocks.free(a);
+    const fresh = new BlockAllocator(SCHEMA);
+    for (const target of [blocks, fresh]) {
+      target.loadState(saved);
+      expect(target.size).toBe(2);
+      expect(target.isAllocated(b)).toBe(false);
+      expect(target.columns.flags[a]).toBe(7);
+      expect(target.allocate()).toBe(b);
+    }
   });
 });

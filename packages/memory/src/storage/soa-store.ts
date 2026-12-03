@@ -1,5 +1,11 @@
 import type { SoaColumns, SoaSchema } from "../layout/soa-layout.js";
-import { SoaBuffer, type SoaBufferOptions } from "../buffer/soa-buffer.js";
+import { SoaBuffer, type SoaBufferOptions, type SoaRows } from "../buffer/soa-buffer.js";
+
+/** Plain copy of a {@link SoaStore}: its live rows. */
+export interface SoaStoreState {
+  readonly size: number;
+  readonly rows: SoaRows;
+}
 
 /**
  * Dense SoA table: rows `[0, size)` are live and contiguous, so kernels scan
@@ -79,6 +85,17 @@ export class SoaStore<S extends SoaSchema> {
 
   clear(): void {
     this.count = 0;
+  }
+
+  /** Copies the live rows (memento). */
+  saveState(): SoaStoreState {
+    return { size: this.count, rows: this.storage.saveRows(this.count) };
+  }
+
+  /** Replaces the live rows with `state` from {@link saveState}. */
+  loadState(state: SoaStoreState): void {
+    this.storage.loadRows(state.rows, state.size);
+    this.count = state.size;
   }
 
   dispose(): void {

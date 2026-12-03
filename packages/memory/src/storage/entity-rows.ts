@@ -1,4 +1,10 @@
-import { DenseArray, type Entity, SparseSet } from "@ningy/physics-core";
+import { DenseArray, type Entity, SparseSet, ValidationError } from "@ningy/physics-core";
+
+/** Plain copy of {@link EntityRows}: entities and change ticks in row order. */
+export interface EntityRowsState {
+  readonly entities: Float64Array;
+  readonly ticks: Uint32Array;
+}
 
 /**
  * Entity → dense row index with per-row change ticks and a membership
@@ -61,5 +67,24 @@ export class EntityRows {
 
   markChanged(row: number, tick: number): void {
     this.ticks.set(row, tick);
+  }
+
+  /** Copies entities and ticks in row order (memento). */
+  saveState(): EntityRowsState {
+    return { entities: this.set.saveState(), ticks: this.ticks.saveState() };
+  }
+
+  /**
+   * Replaces the rows with `state` from {@link saveState}. The version
+   * still advances (it is an invalidation stamp, never rewound), so caches
+   * keyed on it see the change.
+   */
+  loadState(state: EntityRowsState): void {
+    if (state.ticks.length !== state.entities.length) {
+      throw new ValidationError("rows", "entity and tick counts differ");
+    }
+    this.set.loadState(state.entities);
+    this.ticks.loadState(state.ticks);
+    this.revision++;
   }
 }

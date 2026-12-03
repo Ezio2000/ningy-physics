@@ -1,4 +1,4 @@
-import type { NumericTypedArray } from "@ningy/physics-core";
+import { type NumericTypedArray, ValidationError } from "@ningy/physics-core";
 import {
   type FieldLayout,
   type SoaColumns,
@@ -8,6 +8,9 @@ import {
   soaByteLength,
 } from "../layout/soa-layout.js";
 import type { MemoryStatistics } from "./memory-statistics.js";
+
+/** Copies of the first rows of every column, keyed by field name. */
+export type SoaRows = Readonly<Record<string, NumericTypedArray>>;
 
 /** Options shared by SoA-backed containers. */
 export interface SoaBufferOptions {
@@ -100,6 +103,39 @@ export class SoaBuffer<S extends SoaSchema> {
         column[b * c + k] = t;
       }
     }
+  }
+
+  /** Copies rows `[0, count)` of every column. */
+  saveRows(count: number): SoaRows {
+    const rows: Record<string, NumericTypedArray> = {};
+    for (const field of this.fields) {
+      rows[field.name] = this.column(field.name).slice(0, count * field.components);
+    }
+    return rows;
+  }
+
+  /**
+   * Replaces rows `[0, count)` with `rows` from {@link saveRows}; every
+   * field must be present with its element type and `count` rows. Rows at
+   * and above `count` keep unspecified contents.
+   */
+  loadRows(rows: SoaRows, count: number): void {
+    if (!(Number.isInteger(count) && count >= 0)) {
+      throw new ValidationError("rows", "expected a non-negative row count");
+    }
+    for (const field of this.fields) {
+      const data = rows[field.name];
+      const expected = this.column(field.name);
+      if (
+        data === undefined ||
+        data.constructor !== expected.constructor ||
+        data.length !== count * field.components
+      ) {
+        throw new ValidationError(`rows.${field.name}`, "missing or mismatched column");
+      }
+    }
+    this.reserve(count, 0);
+    for (const field of this.fields) this.column(field.name).set(rows[field.name]!);
   }
 
   /** Releases the reported bytes; the buffer must not be used afterwards. */
