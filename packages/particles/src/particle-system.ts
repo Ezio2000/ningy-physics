@@ -244,6 +244,12 @@ export class ParticleSystem3 {
   private readonly queried = new Float64Array(6);
   /** Largest distance a collider swept during this step's rigid step. */
   private sweep = 0;
+  /** Particle positions the pair candidates were gathered at. */
+  private pairOrigin = new Float64Array(0);
+  /** Motion margin of the pair candidates. */
+  private pairMargin = 0;
+  /** Whether any pair can collide this step (more than one phase). */
+  private hasPairs = false;
   /** Non-sensor colliders in the world this step. */
   private solidCount = 0;
 
@@ -391,7 +397,10 @@ export class ParticleSystem3 {
       this.volumes.solve(p, h);
       this.attachments.solve(p, h, this.world);
       for (const set of this.extraSets) set.solve(p, h);
-      if (this.particleCollision) this.solvePairs(p);
+      if (this.particleCollision) {
+        if (this.hasPairs && this.hasConstraints()) this.refreshPairs(p, n);
+        this.solvePairs(p);
+      }
       this.addEscapedColliders(p, n, dt - (s + 1) * h);
       if (this.candidates.length > 0) this.solveColliders(p, n, h);
       const inverseH = 1 / h;
@@ -464,7 +473,11 @@ export class ParticleSystem3 {
     const first = p.phase[0]!;
     let canCollide = first === 0;
     for (let i = 1; i < n && !canCollide; i++) canCollide = p.phase[i] !== first;
+    this.hasPairs = canCollide;
     if (!canCollide) return;
+    this.pairMargin = margin;
+    if (this.pairOrigin.length < n * 3) this.pairOrigin = new Float64Array(p.position.length);
+    this.pairOrigin.set(p.position.subarray(0, n * 3));
     let maxRadius = 0;
     for (let i = 0; i < n; i++) maxRadius = Math.max(maxRadius, p.radius[i]!);
     const closing = 2 * margin;
@@ -494,6 +507,36 @@ export class ParticleSystem3 {
         this.pairs[this.pairCount * 2 + 1] = j;
         this.pairCount++;
       });
+    }
+  }
+
+  private hasConstraints(): boolean {
+    return (
+      this.distances.size > 0 ||
+      this.volumes.size > 0 ||
+      this.attachments.size > 0 ||
+      this.extraSets.length > 0
+    );
+  }
+
+  /**
+   * Pairs farther apart than the radii plus twice the margin were left out,
+   * which holds while no particle moves farther than the margin. Constraint
+   * projection can move one farther: then the pairs are gathered again
+   * around the current positions.
+   */
+  private refreshPairs(p: ParticleColumns, n: number): void {
+    const x = p.position;
+    const origin = this.pairOrigin;
+    const limit = this.pairMargin * this.pairMargin;
+    for (let o = 0; o < n * 3; o += 3) {
+      const dx = x[o]! - origin[o]!;
+      const dy = x[o + 1]! - origin[o + 1]!;
+      const dz = x[o + 2]! - origin[o + 2]!;
+      if (dx * dx + dy * dy + dz * dz > limit) {
+        this.findPairs(p, n, this.pairMargin);
+        return;
+      }
     }
   }
 

@@ -157,6 +157,16 @@ describe("XPBD particle system", () => {
     expect(world.raycast([x + 0.09, 0, -1], [0, 0, 1], 2)?.body).toBe(ball);
   });
 
+  it("collides particles that constraints moved together", () => {
+    const system = new ParticleSystem3({ gravity: [0, 0, 0], substeps: 1 });
+    const a = system.particles.add({ position: [0, 0, 0], mass: 1, radius: 0.1 });
+    const b = system.particles.add({ position: [1.1, 0, 0], mass: 1, radius: 0.1 });
+    system.attachments.attachToPoint(a, [1, 0, 0]);
+    system.step(1 / 60);
+    const x = system.particles.columns.position;
+    expect(x[b * 3]! - x[a * 3]!).toBeGreaterThanOrEqual(0.2 - 1e-9);
+  });
+
   it("separates particles whose centres coincide", () => {
     const system = new ParticleSystem3({ gravity: [0, 0, 0] });
     const a = system.particles.add({ position: [0, 0, 0], mass: 1, radius: 0.1 });
