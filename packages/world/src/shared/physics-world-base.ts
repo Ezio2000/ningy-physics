@@ -1030,7 +1030,6 @@ export abstract class PhysicsWorldBase<
     });
     this.tracker.take();
     this.refreshSettings();
-    this.broadPhase.margin = this.collision.aabbMargin;
   }
 
   // ---------------------------------------------------------------- stages
@@ -1090,8 +1089,10 @@ export abstract class PhysicsWorldBase<
   }
 
   private stageConfiguration(): void {
-    if (this.tracker.hasPending) this.applyChanges(this.tracker.take());
+    // Settings first: applying changes (e.g. rebuilding the broad phase)
+    // reads the new values.
     this.refreshSettings();
+    if (this.tracker.hasPending) this.applyChanges(this.tracker.take());
     this.syncColliderBodyRows();
     this.syncJointBodyRows();
   }
@@ -1315,6 +1316,13 @@ export abstract class PhysicsWorldBase<
     this.collision = store.resolve(collisionSchema, { system: "collision" });
     this.sleep = store.resolve(sleepSchema, { system: "sleep" });
     this.material = store.resolve(materialSchema);
+    // The only place the margin is set. Fat bounds must reach at least the
+    // speculative distance, or the broad phase drops pairs the narrow phase
+    // would keep as speculative contacts.
+    this.broadPhase.margin = Math.max(
+      this.collision.aabbMargin,
+      this.collision.speculativeDistance,
+    );
     this.onSettingsRefreshed();
   }
 
@@ -1334,7 +1342,10 @@ export abstract class PhysicsWorldBase<
       } else if (change.schema === materialSchema.id) {
         if (change.level === "object") colliders.add(change.target as Entity);
         else allColliders = true;
-      } else if (change.schema === collisionSchema.id && change.key === "aabbMargin") {
+      } else if (
+        change.schema === collisionSchema.id &&
+        (change.key === "aabbMargin" || change.key === "speculativeDistance")
+      ) {
         rebuildBroadPhase = true;
       }
     }
@@ -1388,7 +1399,6 @@ export abstract class PhysicsWorldBase<
   }
 
   private rebuildBroadPhase(): void {
-    this.broadPhase.margin = this.collision.aabbMargin;
     const c = this.colliders.columns;
     for (let row = 0; row < this.colliders.size; row++) {
       this.broadPhase.destroyProxy(c.proxy[row]!);

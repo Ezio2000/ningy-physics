@@ -13,7 +13,7 @@ export const collisionSchema = defineSchema("collision", {
     recommended: [0.02, 0.5],
     unit: "m",
     description:
-      "Fat AABB margin. Larger margins re-insert moving proxies less often but report more candidate pairs.",
+      "Fat AABB margin (never below speculativeDistance). Larger margins re-insert moving proxies less often but report more candidate pairs.",
     update: "rebuild",
   }),
   speculativeDistance: float({

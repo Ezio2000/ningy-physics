@@ -363,6 +363,33 @@ describe("queries, ECS integration and determinism", () => {
     expect(down?.point.y).toBeCloseTo(0, 12);
   });
 
+  it("applies a runtime broad-phase margin and covers the speculative distance", () => {
+    const world = new PhysicsWorld3D({ clock: fixedClock });
+    world.configure({ collision: { aabbMargin: 0.5 } });
+    world.simulate();
+    world.simulate();
+    expect(world.broadPhase.margin).toBe(0.5);
+    const restored = new PhysicsWorld3D({ clock: fixedClock });
+    restored.loadState(world.saveState());
+    expect(restored.broadPhase.margin).toBe(0.5);
+  });
+
+  it("keeps speculative contacts when the margin is below the speculative distance", () => {
+    const world = new PhysicsWorld3D({
+      gravity: [0, 0, 0],
+      timeStep: 0.1,
+      collision: { aabbMargin: 0, speculativeDistance: 0.02 },
+      clock: fixedClock,
+    });
+    const wall = world.createBody({ type: "static" });
+    world.createCollider(wall, { shape: new SphereShape(1) });
+    const ball = world.createBody({ position: [2.01, 0, 0], linearVelocity: [-0.2, 0, 0] });
+    world.createCollider(ball, { shape: new SphereShape(1) });
+    world.simulate();
+    expect(world.statistics.contactCount).toBe(1);
+    expect(world.getPosition(ball).x).toBeGreaterThanOrEqual(2 - 1e-6);
+  });
+
   it("queries the collider poses of the last step", () => {
     const world = new PhysicsWorld3D({ gravity: [0, 0, 0], timeStep: 0.1, clock: fixedClock });
     const mover = world.createBody({ type: "kinematic", linearVelocity: [100, 0, 0] });
