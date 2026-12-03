@@ -156,7 +156,7 @@ describe("integration", () => {
 });
 
 describe("force fields", () => {
-  it("accumulate forces from several fields", () => {
+  it("compose velocity changes from several fields", () => {
     const store = new RigidBodyStore3();
     store.insert(
       entity(1),
@@ -167,12 +167,15 @@ describe("force fields", () => {
       0,
       boxMassProperties(new Vector3(0.5, 0.5, 0.5), 2, new MassProperties3()),
     );
-    new UniformAccelerationField3(new Vector3(0, 0, 3)).apply(store);
-    new PointGravityField3(new Vector3(), 8).apply(store);
-    new DragField3(0.5).apply(store);
-    const f = store.columns.force;
-    expect(f[2]).toBeCloseTo(6, 12);
-    expect(f[0]).toBeCloseTo((-2 * 8) / 4 - 0.5, 12);
+    // Mass 2, dt 1: +3 along z, then -μ·r/|r|³ = -2 along x, then drag
+    // -k·u/m = -0.25·(-1, 0, 3).
+    new UniformAccelerationField3(new Vector3(0, 0, 3)).apply(store, 1);
+    new PointGravityField3(new Vector3(), 8).apply(store, 1);
+    new DragField3(0.5).apply(store, 1);
+    const v = store.columns.linearVelocity;
+    expect(v[0]).toBeCloseTo(-0.75, 12);
+    expect(v[2]).toBeCloseTo(2.25, 12);
+    expect(store.columns.force[0]).toBe(0);
   });
 
   it("pushes bodies radially and wakes them with explosions", () => {

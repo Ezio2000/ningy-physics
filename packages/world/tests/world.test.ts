@@ -3,6 +3,7 @@ import { ContractError, ValidationError } from "@ningy/physics-core";
 import { BoxShape, CapsuleShape, SphereShape } from "@ningy/physics-collision";
 import { defineObjectComponent } from "@ningy/physics-ecs";
 import { solverSchema } from "@ningy/physics-solver";
+import { UniformAccelerationField3 } from "@ningy/physics-dynamics";
 import { PhysicsWorld3D, RigidBody3, STAGE } from "@ningy/physics-world";
 
 const fixedClock = () => 0;
@@ -253,6 +254,31 @@ describe("lifecycle", () => {
     world.simulate();
     world.dispose();
     expect(() => world.step(1)).toThrow(ContractError);
+  });
+});
+
+describe("forces across substeps", () => {
+  function pushedVelocity(substeps: number, field: boolean): number {
+    const world = new PhysicsWorld3D({
+      gravity: [0, 0, 0],
+      timeStep: 0.1,
+      substeps,
+      body: { linearDamping: 0, angularDamping: 0 },
+      clock: fixedClock,
+    });
+    const body = world.createBody();
+    world.createCollider(body, { shape: new BoxShape({ x: 0.5, y: 0.5, z: 0.5 }) });
+    if (field) world.forceFields.push(new UniformAccelerationField3({ x: 10, y: 0, z: 0 }));
+    else world.applyForce(body, [10 * world.getMass(body), 0, 0]);
+    world.simulate();
+    return world.getLinearVelocity(body).x;
+  }
+
+  it("applies API forces and force fields for the whole fixed step", () => {
+    for (const substeps of [1, 2, 4]) {
+      expect(pushedVelocity(substeps, false)).toBeCloseTo(1, 12);
+      expect(pushedVelocity(substeps, true)).toBeCloseTo(1, 12);
+    }
   });
 });
 

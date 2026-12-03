@@ -88,16 +88,17 @@ describe("2D integration", () => {
 });
 
 describe("2D force fields", () => {
-  it("applies F = m·a to awake dynamic bodies only", () => {
+  it("accelerates awake dynamic bodies only", () => {
     const store = new RigidBodyStore2();
     store.insert(entity(1), { type: BODY_DYNAMIC }, 0);
     store.insert(entity(2), { type: BODY_STATIC }, 0);
     store.insert(entity(3), { type: BODY_DYNAMIC }, 0);
     store.setMassProperties(0, polygonMassProperties(square, 3, new MassProperties2()));
     store.setAwake(2, false);
-    new UniformAccelerationField2(new Vector2(2, -1)).apply(store);
-    const f = store.columns.force;
-    expect([f[0], f[1]]).toEqual([6, -3]);
-    expect([f[2], f[3], f[4], f[5]]).toEqual([0, 0, 0, 0]);
+    new UniformAccelerationField2(new Vector2(2, -1)).apply(store, 0.5);
+    const v = store.columns.linearVelocity;
+    expect([v[0], v[1]]).toEqual([1, -0.5]);
+    expect([v[2], v[3], v[4], v[5]]).toEqual([0, 0, 0, 0]);
+    expect([...store.columns.force]).toEqual(new Array(store.columns.force.length).fill(0));
   });
 });

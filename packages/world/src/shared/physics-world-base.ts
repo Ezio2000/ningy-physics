@@ -1047,6 +1047,9 @@ export abstract class PhysicsWorldBase<
         this.stepping = false;
       }
     }
+    // Forces and torques applied through the API act for the whole fixed
+    // step, i.e. on every substep.
+    this.clearForces();
     this.statistics.stepCount++;
     this.statistics.stepTime = this.clock() - start;
   }
@@ -1184,7 +1187,6 @@ export abstract class PhysicsWorldBase<
   }
 
   private stageFinalize(): void {
-    this.clearForces();
     const s = this.statistics;
     s.bodyCount = this.bodies.size;
     s.colliderCount = this.colliders.size;

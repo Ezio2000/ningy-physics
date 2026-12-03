@@ -3,9 +3,12 @@ import { BODY_AWAKE, BODY_DYNAMIC } from "../../shared/body-type.js";
 import type { RigidBodyStore3 } from "../body/rigid-body-store3.js";
 
 /**
- * Contributes forces to awake dynamic bodies before velocity integration.
- * Fields write into the force/torque accumulators, so any number of them
- * compose additively; world gravity is applied by the integrator itself.
+ * Accelerates awake dynamic bodies before velocity integration: `apply`
+ * adds the field's velocity change over `dt` to each body (Δv = F·m⁻¹·dt).
+ * Fields write velocities, not the force accumulators, because those hold
+ * forces applied through the world API for a whole fixed step, while fields
+ * run once per substep. Any number of fields compose additively; world
+ * gravity is applied by the integrator itself.
  */
 export interface ForceField3 {
   apply(bodies: RigidBodyStore3, dt: number): void;
@@ -29,14 +32,15 @@ function forEachAwakeDynamic(
 export class UniformAccelerationField3 implements ForceField3 {
   constructor(readonly acceleration: Vector3Like) {}
 
-  apply(bodies: RigidBodyStore3): void {
-    const { force, mass } = bodies.columns;
-    const { x, y, z } = this.acceleration;
-    forEachAwakeDynamic(bodies, (row, i) => {
-      const m = mass[row]!;
-      force[i] = force[i]! + m * x;
-      force[i + 1] = force[i + 1]! + m * y;
-      force[i + 2] = force[i + 2]! + m * z;
+  apply(bodies: RigidBodyStore3, dt: number): void {
+    const v = bodies.columns.linearVelocity;
+    const x = this.acceleration.x * dt;
+    const y = this.acceleration.y * dt;
+    const z = this.acceleration.z * dt;
+    forEachAwakeDynamic(bodies, (_row, i) => {
+      v[i] = v[i]! + x;
+      v[i + 1] = v[i + 1]! + y;
+      v[i + 2] = v[i + 2]! + z;
     });
   }
 }
@@ -53,19 +57,19 @@ export class PointGravityField3 implements ForceField3 {
     readonly minRadius = 0.1,
   ) {}
 
-  apply(bodies: RigidBodyStore3): void {
-    const { force, mass, position } = bodies.columns;
+  apply(bodies: RigidBodyStore3, dt: number): void {
+    const { linearVelocity: v, position } = bodies.columns;
     const minRadiusSquared = this.minRadius * this.minRadius;
-    forEachAwakeDynamic(bodies, (row, i) => {
+    forEachAwakeDynamic(bodies, (_row, i) => {
       const dx = this.center.x - position[i]!;
       const dy = this.center.y - position[i + 1]!;
       const dz = this.center.z - position[i + 2]!;
       const distanceSquared = Math.max(dx * dx + dy * dy + dz * dz, minRadiusSquared);
       const scale =
-        (mass[row]! * this.gravitationalParameter) / (distanceSquared * Math.sqrt(distanceSquared));
-      force[i] = force[i]! + dx * scale;
-      force[i + 1] = force[i + 1]! + dy * scale;
-      force[i + 2] = force[i + 2]! + dz * scale;
+        (this.gravitationalParameter * dt) / (distanceSquared * Math.sqrt(distanceSquared));
+      v[i] = v[i]! + dx * scale;
+      v[i + 1] = v[i + 1]! + dy * scale;
+      v[i + 2] = v[i + 2]! + dz * scale;
     });
   }
 }
@@ -81,18 +85,21 @@ export class DragField3 implements ForceField3 {
     readonly mediumVelocity: Vector3Like = { x: 0, y: 0, z: 0 },
   ) {}
 
-  apply(bodies: RigidBodyStore3): void {
-    const { force, linearVelocity: v } = bodies.columns;
+  apply(bodies: RigidBodyStore3, dt: number): void {
+    const { inverseMass, linearVelocity: v } = bodies.columns;
     const medium = this.mediumVelocity;
-    forEachAwakeDynamic(bodies, (_row, i) => {
+    forEachAwakeDynamic(bodies, (row, i) => {
       const ux = v[i]! - medium.x;
       const uy = v[i + 1]! - medium.y;
       const uz = v[i + 2]! - medium.z;
       const k =
-        this.linearCoefficient + this.quadraticCoefficient * Math.sqrt(ux * ux + uy * uy + uz * uz);
-      force[i] = force[i]! - k * ux;
-      force[i + 1] = force[i + 1]! - k * uy;
-      force[i + 2] = force[i + 2]! - k * uz;
+        (this.linearCoefficient +
+          this.quadraticCoefficient * Math.sqrt(ux * ux + uy * uy + uz * uz)) *
+        inverseMass[row]! *
+        dt;
+      v[i] = v[i]! - k * ux;
+      v[i + 1] = v[i + 1]! - k * uy;
+      v[i + 2] = v[i + 2]! - k * uz;
     });
   }
 }
