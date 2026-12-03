@@ -363,6 +363,16 @@ describe("queries, ECS integration and determinism", () => {
     expect(down?.point.y).toBeCloseTo(0, 12);
   });
 
+  it("queries the collider poses of the last step", () => {
+    const world = new PhysicsWorld3D({ gravity: [0, 0, 0], timeStep: 0.1, clock: fixedClock });
+    const mover = world.createBody({ type: "kinematic", linearVelocity: [100, 0, 0] });
+    world.createCollider(mover, { shape: new SphereShape(0.5) });
+    world.simulate();
+    expect(world.getPosition(mover).x).toBeCloseTo(10, 12);
+    expect(world.raycast([10, 5, 0], [0, -1, 0], 10)?.body).toBe(mover);
+    expect(world.raycast([0, 5, 0], [0, -1, 0], 10)).toBeUndefined();
+  });
+
   it("joins physics bodies with user components through ECS queries", () => {
     const world = new PhysicsWorld3D({ clock: fixedClock });
     const Health = defineObjectComponent<number>("Health");

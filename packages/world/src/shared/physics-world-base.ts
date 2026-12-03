@@ -1045,12 +1045,7 @@ export abstract class PhysicsWorldBase<
       .add(stage(STAGE.configuration, [], () => this.stageConfiguration()))
       .add(stage(STAGE.forces, [STAGE.configuration], () => this.applyForceFields()))
       .add(stage(STAGE.integrateVelocities, [STAGE.forces], () => this.integrateVelocities()))
-      .add(
-        stage(STAGE.collisionBounds, [STAGE.integrateVelocities], () =>
-          this.stageCollisionBounds(),
-        ),
-      )
-      .add(stage(STAGE.broadPhase, [STAGE.collisionBounds], () => this.stageBroadPhase()))
+      .add(stage(STAGE.broadPhase, [STAGE.integrateVelocities], () => this.stageBroadPhase()))
       .add(stage(STAGE.narrowPhase, [STAGE.broadPhase], () => this.stageNarrowPhase()))
       .add(
         stage(STAGE.prepareConstraints, [STAGE.narrowPhase], () => {
@@ -1069,7 +1064,8 @@ export abstract class PhysicsWorldBase<
             : 0;
         }),
       )
-      .add(stage(STAGE.sleep, [STAGE.continuous], () => this.stageSleep()))
+      .add(stage(STAGE.collisionBounds, [STAGE.continuous], () => this.stageCollisionBounds()))
+      .add(stage(STAGE.sleep, [STAGE.collisionBounds], () => this.stageSleep()))
       .add(stage(STAGE.finalize, [STAGE.sleep], () => this.stageFinalize()));
   }
 
