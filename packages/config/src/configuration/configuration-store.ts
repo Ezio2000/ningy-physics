@@ -425,7 +425,7 @@ export class ConfigurationStore {
             : change.level === "object"
               ? { object: change.target as ObjectKey }
               : {};
-      const id = `${schema.id}|${change.level}|${String(change.target)}`;
+      const id = `${schema.id}|${scopeId(change)}`;
       if (checked.has(id)) continue;
       checked.add(id);
       const message = schema.validate(this.resolve(schema, path));
@@ -473,11 +473,19 @@ function mapEntries<V, R>(map: Map<string, V>, transform: (value: V) => R): Reco
   return result;
 }
 
+/**
+ * Identifies the override layer a change was written to. The key type is part
+ * of the id because object layers keep numeric `1` and string `"1"` distinct.
+ */
+function scopeId(change: ParameterChange): string {
+  return `${change.level}|${typeof change.target}:${String(change.target)}`;
+}
+
 /** Merges repeated writes of one override into a single change and drops no-ops. */
 function coalesce(changes: readonly ParameterChange[]): ParameterChange[] {
   const merged = new Map<string, ParameterChange>();
   for (const change of changes) {
-    const id = `${change.level}|${String(change.target)}|${change.schema}|${change.key}`;
+    const id = `${scopeId(change)}|${change.schema}|${change.key}`;
     const first = merged.get(id);
     merged.set(id, first === undefined ? change : { ...change, previous: first.previous });
   }

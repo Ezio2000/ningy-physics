@@ -190,6 +190,27 @@ describe("ConfigurationStore", () => {
     expect(store.hasObjectOverrides("ice")).toBe(false);
   });
 
+  it("keeps numeric and string object keys distinct when coalescing and validating", () => {
+    const store = createStore();
+    const seen: ParameterChange[][] = [];
+    store.observe((changes) => seen.push([...changes]));
+    store.transaction(() => {
+      store.set(material, { dynamicFriction: 0.3 }, { object: 1 });
+      store.set(material, { dynamicFriction: 0.4 }, { object: "1" });
+    });
+    expect(seen[0]!.map((c) => [c.target, c.next])).toEqual([
+      [1, 0.3],
+      ["1", 0.4],
+    ]);
+    expect(() =>
+      store.transaction(() => {
+        store.set(material, { dynamicFriction: 0.2 }, { object: 2 });
+        store.set(material, { dynamicFriction: 0.9 }, { object: "2" });
+      }),
+    ).toThrow(/exceeds static/);
+    expect(store.hasObjectOverrides("2")).toBe(false);
+  });
+
   it("reports update policies and supports a change tracker", () => {
     const store = createStore();
     const tracker = new ChangeTracker(store);
