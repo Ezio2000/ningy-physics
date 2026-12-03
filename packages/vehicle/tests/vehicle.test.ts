@@ -68,6 +68,17 @@ describe("raycast vehicle", () => {
     expect(vehicle.forwardSpeed()).toBeGreaterThan(0);
   });
 
+  it("wakes a parked vehicle when its ground is removed", () => {
+    const { world, chassis } = car();
+    run(world, 3);
+    expect(world.isAwake(chassis)).toBe(false);
+    const ground = world.raycast([0, 0.5, 0], [0, -1, 0], 2)!.body;
+    world.destroyBody(ground);
+    run(world, 1);
+    expect(world.isAwake(chassis)).toBe(true);
+    expect(world.getPosition(chassis).y).toBeLessThan(0);
+  });
+
   it("accelerates at F / M and rolls its wheels at v / r", () => {
     const { world, vehicle } = car();
     run(world, 1);

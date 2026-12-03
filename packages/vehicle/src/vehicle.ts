@@ -372,12 +372,15 @@ export class Vehicle {
     if (!world.hasBody(this.chassis)) {
       throw new ContractError("The vehicle's chassis was destroyed");
     }
-    if (!world.isAwake(this.chassis)) return;
     const q = world.getOrientation(this.chassis, ROTATION);
     world.getPosition(this.chassis, ORIGIN);
-    world.getCenterOfMass(this.chassis, CENTER);
     UP_WORLD.copy(this.up).applyQuaternion(q);
     DOWN.copy(UP_WORLD).negate();
+    if (!world.isAwake(this.chassis)) {
+      if (!this.hasSupportChanged(q)) return;
+      world.wakeUp(this.chassis);
+    }
+    world.getCenterOfMass(this.chassis, CENTER);
     const row = world.bodies.rowOf(this.chassis);
     const types = world.bodies.columns.type;
     TOTAL.setZero();
@@ -485,6 +488,23 @@ export class Vehicle {
     if (StrictMath.hypot(nx, ny, nz) > 0.01 * weight || torque > 0.01 * weight * this.reach) {
       world.wakeUp(this.chassis);
     }
+  }
+
+  /**
+   * Whether a sleeping chassis lost or swapped the ground under a wheel.
+   * Suspension rays are not contacts, so removing the ground cannot wake
+   * the chassis through the contact graph; the rays are recast instead.
+   */
+  private hasSupportChanged(q: Quaternion): boolean {
+    for (const wheel of this.wheels) {
+      HARDPOINT.copy(wheel.position).applyQuaternion(q).add(ORIGIN);
+      const hit = this.world.raycast(HARDPOINT, DOWN, wheel.restLength + wheel.radius, {
+        filter: this.isOtherCollider,
+      });
+      const isInContact = wheel.state.isInContact;
+      if (hit === undefined ? isInContact : !isInContact || hit.body !== wheel.ground) return true;
+    }
+    return false;
   }
 
   /** Velocity of the chassis relative to the wheel's ground at its contact point. */
