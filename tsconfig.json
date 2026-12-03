@@ -47,6 +47,9 @@
       "path": "./packages/character/tsconfig.build.json"
     },
     {
+      "path": "./packages/particles/tsconfig.build.json"
+    },
+    {
       "path": "./packages/physics/tsconfig.build.json"
     }
   ]
