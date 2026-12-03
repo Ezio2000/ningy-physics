@@ -1,5 +1,11 @@
 import { ValidationError } from "@ningy/physics-core";
 import {
+  type FluidBuffers,
+  type FluidKernelParams,
+  type FluidKernels,
+  ScalarFluidKernels,
+} from "./kernels/fluid-kernels.js";
+import {
   type ParticleColumns,
   type ParticleConstraintSet,
   type ParticleSystem3,
@@ -45,6 +51,11 @@ export interface FluidOptions {
    * overshoots without it.
    */
   readonly relaxation?: number;
+  /**
+   * Compute backend of the density and viscosity passes. Default: the
+   * scalar JavaScript kernels. See `createWasmFluidKernels`.
+   */
+  readonly kernels?: FluidKernels;
 }
 
 /**
@@ -115,9 +126,11 @@ export class PositionBasedFluid implements ParticleConstraintSet {
   private isStale = true;
   private neighborStart = new Int32Array(1);
   private neighbors: Int32Array = new Int32Array(1024);
-  private density = new Float64Array(0);
-  private lambda = new Float64Array(0);
-  private delta = new Float64Array(0);
+  /** Compute backend; its buffers hold packed positions, densities and corrections. */
+  readonly kernels: FluidKernels;
+  private readonly params: FluidKernelParams;
+  /** Set when the neighbour lists changed and must be copied to the kernel buffers. */
+  private listsChanged = true;
   private readonly poly6: number;
   private readonly spikyGradient: number;
   /** Boundary density (fraction of ρ₀) accumulated by `accumulateBoundary`. */
@@ -163,6 +176,18 @@ export class PositionBasedFluid implements ParticleConstraintSet {
     this.kernelRestDensity = this.particleMass * sum;
     const g = (this.particleMass * this.spikyGradient) / this.kernelRestDensity;
     this.relaxation = relaxation * g * g * gradient;
+    this.kernels = options.kernels ?? new ScalarFluidKernels();
+    // The kernels evaluate these exactly as written (operation order matters for bit equality).
+    this.params = Object.freeze({
+      radius: this.h,
+      radius2: this.h * this.h,
+      massPoly6: this.particleMass * this.poly6,
+      gradient: this.particleMass * (1 / this.kernelRestDensity) * this.spikyGradient,
+      inverseRestDensity: 1 / this.kernelRestDensity,
+      restDensity: this.kernelRestDensity,
+      relaxation: this.relaxation,
+      viscosityWeight: 2 * this.particleMass * this.poly6 * this.viscosity,
+    });
     this.accumulateBoundary = (distance) => {
       const q = Math.max(distance, 0) / this.h;
       if (q < 1) this.boundaryDensity += (P1 - halfSpaceIntegral(q)) / (2 * P1);
@@ -256,103 +281,47 @@ export class PositionBasedFluid implements ParticleConstraintSet {
       this.neighborStart,
       this.neighbors,
     );
-    if (this.density.length < n) {
-      this.density = new Float64Array(n);
-      this.lambda = new Float64Array(n);
-      this.delta = new Float64Array(n * 3);
+    this.listsChanged = true;
+  }
+
+  /** Kernel buffers for the current particles, with the neighbour lists copied in when changed. */
+  private kernelBuffers(): FluidBuffers {
+    const n = this.count;
+    const pairs = this.neighborStart[n]!;
+    const buffers = this.kernels.reserve(n, pairs);
+    if (this.listsChanged) {
+      buffers.start.set(this.neighborStart.subarray(0, n + 1));
+      buffers.neighbors.set(this.neighbors.subarray(0, pairs));
+      this.listsChanged = false;
     }
+    return buffers;
   }
 
   solve(particles: ParticleColumns): void {
     const n = this.count;
     const x = particles.position;
     this.updateNeighbors(x);
-    // Hot loops read locals only (V8 keeps them in registers).
+    const buffers = this.kernelBuffers();
     const indices = this.indices;
-    const starts = this.neighborStart;
-    const neighbors = this.neighbors;
-    const density = this.density;
-    const lambda = this.lambda;
-    const delta = this.delta;
-    const radius = this.h;
-    const r2 = radius * radius;
-    const relaxation = this.relaxation;
-    const massPoly6 = this.particleMass * this.poly6;
-    const restDensity = this.kernelRestDensity;
-    const inverseRho = 1 / restDensity;
-    const g = this.particleMass * inverseRho * this.spikyGradient;
-    // Densities and multipliers.
+    const positions = buffers.positions;
+    const boundary = buffers.boundary;
     for (let k = 0; k < n; k++) {
       const i = indices[k]!;
       const xi = x[i * 3]!;
       const yi = x[i * 3 + 1]!;
       const zi = x[i * 3 + 2]!;
-      let rho = massPoly6 * r2 * r2 * r2;
-      let gx = 0;
-      let gy = 0;
-      let gz = 0;
-      let sum = 0;
-      const end = starts[k + 1]!;
-      for (let s = starts[k]!; s < end; s++) {
-        const j = indices[neighbors[s]!]!;
-        const dx = xi - x[j * 3]!;
-        const dy = yi - x[j * 3 + 1]!;
-        const dz = zi - x[j * 3 + 2]!;
-        const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 >= r2) continue;
-        const w = r2 - d2;
-        rho += massPoly6 * w * w * w;
-        if (d2 < 1e-24) continue;
-        const d = Math.sqrt(d2);
-        // ∇W(xᵢ − xⱼ) scaled by m/ρ₀: g·(h − r)²·r̂.
-        const scale = (g * (radius - d) * (radius - d)) / d;
-        const ax = scale * dx;
-        const ay = scale * dy;
-        const az = scale * dz;
-        gx += ax;
-        gy += ay;
-        gz += az;
-        sum += ax * ax + ay * ay + az * az;
-      }
+      positions[k * 3] = xi;
+      positions[k * 3 + 1] = yi;
+      positions[k * 3 + 2] = zi;
       // Boundary density from nearby collider surfaces.
       this.boundaryDensity = 0;
-      this.system.forEachSurface(xi, yi, zi, radius, this.accumulateBoundary);
-      rho += this.boundaryDensity * restDensity;
-      density[k] = rho;
-      const C = rho * inverseRho - 1;
-      lambda[k] = C > 0 ? -C / (gx * gx + gy * gy + gz * gz + sum + relaxation) : 0;
+      this.system.forEachSurface(xi, yi, zi, this.h, this.accumulateBoundary);
+      boundary[k] = this.boundaryDensity;
     }
-    // Position corrections (Jacobi), then applied together.
-    for (let k = 0; k < n; k++) {
-      const i = indices[k]!;
-      const xi = x[i * 3]!;
-      const yi = x[i * 3 + 1]!;
-      const zi = x[i * 3 + 2]!;
-      const li = lambda[k]!;
-      let ux = 0;
-      let uy = 0;
-      let uz = 0;
-      const end = starts[k + 1]!;
-      for (let s = starts[k]!; s < end; s++) {
-        const m = neighbors[s]!;
-        const lambdas = li + lambda[m]!;
-        if (lambdas === 0) continue;
-        const j = indices[m]!;
-        const dx = xi - x[j * 3]!;
-        const dy = yi - x[j * 3 + 1]!;
-        const dz = zi - x[j * 3 + 2]!;
-        const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 >= r2 || d2 < 1e-24) continue;
-        const d = Math.sqrt(d2);
-        const scale = (lambdas * g * (radius - d) * (radius - d)) / d;
-        ux += scale * dx;
-        uy += scale * dy;
-        uz += scale * dz;
-      }
-      delta[k * 3] = ux;
-      delta[k * 3 + 1] = uy;
-      delta[k * 3 + 2] = uz;
-    }
+    this.kernels.lambdas(n, this.params);
+    this.kernels.deltas(n, this.params);
+    // Position corrections (Jacobi), applied together.
+    const delta = buffers.delta;
     const inverseMass = particles.inverseMass;
     for (let k = 0; k < n; k++) {
       const i = indices[k]!;
@@ -373,44 +342,19 @@ export class PositionBasedFluid implements ParticleConstraintSet {
     const n = this.count;
     const x = particles.position;
     const v = particles.velocity;
+    const buffers = this.kernelBuffers();
     const indices = this.indices;
-    const starts = this.neighborStart;
-    const neighbors = this.neighbors;
-    const density = this.density;
-    const delta = this.delta;
-    const r2 = this.h * this.h;
-    const weight = 2 * this.particleMass * this.poly6 * this.viscosity;
+    const positions = buffers.positions;
+    const velocities = buffers.velocities;
     for (let k = 0; k < n; k++) {
       const i = indices[k]!;
-      const xi = x[i * 3]!;
-      const yi = x[i * 3 + 1]!;
-      const zi = x[i * 3 + 2]!;
-      const vx = v[i * 3]!;
-      const vy = v[i * 3 + 1]!;
-      const vz = v[i * 3 + 2]!;
-      const rho = density[k]!;
-      let ax = 0;
-      let ay = 0;
-      let az = 0;
-      const end = starts[k + 1]!;
-      for (let s = starts[k]!; s < end; s++) {
-        const m = neighbors[s]!;
-        const j = indices[m]!;
-        const dx = xi - x[j * 3]!;
-        const dy = yi - x[j * 3 + 1]!;
-        const dz = zi - x[j * 3 + 2]!;
-        const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 >= r2) continue;
-        const w = r2 - d2;
-        const scale = (weight * w * w * w) / (rho + density[m]!);
-        ax += (v[j * 3]! - vx) * scale;
-        ay += (v[j * 3 + 1]! - vy) * scale;
-        az += (v[j * 3 + 2]! - vz) * scale;
+      for (let a = 0; a < 3; a++) {
+        positions[k * 3 + a] = x[i * 3 + a]!;
+        velocities[k * 3 + a] = v[i * 3 + a]!;
       }
-      delta[k * 3] = ax;
-      delta[k * 3 + 1] = ay;
-      delta[k * 3 + 2] = az;
     }
+    this.kernels.viscosity(n, this.params);
+    const delta = buffers.delta;
     for (let k = 0; k < n; k++) {
       const i = indices[k]!;
       v[i * 3] = v[i * 3]! + delta[k * 3]!;
@@ -429,7 +373,7 @@ export class PositionBasedFluid implements ParticleConstraintSet {
       neighborStart: hasLists ? this.neighborStart.slice(0, n + 1) : new Int32Array(0),
       neighbors: hasLists ? this.neighbors.slice(0, this.neighborStart[n]!) : new Int32Array(0),
       isStale: !hasLists,
-      density: this.density.slice(0, Math.min(n, this.density.length)),
+      density: this.kernels.reserve(n, 0).density.slice(0, n),
     };
   }
 
@@ -476,10 +420,10 @@ export class PositionBasedFluid implements ParticleConstraintSet {
       this.neighborStart = s.neighborStart.slice();
       this.neighbors = s.neighbors.length > 0 ? s.neighbors.slice() : new Int32Array(1024);
     }
-    this.density = new Float64Array(Math.max(n, 1));
-    this.density.set(s.density);
-    this.lambda = new Float64Array(Math.max(n, 1));
-    this.delta = new Float64Array(Math.max(n, 1) * 3);
+    const buffers = this.kernels.reserve(n, 0);
+    buffers.density.fill(0, 0, n);
+    buffers.density.set(s.density);
+    this.listsChanged = true;
   }
 
   /**
@@ -489,8 +433,9 @@ export class PositionBasedFluid implements ParticleConstraintSet {
   densityError(): { max: number; mean: number } {
     let max = 0;
     let sum = 0;
+    const density = this.kernels.reserve(this.count, 0).density;
     for (let k = 0; k < this.count; k++) {
-      const error = Math.max(0, this.density[k]! / this.kernelRestDensity - 1);
+      const error = Math.max(0, density[k]! / this.kernelRestDensity - 1);
       max = Math.max(max, error);
       sum += error;
     }
