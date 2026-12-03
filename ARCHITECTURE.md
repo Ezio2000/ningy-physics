@@ -20,6 +20,7 @@ diagnostics (core, math, ecs, config, collision, dynamics, constraints, world)
 articulation / vehicle / character (world 及其下层包的公开 API)
 particles (core, memory, math, geometry, ecs, config, collision, dynamics, world)
 softbody (particles)
+fluid (core, particles)
 physics (公共入口)
 ```
 
@@ -40,8 +41,9 @@ physics (公共入口)
 | articulation | 链条与布娃娃构建器                                                    |
 | vehicle      | 射线车辆（悬挂、轮胎摩擦圆、发动机、制动、转向）                      |
 | character    | 运动学胶囊角色控制器（collide and slide、台阶、斜坡、贴地）           |
-| particles    | XPBD 粒子系统：距离 / 体积 / 附着约束、空间哈希、碰撞体接触与摩擦     |
+| particles    | XPBD 粒子系统：约束集、空间哈希、碰撞体接触与摩擦、刚体双向耦合       |
 | softbody     | 绳、布、软块构建器                                                    |
+| fluid        | Position Based Fluids（密度约束、边界密度、XSPH 粘性、Verlet 邻域）   |
 | physics      | 统一入口、工厂、公共 API 聚合                                         |
 
 ## 多范式分工

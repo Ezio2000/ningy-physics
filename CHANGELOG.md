@@ -27,4 +27,6 @@
 - character（新包）：`createCharacter` / `CharacterController`（collide and slide、台阶、斜坡限制、贴地、推动动态刚体）。
 - particles（新包）：`ParticleSystem3`、`ParticleStore`、`DistanceConstraints`、`VolumeConstraints`、`Attachments`、`SpatialHash3`、`pointShapeDistance`。
 - softbody（新包）：`createRope`、`createCloth`、`createSoftBlock`。
+- fluid（新包）：`PositionBasedFluid`（ADR-0009）。
+- particles：运动碰撞体按子步位姿参与碰撞；与动态刚体的接触双向耦合（`twoWayCoupling`，默认开启）；粒子摩擦系数（`ParticleInit.friction`）按 `material.frictionCombine` 与碰撞体组合；附着粒子不与所附着刚体碰撞；`forEachSurface` 表面查询；`SpatialHash3.neighborLists`。移除未使用的 `ParticleConstraintSet.beginStep`。
 - diagnostics（新包）：`StageProfiler`、`maxPenetration`、能量 / 动量 / 关节误差指标（2D 与 3D）、`WorldMonitor`、`DebugDrawBuffer` 与 `drawWorld3D` / `drawWorld2D`、`runParameterLab` 与 `formatLabResults`；示例 `pnpm lab`。ECS 调度器新增 `observer`（`SchedulerObserver`）。
