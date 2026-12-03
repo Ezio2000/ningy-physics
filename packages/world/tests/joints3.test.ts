@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ValidationError } from "@ningy/physics-core";
 import { BoxShape, SphereShape } from "@ningy/physics-collision";
 import type { BodyId } from "@ningy/physics-dynamics";
-import { Quaternion } from "@ningy/physics-math";
+import { Quaternion, Vector3 } from "@ningy/physics-math";
 import { Joint3, PhysicsWorld3D } from "@ningy/physics-world";
 
 const clock = () => 0;
@@ -198,6 +198,32 @@ describe("3D prismatic, fixed and distance joints", () => {
     };
     expect(sag(0)).toBeLessThan(0.01);
     expect(sag(2)).toBeGreaterThan(0.05);
+  });
+
+  it("welds the free rotation axis of a body with locked axes", () => {
+    const spin = (orientation: Quaternion) => {
+      const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock });
+      const wall = fixedBody(world);
+      const ball = world.createBody({
+        orientation,
+        lockRotation: { x: true, y: true },
+        angularDamping: 0,
+      });
+      world.createCollider(ball, { shape: new SphereShape(1) });
+      world.createJoint({ type: "fixed", bodyA: wall, bodyB: ball, anchor: [0, 0, 0] });
+      // The free axis is the body's local z; a solid unit sphere has I = 0.4·m.
+      const axis = new Vector3(0, 0, 1).applyQuaternion(orientation);
+      const momentum = 0.4 * world.getMass(ball);
+      world.applyAngularImpulse(ball, [axis.x * momentum, axis.y * momentum, axis.z * momentum]);
+      for (let i = 0; i < 60; i++) world.simulate();
+      const w = world.getAngularVelocity(ball);
+      return Math.hypot(w.x, w.y, w.z);
+    };
+    expect(spin(new Quaternion())).toBeLessThan(1e-6);
+    // Tilted, the locked axes are no longer world axes.
+    const axis = new Vector3(1, 2, 3);
+    axis.normalize();
+    expect(spin(new Quaternion().setFromAxisAngle(axis, 0.7))).toBeLessThan(1e-6);
   });
 
   it("holds a rigid length and oscillates on a spring at its frequency", () => {

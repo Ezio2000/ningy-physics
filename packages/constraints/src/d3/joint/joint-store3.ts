@@ -402,7 +402,27 @@ export function addPointAngularTerm(
   out[o + 5] = out[o + 5]! + M[5]!;
 }
 
-/** Inverse of a packed symmetric 3×3 matrix in place; zero when singular. */
+/** Relative rank tolerance of {@link invertSymmetric3}. */
+const SINGULAR_TOLERANCE = 1e-12;
+
+/**
+ * Pseudo-inverse of a packed symmetric positive semi-definite 3×3 matrix
+ * (an effective-mass block K) in place: the inverse on K's range, zero on
+ * its null space.
+ *
+ * K is singular when a body cannot rotate about some axis (rotation locks,
+ * static partner). Zeroing the whole inverse would also disable the rows on
+ * the axes that can still move, so only the null space is removed. Locked
+ * axes are body-local and rotated in world space, and the null spaces of two
+ * bodies intersect, so it is found from K itself:
+ * - rank 3: the ordinary inverse.
+ * - rank 2: adj(K) = λ₁λ₂·n·nᵀ with n the unit null vector and
+ *   λ₁λ₂ = tr adj(K) > 0, so with P = n·nᵀ and s > 0,
+ *   K⁺ = (K + s·P)⁻¹ − P / s.
+ * - rank ≤ 1: K = tr(K)·u·uᵀ, so K⁺ = K / tr(K)².
+ * Ranks are decided relative to s, the largest diagonal entry, which
+ * bounds every entry of a positive semi-definite matrix.
+ */
 export function invertSymmetric3(m: Float64Array, o: number): void {
   const xx = m[o]!;
   const yy = m[o + 1]!;
@@ -410,11 +430,71 @@ export function invertSymmetric3(m: Float64Array, o: number): void {
   const xy = m[o + 3]!;
   const xz = m[o + 4]!;
   const yz = m[o + 5]!;
+  const s = Math.max(xx, yy, zz);
+  const cxx = yy * zz - yz * yz;
+  const cyy = xx * zz - xz * xz;
+  const czz = xx * yy - xy * xy;
+  const cxy = xz * yz - xy * zz;
+  const cxz = xy * yz - xz * yy;
+  const cyz = xy * xz - xx * yz;
+  const det = xx * cxx + xy * cxy + xz * cxz;
+  if (det > SINGULAR_TOLERANCE * s * s * s) {
+    writeSymmetricInverse(m, o, xx, yy, zz, xy, xz, yz);
+    return;
+  }
+  const adjTrace = cxx + cyy + czz;
+  if (adjTrace > SINGULAR_TOLERANCE * s * s) {
+    const p = 1 / adjTrace;
+    const pxx = cxx * p;
+    const pyy = cyy * p;
+    const pzz = czz * p;
+    const pxy = cxy * p;
+    const pxz = cxz * p;
+    const pyz = cyz * p;
+    writeSymmetricInverse(
+      m,
+      o,
+      xx + s * pxx,
+      yy + s * pyy,
+      zz + s * pzz,
+      xy + s * pxy,
+      xz + s * pxz,
+      yz + s * pyz,
+    );
+    const q = 1 / s;
+    m[o] = m[o]! - pxx * q;
+    m[o + 1] = m[o + 1]! - pyy * q;
+    m[o + 2] = m[o + 2]! - pzz * q;
+    m[o + 3] = m[o + 3]! - pxy * q;
+    m[o + 4] = m[o + 4]! - pxz * q;
+    m[o + 5] = m[o + 5]! - pyz * q;
+    return;
+  }
+  const trace = xx + yy + zz;
+  const inv = trace > 0 ? 1 / (trace * trace) : 0;
+  m[o] = xx * inv;
+  m[o + 1] = yy * inv;
+  m[o + 2] = zz * inv;
+  m[o + 3] = xy * inv;
+  m[o + 4] = xz * inv;
+  m[o + 5] = yz * inv;
+}
+
+/** Inverse of the non-singular packed symmetric matrix (xx … yz) into m[o..o+5]. */
+function writeSymmetricInverse(
+  m: Float64Array,
+  o: number,
+  xx: number,
+  yy: number,
+  zz: number,
+  xy: number,
+  xz: number,
+  yz: number,
+): void {
   const cxx = yy * zz - yz * yz;
   const cxy = xz * yz - xy * zz;
   const cxz = xy * yz - xz * yy;
-  const det = xx * cxx + xy * cxy + xz * cxz;
-  const inv = det !== 0 ? 1 / det : 0;
+  const inv = 1 / (xx * cxx + xy * cxy + xz * cxz);
   m[o] = cxx * inv;
   m[o + 1] = (xx * zz - xz * xz) * inv;
   m[o + 2] = (xx * yy - xy * xy) * inv;

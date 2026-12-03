@@ -60,9 +60,62 @@ describe("3D joint math", () => {
         expect(value).toBeCloseTo(i === k ? 1 : 0, 12);
       }
     }
-    const singular = new Float64Array([1, 1, 0, 0, 0, 0]);
-    invertSymmetric3(singular, 0);
-    expect([...singular]).toEqual([0, 0, 0, 0, 0, 0]);
+    const zero = new Float64Array(6);
+    invertSymmetric3(zero, 0);
+    expect([...zero]).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it("inverts singular blocks on their range only", () => {
+    const full = (s: Float64Array) => [
+      [s[0]!, s[3]!, s[4]!],
+      [s[3]!, s[1]!, s[5]!],
+      [s[4]!, s[5]!, s[2]!],
+    ];
+    const product = (a: number[][], b: number[][]) =>
+      a.map((row) =>
+        [0, 1, 2].map((k) => row[0]! * b[0]![k]! + row[1]! * b[1]![k]! + row[2]! * b[2]![k]!),
+      );
+    // Σ λᵢ·uᵢ·uᵢᵀ over an orthonormal basis tilted away from the world axes.
+    const c = Math.cos(0.7);
+    const sn = Math.sin(0.7);
+    const basis = [
+      [c, sn, 0],
+      [-sn * 0.6, c * 0.6, 0.8],
+      [sn * 0.8, -c * 0.8, 0.6],
+    ];
+    const packed = (lambda: readonly number[]) => {
+      const m = new Float64Array(6);
+      const pairs = [
+        [0, 0],
+        [1, 1],
+        [2, 2],
+        [0, 1],
+        [0, 2],
+        [1, 2],
+      ] as const;
+      pairs.forEach(([i, k], e) => {
+        let sum = 0;
+        for (let b = 0; b < 3; b++) sum += lambda[b]! * basis[b]![i]! * basis[b]![k]!;
+        m[e] = sum;
+      });
+      return m;
+    };
+    for (const lambda of [
+      [2, 0.5, 0],
+      [3e-7, 0, 0],
+    ]) {
+      const m = packed(lambda);
+      const pseudo = new Float64Array(m);
+      invertSymmetric3(pseudo, 0);
+      const expected = packed(lambda.map((l) => (l > 0 ? 1 / l : 0)));
+      for (let i = 0; i < 6; i++)
+        expect(pseudo[i]! / expected[0]!).toBeCloseTo(expected[i]! / expected[0]!, 9);
+      // K·K⁺·K = K.
+      const kpk = product(product(full(m), full(pseudo)), full(m));
+      for (let i = 0; i < 3; i++)
+        for (let k = 0; k < 3; k++)
+          expect(kpk[i]![k]! / lambda[0]!).toBeCloseTo(full(m)[i]![k]! / lambda[0]!, 9);
+    }
   });
 
   it("measures relative rotations and hinge twist between joint frames", () => {
