@@ -17,7 +17,7 @@ export {
   defineSoaComponent,
   defineTag,
 } from "@ningy/physics-ecs";
-export { ContractError, ValidationError } from "@ningy/physics-core";
+export { ContractError, ValidationError, StrictMath } from "@ningy/physics-core";
 export {
   type PhysicsWorldState,
   type WorldStateExtension,
