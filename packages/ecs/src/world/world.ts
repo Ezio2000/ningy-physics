@@ -174,7 +174,7 @@ export class World implements CommandTarget {
   /**
    * Copies entities, component storages, pending events and the tick
    * (memento). Resources, queries and systems are not part of the state.
-   * Requires an empty command buffer and unique component names; every
+   * Requires an empty command buffer and unique component and event names; every
    * non-empty storage must support `saveState`.
    */
   saveState(): WorldState {
@@ -199,7 +199,12 @@ export class World implements CommandTarget {
       }
     }
     const events: { name: string; events: unknown[] }[] = [];
+    const eventNames = new Set<string>();
     for (const [type, queue] of this.eventQueues) {
+      if (eventNames.has(type.name)) {
+        throw new ContractError(`Two events are named "${type.name}"; names identify saved state`);
+      }
+      eventNames.add(type.name);
       events.push({ name: type.name, events: queue.saveState() });
     }
     return { tick: this.currentTick, entities: this.entities.saveState(), components, events };

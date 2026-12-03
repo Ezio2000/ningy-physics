@@ -395,4 +395,11 @@ describe("world mementos", () => {
     expect(() => world.saveState()).toThrow(ContractError);
     expect(() => world.loadState(saved)).toThrow(ContractError);
   });
+
+  it("refuses to save two event types with the same name", () => {
+    const world = new World();
+    world.events(defineEvent<string>("hit")).send("A");
+    world.events(defineEvent<string>("hit")).send("B");
+    expect(() => world.saveState()).toThrow(ContractError);
+  });
 });
