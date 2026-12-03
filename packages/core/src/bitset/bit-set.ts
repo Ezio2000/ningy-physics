@@ -75,8 +75,9 @@ export class BitSet {
   containsAll(other: BitSet): boolean {
     const n = other.words.length;
     for (let i = 0; i < n; i++) {
-      const theirs = other.words[i]!;
-      if (((this.words[i] ?? 0) & theirs) !== theirs) return false;
+      // Test for missing bits: `&` yields a signed int32 while a Uint32Array
+      // element is unsigned, so comparing `mine & theirs` to `theirs` fails for bit 31.
+      if ((other.words[i]! & ~(this.words[i] ?? 0)) !== 0) return false;
     }
     return true;
   }

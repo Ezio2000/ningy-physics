@@ -43,6 +43,18 @@ describe("BitSet", () => {
     expect(a.count()).toBe(1);
   });
 
+  it("treats the top bit of each word as an ordinary member in containsAll", () => {
+    const set = new BitSet();
+    [31, 63, 95].forEach((x) => set.add(x));
+    expect(set.containsAll(set)).toBe(true);
+    const subset = new BitSet();
+    subset.add(63);
+    expect(set.containsAll(subset)).toBe(true);
+    const other = new BitSet();
+    [31, 64].forEach((x) => other.add(x));
+    expect(set.containsAll(other)).toBe(false);
+  });
+
   it("computes population counts", () => {
     expect(popCount32(0)).toBe(0);
     expect(popCount32(0xffffffff)).toBe(32);
