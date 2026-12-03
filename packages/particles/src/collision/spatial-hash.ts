@@ -125,7 +125,7 @@ export class SpatialHash3 {
               const ez = positions[m * 3 + 2]! - z;
               if (ex * ex + ey * ey + ez * ez > radius2) continue;
               if (total === out.length) {
-                const grown = new Int32Array(out.length * 2);
+                const grown = new Int32Array(Math.max(16, out.length * 2));
                 grown.set(out);
                 out = grown;
               }

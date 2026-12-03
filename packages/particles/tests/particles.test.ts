@@ -238,4 +238,14 @@ describe("XPBD particle system", () => {
     const x = new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
     expect(tetraVolume(x, 0, 1, 2, 3)).toBeCloseTo(1 / 6, 15);
   });
+
+  it("grows an empty neighbour buffer", () => {
+    const points = new Float64Array([0, 0, 0, 0.1, 0, 0]);
+    const hash = new SpatialHash3();
+    hash.build(points, 2, 0.5);
+    const starts = new Int32Array(3);
+    const lists = hash.neighborLists(points, 2, 0.5, starts, new Int32Array(0));
+    expect([...starts]).toEqual([0, 1, 2]);
+    expect([...lists.subarray(0, 2)]).toEqual([1, 0]);
+  });
 });
