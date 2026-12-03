@@ -214,6 +214,12 @@ export class BoxShape implements Shape3 {
 export class ConvexHullShape implements Shape3 {
   readonly type = SHAPE_CONVEX_HULL;
   readonly hull: ConvexHull3;
+  /**
+   * The points the hull was built from (a packed xyz copy). Rebuilding from
+   * the hull's own vertices can order faces differently, so serialization
+   * keeps these to reproduce the identical hull.
+   */
+  readonly points: Float64Array;
   readonly boundingRadius: number;
   readonly proxy: ConvexProxy3;
 
@@ -235,6 +241,7 @@ export class ConvexHullShape implements Shape3 {
       throw new ValidationError("points", `the hull has more than ${MAX_HULL_VERTICES} vertices`);
     }
     this.hull = hull;
+    this.points = packed;
     const v = hull.vertices;
     let radius = 0;
     for (let i = 0; i < v.length; i += 3)

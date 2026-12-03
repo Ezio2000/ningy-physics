@@ -302,6 +302,17 @@ export class DynamicAabbTree {
     }
   }
 
+  /** True when `proxy` is a live leaf carrying `userData`. */
+  isProxy(proxy: number, userData: number): boolean {
+    return (
+      Number.isInteger(proxy) &&
+      proxy >= 0 &&
+      proxy < this.nodes.blockCount &&
+      this.isLeaf(proxy) &&
+      this.nodes.columns.userData[proxy] === userData
+    );
+  }
+
   /** Copies nodes and root (memento); restoring it reproduces the exact structure. */
   saveState(): AabbTreeState {
     return { nodes: this.nodes.saveState(), root: this.rootNode };
