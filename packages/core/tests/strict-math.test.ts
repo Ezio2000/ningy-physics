@@ -69,6 +69,20 @@ describe("StrictMath", () => {
     expect(S.log(5e-324)).toBe(-744.4400719213812);
   });
 
+  it("keeps sin and cos of huge arguments within [-1, 1] and deterministic", () => {
+    const inputs = [2 ** 19 * Math.PI, 1e7, -3.3e9, 1e22, -1e300, Number.MAX_VALUE];
+    for (const x of inputs) {
+      for (const f of [S.sin, S.cos]) {
+        const y = f(x);
+        expect([x, Math.abs(y) <= 1]).toEqual([x, true]);
+        expect(f(x)).toBe(y);
+      }
+    }
+    // Folding by the double nearest 2π is exact, so huge arguments map to it.
+    expect(S.sin(1e22)).toBe(S.sin(1e22 % (2 * Math.PI)));
+    expect(S.cos(-1e22)).toBe(S.cos(-1e22 % (2 * Math.PI)));
+  });
+
   it("returns pinned bits on every host (the cross-engine contract)", () => {
     const inputs = [0.5, 1, 2, 3, -7.25, 100, 12345.678, 1e5];
     expect(inputs.map(S.sin)).toEqual([

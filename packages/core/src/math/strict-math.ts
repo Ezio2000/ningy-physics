@@ -11,8 +11,9 @@
  * These functions are the fdlibm algorithms (as in musl libc) written with
  * correctly rounded operations only, so every conforming engine returns the
  * same bits. Accuracy is below one ulp like fdlibm's; `sin` and `cos` reduce
- * arguments with a three-part π/2 (accurate for |x| < 2^20·π/2 and
- * deterministic beyond). Word access uses an explicit little-endian
+ * arguments with a three-part π/2, accurate for |x| < 2^20·π/2. Larger
+ * arguments are first folded exactly by the double nearest 2π, which keeps
+ * results in [−1, 1] and deterministic but not accurate. Word access uses an explicit little-endian
  * DataView, so results do not depend on the host's byte order either.
  */
 
@@ -84,10 +85,19 @@ const PIO2_2 = 6.0771005063039659766e-11;
 const PIO2_3 = 2.0222662487111664558e-21;
 const PIO2_3T = 8.47842766036889956997e-32;
 const QUARTER_PI = 7.85398163397448278999e-1;
+/** Bound of the three-part reduction, which needs round 1 to be exact (|n| < 2^20). */
+const EXACT_REDUCTION_LIMIT = 2 ** 19 * Math.PI;
+const TWO_PI = 2 * Math.PI;
 
 /** Reduction x = n·π/2 + (y0 + y1); returns n mod 4 and writes y0, y1. */
 const REDUCED = new Float64Array(2);
-function reduce(x: number): number {
+function reduce(input: number): number {
+  // Beyond the exact range, round 1 is inexact and y0 is no longer small, so
+  // the kernels would leave [−1, 1]. Fold x into (−2π, 2π) first: `%` is exact
+  // in IEEE 754, hence identical on every engine, so the result stays bounded
+  // and deterministic. It is not accurate: the error of the double nearest 2π
+  // grows with x / 2π. Full Payne–Hanek reduction is not needed by the engine.
+  const x = Math.abs(input) < EXACT_REDUCTION_LIMIT ? input : input % TWO_PI;
   const fn = x * INV_PIO2 + TO_INT - TO_INT;
   // Three rounds with π/2 split into 33-bit parts: good to 151 bits.
   // Round 1 (x − fn·pio2_1, exact for |fn| < 2^20) is refined by rounds 2 and 3.
