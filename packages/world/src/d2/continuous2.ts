@@ -173,13 +173,6 @@ export class ContinuousSolver2 {
     const b = bodies.columns;
     const c = colliders.columns;
     const shape = colliders.shape(cRow);
-    const box = this.box;
-    box.set(c.aabb.subarray(cRow * 6, cRow * 6 + 6));
-    colliders.updatePose(cRow, b);
-    for (let i = 0; i < 2; i++) {
-      box[i] = Math.min(box[i]!, c.aabb[cRow * 6 + i]!);
-      box[3 + i] = Math.max(box[3 + i]!, c.aabb[cRow * 6 + 3 + i]!);
-    }
     const m = this.moving;
     // Centre of mass in the shape frame: R_localᵀ(center − p_local).
     const lc = c.localRotation[cRow * 2]!;
@@ -196,6 +189,22 @@ export class ContinuousSolver2 {
     m.a0 =
       StrictMath.atan2(this.startRotation[row * 2 + 1]!, this.startRotation[row * 2]!) + localAngle;
     m.a1 = m.a0 + this.angleChange(b.rotation, row);
+    // Swept bounds: the collider AABB still holds the start pose; add the end
+    // pose. A rotating shape passes outside both, so add every pose's
+    // bounding circle about the centre of mass, whose path is the segment c0–c1.
+    const box = this.box;
+    box.set(c.aabb.subarray(cRow * 6, cRow * 6 + 6));
+    colliders.updatePose(cRow, b);
+    const isRotating = m.a1 !== m.a0;
+    const reach = isRotating ? Math.sqrt(lx * lx + ly * ly) + shape.boundingRadius : 0;
+    for (let i = 0; i < 2; i++) {
+      box[i] = Math.min(box[i]!, c.aabb[cRow * 6 + i]!);
+      box[3 + i] = Math.max(box[3 + i]!, c.aabb[cRow * 6 + 3 + i]!);
+      if (isRotating) {
+        box[i] = Math.min(box[i]!, Math.min(m.c0[i]!, m.c1[i]!) - reach);
+        box[3 + i] = Math.max(box[3 + i]!, Math.max(m.c0[i]!, m.c1[i]!) + reach);
+      }
+    }
     let fraction = 1;
     const types = b.type;
     broadPhase.query(box, 0, (user) => {

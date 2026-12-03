@@ -109,7 +109,16 @@ export class ContinuousSolver3 {
         if (colliders.isSensor(cRow)) continue;
         fraction = Math.min(
           fraction,
-          this.sweepCollider(bodies, row, colliders, cRow, broadPhase, canCollide, settings),
+          this.sweepCollider(
+            bodies,
+            row,
+            angle > 0,
+            colliders,
+            cRow,
+            broadPhase,
+            canCollide,
+            settings,
+          ),
         );
       }
       if (fraction < 1) {
@@ -169,6 +178,7 @@ export class ContinuousSolver3 {
   private sweepCollider(
     bodies: RigidBodyStore3,
     row: number,
+    isRotating: boolean,
     colliders: ColliderStore3,
     cRow: number,
     broadPhase: TreeBroadPhase,
@@ -178,15 +188,6 @@ export class ContinuousSolver3 {
     const b = bodies.columns;
     const c = colliders.columns;
     const shape = colliders.shape(cRow);
-    // Swept bounds: the collider AABB still holds the start pose (it is
-    // refreshed before the broad phase); add the end pose.
-    const box = this.box;
-    box.set(c.aabb.subarray(cRow * 6, cRow * 6 + 6));
-    colliders.updatePose(cRow, b);
-    for (let i = 0; i < 3; i++) {
-      box[i] = Math.min(box[i]!, c.aabb[cRow * 6 + i]!);
-      box[3 + i] = Math.max(box[3 + i]!, c.aabb[cRow * 6 + 3 + i]!);
-    }
     // Sweep of the shape frame about the body's centre of mass:
     // q(t) = q_body(t)·q_local, centre in the shape frame R_localᵀ(center − p_local).
     const m = this.moving;
@@ -198,6 +199,22 @@ export class ContinuousSolver3 {
     for (let i = 0; i < 3; i++) {
       m.c0[i] = this.startPosition[row * 3 + i]!;
       m.c1[i] = b.position[row * 3 + i]!;
+    }
+    // Swept bounds: the collider AABB still holds the start pose (it is
+    // refreshed before the broad phase); add the end pose. A rotating shape
+    // passes outside both, so add every pose's bounding sphere about the
+    // centre of mass, whose path is the segment c0–c1.
+    const box = this.box;
+    box.set(c.aabb.subarray(cRow * 6, cRow * 6 + 6));
+    colliders.updatePose(cRow, b);
+    const reach = isRotating ? Math.sqrt(lx * lx + ly * ly + lz * lz) + shape.boundingRadius : 0;
+    for (let i = 0; i < 3; i++) {
+      box[i] = Math.min(box[i]!, c.aabb[cRow * 6 + i]!);
+      box[3 + i] = Math.max(box[3 + i]!, c.aabb[cRow * 6 + 3 + i]!);
+      if (isRotating) {
+        box[i] = Math.min(box[i]!, Math.min(m.c0[i]!, m.c1[i]!) - reach);
+        box[3 + i] = Math.max(box[3 + i]!, Math.max(m.c0[i]!, m.c1[i]!) + reach);
+      }
     }
     multiply(this.startOrientation, row * 4, lq, cRow * 4, m.q0);
     multiply(b.orientation, row * 4, lq, cRow * 4, m.q1);

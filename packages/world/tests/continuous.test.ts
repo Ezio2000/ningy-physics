@@ -65,6 +65,25 @@ describe("3D continuous collision", () => {
     for (const body of bodies) expect(world.getPosition(body).y).toBeGreaterThan(-0.05);
     expect(world.statistics.awakeBodyCount).toBe(0);
   });
+
+  it("finds obstacles swept by rotation outside the start and end bounds", () => {
+    const world = new PhysicsWorld3D({ gravity: [0, 0, 0], clock });
+    const post = world.createBody({ type: "static", position: [0.95, 0, 0] });
+    world.createCollider(post, { shape: new SphereShape(0.02) });
+    // A thin bar turning from −45° to +45° in one step sweeps through the
+    // post, which lies outside both of its end-pose bounds.
+    const half = -Math.PI / 8;
+    const bar = world.createBody({
+      orientation: [0, 0, Math.sin(half), Math.cos(half)],
+      angularVelocity: [0, 0, 120],
+      angularDamping: 0,
+    });
+    world.createCollider(bar, { shape: new BoxShape({ x: 1, y: 0.02, z: 0.02 }) });
+    world.simulate();
+    expect(world.statistics.continuousBodyCount).toBe(1);
+    const q = world.getOrientation(bar);
+    expect(2 * Math.atan2(q.z, q.w)).toBeLessThan(0);
+  });
 });
 
 describe("2D continuous collision", () => {
@@ -102,5 +121,19 @@ describe("2D continuous collision", () => {
     }
     // The bar's tip never gets past the wall face at x = 0.85 by more than the slop.
     expect(maxReach).toBeLessThan(0.85 + 0.02);
+  });
+
+  it("finds obstacles swept by rotation outside the start and end bounds", () => {
+    const world = new PhysicsWorld2D({ gravity: [0, 0], clock });
+    const post = world.createBody({ type: "static", position: [0.98, 0] });
+    world.createCollider(post, { shape: new CircleShape2(0.01) });
+    // Capped at the maximum angular speed, the bar turns from about −34° to
+    // +35° in one step: through the post, which lies outside the (fattened)
+    // bounds of both end poses.
+    const bar = world.createBody({ angle: -0.6, angularVelocity: 200, angularDamping: 0 });
+    world.createCollider(bar, { shape: PolygonShape2.box(1, 0.02) });
+    world.simulate();
+    expect(world.statistics.continuousBodyCount).toBe(1);
+    expect(world.getAngle(bar)).toBeLessThan(0);
   });
 });
